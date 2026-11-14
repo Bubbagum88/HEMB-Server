@@ -9,7 +9,9 @@ calendars, backups: each is good on its own. Getting them to work *together* is 
 the whole job of HEMB.
 
 ```
-hemb init          describe your home: which programs, on which machines
+hemb setup         start here: asks if this is a fresh home, things already running, or a reinstall
+                   of an existing mesh; scans the network and writes the config
+hemb scan          find what's already running (Home Assistant, the Echo, speech services, Jellyfin...)
 hemb plan          the routes between them (who talks to whom, in which protocol)
 sudo hemb apply    install what's marked for this machine, wire every route
 hemb check         test every route; names the broken link and where to fix it

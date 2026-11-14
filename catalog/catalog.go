@@ -30,6 +30,7 @@ type Component struct {
 	Install  []Step     `json:"install,omitempty"` // empty: HEMB connects to it but doesn't install it
 	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
 	Settings Settings   `json:"settings,omitempty"`
+	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
 	Notes    string     `json:"notes,omitempty"`
 
 	dir string
@@ -59,6 +60,35 @@ type Need struct {
 	Link     []Step `json:"link,omitempty"`   // steps that wire this consumer to the chosen provider
 	Verify   *Step  `json:"verify,omitempty"` // consumer-side check that the link is in place
 }
+
+// Identify is how `hemb scan` tells this software apart from anything else answering on the same port:
+// it asks in the given protocol and looks for words in the answer.
+type Identify struct {
+	Probe    string   `json:"probe"`              // http (page text), wyoming (service names), mqtt, esphome, tcp (port only: a guess)
+	Port     int      `json:"port,omitempty"`     // default: the first port in provides
+	Path     string   `json:"path,omitempty"`     // http: page to read
+	Contains []string `json:"contains,omitempty"` // any of these in the answer (case-insensitive); empty: the protocol answering is enough
+	Excludes []string `json:"excludes,omitempty"` // none of these
+}
+
+// IdentifyPort is the port scan looks at for this component (0: not scannable).
+func (c Component) IdentifyPort() int {
+	if c.Identify == nil {
+		return 0
+	}
+	if c.Identify.Port != 0 {
+		return c.Identify.Port
+	}
+	for _, e := range c.Provides {
+		if e.Port != 0 {
+			return e.Port
+		}
+	}
+	return 0
+}
+
+// IdentifyProbes are the ways scan can ask "what are you?".
+var IdentifyProbes = map[string]bool{"http": true, "wyoming": true, "mqtt": true, "esphome": true, "tcp": true}
 
 // Step is one action with one of HEMB's verbs. Fields are used per verb; {vars} are expanded first.
 type Step struct {
@@ -166,7 +196,7 @@ func (cat *Catalog) Providers(kind, protocol string) []Component {
 var Verbs = map[string]bool{"install": true, "template": true, "run": true, "http": true, "ha-integration": true,
 	"wait-for": true, "test": true, "manual": true}
 
-var Probes = map[string]bool{"tcp": true, "http": true, "wyoming": true, "mqtt": true, "ha": true, "ha-entry": true}
+var Probes = map[string]bool{"tcp": true, "http": true, "wyoming": true, "mqtt": true, "esphome": true, "ha": true, "ha-entry": true}
 
 // Validate checks every manifest: known verbs and probes, files that exist, needs someone can meet.
 func (cat *Catalog) Validate() []error {
@@ -203,6 +233,14 @@ func (cat *Catalog) Validate() []error {
 		if c.Check != nil {
 			if !Probes[c.Check.Probe] {
 				bad(c, "check: unknown probe %q", c.Check.Probe)
+			}
+		}
+		if c.Identify != nil {
+			if !IdentifyProbes[c.Identify.Probe] {
+				bad(c, "identify: unknown probe %q", c.Identify.Probe)
+			}
+			if c.IdentifyPort() == 0 {
+				bad(c, "identify: no port (set identify.port or a port in provides)")
 			}
 		}
 		for _, e := range c.Provides {

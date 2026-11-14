@@ -32,5 +32,12 @@
   },
   "settings": {
     "url": "http://{host}:8384/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Syncthing"
+    ]
   }
 }

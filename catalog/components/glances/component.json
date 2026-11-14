@@ -32,5 +32,12 @@
   },
   "settings": {
     "url": "http://{host}:61208/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Glances"
+    ]
   }
 }

@@ -33,5 +33,11 @@
   },
   "settings": {
     "note": "Model and language are set in its compose file ({stack_dir}/wyoming-whisper/compose.yaml)"
+  },
+  "identify": {
+    "probe": "wyoming",
+    "contains": [
+      "whisper"
+    ]
   }
 }

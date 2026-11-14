@@ -1,6 +1,7 @@
 // hemb: sets up home entertainment, media and assistant software and keeps it connected.
 //
-//	hemb init                 start a config describing this home
+//	hemb setup                asks what's already on the network (nothing / running / a reinstall), writes the config
+//	hemb scan                 find the pieces already on the home network [--write] [192.168.1.0/24]
 //	hemb plan                 the components and the routes between them
 //	hemb check                test every component and route; says which link is broken
 //	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run]
@@ -19,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -26,8 +28,10 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 	"github.com/Bubbagum88/hemb-server/internal/web"
@@ -37,10 +41,10 @@ var version = "dev"
 
 func main() {
 	log.SetFlags(0)
-	path := config.DefaultPath
-	if p := os.Getenv("HEMB_CONFIG"); p != "" {
-		path = p
-	}
+	path := paths.Config()
+	state := paths.State(path)
+	events.File = filepath.Join(state, "events.jsonl")
+	web.LastApplyFile = filepath.Join(state, "last-apply.json")
 	if len(os.Args) < 2 {
 		usage(os.Stdout)
 		return
@@ -48,8 +52,10 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	var err error
 	switch cmd {
-	case "init":
-		err = cmdInit(path)
+	case "setup", "init":
+		err = cmdSetup(path)
+	case "scan":
+		err = cmdScan(path, args)
 	case "plan":
 		err = cmdPlan(path)
 	case "check":
@@ -78,9 +84,10 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprint(w, `hemb: set up home entertainment, media and assistant software, and keep it connected
+	fmt.Fprintf(w, `hemb: set up home entertainment, media and assistant software, and keep it connected
 
-  hemb init            start a config describing this home (/etc/hemb/hemb.json)
+  hemb setup           start here: fresh home, things already running, or a reinstall of a mesh
+  hemb scan            find what's already running on the home network  [--write] [192.168.1.0/24]
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run]
@@ -89,14 +96,15 @@ func usage(w io.Writer) {
   hemb machine         what this machine is
   hemb version
 
-HEMB_CONFIG=<path> uses another config file.
-`)
+Config file: %s
+(HEMB_CONFIG=<path> uses another one; a hemb.json in the current folder wins over the default.)
+`, paths.Config())
 }
 
 func load(path string) (config.Config, *catalog.Catalog, *engine.Plan, *verbs.Runner, error) {
 	cfg, err := config.Load(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return cfg, nil, nil, nil, fmt.Errorf("no config at %s yet: run hemb init", path)
+		return cfg, nil, nil, nil, fmt.Errorf("no config at %s yet: run hemb setup", path)
 	} else if err != nil {
 		return cfg, nil, nil, nil, err
 	}
@@ -107,33 +115,6 @@ func load(path string) (config.Config, *catalog.Catalog, *engine.Plan, *verbs.Ru
 	p := engine.Build(cfg, cat, sysinfo.Read())
 	r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
 	return cfg, cat, p, r, nil
-}
-
-func cmdInit(path string) error {
-	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%s already exists (edit it, or remove it to start over)", path)
-	}
-	c := config.Default()
-	sys := sysinfo.Read()
-	c.ServerName = sys.Hostname
-	c.ServerIP = "192.168.1.50"
-	c.Components = []config.Instance{
-		{ID: "home-assistant", Host: "homeassistant.local"},
-		{ID: "mosquitto", Host: "homeassistant.local"},
-		{ID: "echo-stt", Host: "192.168.1.222"},
-		{ID: "echo-dot", Host: "192.168.1.80"},
-		{ID: "jellyfin", Install: true},
-		{ID: "music-assistant", Install: true},
-		{ID: "backrest", Install: true},
-	}
-	if err := c.Save(path); err != nil {
-		return err
-	}
-	fmt.Printf("Wrote %s with an example home. Edit the addresses and components (hemb catalog lists them), then:\n", path)
-	fmt.Println("  hemb plan    to see the routes")
-	fmt.Println("  hemb check   to test them")
-	fmt.Printf("For Home Assistant steps to run on their own, save a long-lived token in %s\n", c.HA.TokenFile)
-	return nil
 }
 
 func cmdPlan(path string) error {
@@ -238,7 +219,13 @@ func cmdApply(path string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !*dry && os.Geteuid() != 0 {
+	if !*dry && runtime.GOOS != "linux" {
+		for _, n := range p.Nodes {
+			if n.Instance.Install {
+				return fmt.Errorf("%s is marked install, and HEMB installs only on Linux servers; run apply there (scan, plan, check and serve work here)", n.Instance.ID)
+			}
+		}
+	} else if !*dry && os.Geteuid() != 0 {
 		needsRoot := false
 		for _, n := range p.Nodes {
 			needsRoot = needsRoot || n.Instance.Install
@@ -297,7 +284,7 @@ func cmdServe(path string, args []string) error {
 			}
 			return engine.Build(c, cat, sysinfo.Read()), nil
 		},
-		Runner: verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false), Catalog: cat, Sys: sysinfo.Read(), Version: version,
+		Runner: verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false), Catalog: cat, Sys: sysinfo.Read(), Version: version, ConfigPath: path,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

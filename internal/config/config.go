@@ -1,4 +1,4 @@
-// Package config is the one settings file (/etc/hemb/hemb.json): which components make up this home,
+// Package config is the one settings file (hemb.json; where it lives: internal/paths): which components make up this home,
 // where each one runs, and the few values install steps need. The web setup writes it; everything reads it.
 package config
 
@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-)
 
-const DefaultPath = "/etc/hemb/hemb.json"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
+)
 
 type Config struct {
 	ServerName string            `json:"server_name"`
@@ -25,11 +25,13 @@ type Config struct {
 	HA         HomeAssistant     `json:"home_assistant"`
 	Components []Instance        `json:"components"`
 	Vars       map[string]string `json:"vars,omitempty"` // extra values for templates
+
+	path string // the file it was loaded from (relative paths in it are relative to its folder)
 }
 
 type HomeAssistant struct {
 	URL       string `json:"url"`        // http://homeassistant.local:8123
-	TokenFile string `json:"token_file"` // long-lived access token (HA: Profile > Security)
+	TokenFile string `json:"token_file"` // long-lived access token (HA: Profile > Security); relative = beside hemb.json
 }
 
 // Instance is one component in this home: which one, and where it runs.
@@ -49,12 +51,13 @@ func Default() Config {
 	return Config{
 		ServerName: host, TZ: "America/Chicago", PUID: 1000, PGID: 1000,
 		DataDir: "/srv/hemb", MediaDir: "/srv/hemb/media", StackDir: "/opt/hemb/stack",
-		HA: HomeAssistant{URL: "http://homeassistant.local:8123", TokenFile: "/etc/hemb/ha-token"},
+		HA: HomeAssistant{URL: "http://homeassistant.local:8123", TokenFile: "ha-token"},
 	}
 }
 
 func Load(path string) (Config, error) {
 	c := Default()
+	c.path = path
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return c, err
@@ -85,7 +88,7 @@ func (c Config) Save(path string) error {
 func (c Config) Validate() error {
 	var errs []string
 	for name, p := range map[string]string{"data_dir": c.DataDir, "media_dir": c.MediaDir, "stack_dir": c.StackDir} {
-		if !filepath.IsAbs(p) {
+		if !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") { // Linux-style paths are fine in a config edited on Windows
 			errs = append(errs, name+" must be an absolute path")
 		}
 	}
@@ -110,9 +113,18 @@ func (c Config) Validate() error {
 
 // Token reads the Home Assistant token (empty if not set up yet).
 func (c Config) Token() string {
-	b, err := os.ReadFile(c.HA.TokenFile)
+	b, err := os.ReadFile(c.TokenPath())
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(b))
 }
+
+// TokenPath is where the Home Assistant token is read from.
+func (c Config) TokenPath() string { return paths.Resolve(c.path, c.HA.TokenFile) }
+
+// Path is the file this config was loaded from.
+func (c Config) Path() string { return c.path }
+
+// WithPath sets the file a new config belongs to (for relative paths in it).
+func (c Config) WithPath(p string) Config { c.path = p; return c }

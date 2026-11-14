@@ -206,5 +206,12 @@
   "settings": {
     "url": "http://{host}:8123/config/dashboard"
   },
+  "identify": {
+    "probe": "http",
+    "path": "/manifest.json",
+    "contains": [
+      "Home Assistant"
+    ]
+  },
   "notes": "Usually already running (Home Assistant OS in a VM or on its own box); HEMB connects to it rather than installing it. Give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link."
 }

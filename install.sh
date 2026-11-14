@@ -42,6 +42,6 @@ if [ -f /etc/hemb/hemb.json ]; then
   echo "== Existing config kept: /etc/hemb/hemb.json"
   systemctl restart hemb 2>/dev/null || true
 else
-  "$DEST" init
+  "$DEST" setup </dev/tty || echo "Run sudo hemb setup when you're ready."
 fi
-echo "Next: edit /etc/hemb/hemb.json, then hemb plan, sudo hemb apply, hemb check, hemb serve"
+echo "Next: hemb plan, sudo hemb apply, hemb check, hemb serve"

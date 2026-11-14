@@ -50,5 +50,12 @@
   "settings": {
     "url": "http://{host}:5232/"
   },
+  "identify": {
+    "probe": "http",
+    "path": "/.web/",
+    "contains": [
+      "Radicale"
+    ]
+  },
   "notes": "Needs calendar_user and calendar_password in the config's vars (the web setup asks). Phones: iPhone adds a CalDAV account natively; Android uses the DAVx5 app."
 }

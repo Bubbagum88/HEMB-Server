@@ -19,6 +19,9 @@
     "url": "{ha_url}/hassio/addon/core_mosquitto/info",
     "note": "Home Assistant add-on (app)"
   },
+  "identify": {
+    "probe": "mqtt"
+  },
   "install": [
     {
       "verb": "manual",

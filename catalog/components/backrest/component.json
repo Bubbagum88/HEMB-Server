@@ -38,5 +38,12 @@
   "settings": {
     "url": "http://{host}:9898/"
   },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Backrest"
+    ]
+  },
   "notes": "Backrest can call a Home Assistant webhook after each backup (Settings > hooks) so Awexa can report failures."
 }

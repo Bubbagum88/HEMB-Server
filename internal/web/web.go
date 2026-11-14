@@ -27,11 +27,12 @@ var page []byte
 var LastApplyFile = "/var/lib/hemb/last-apply.json"
 
 type Server struct {
-	Plan    func() (*engine.Plan, error) // rebuilt each check, so config edits show up
-	Runner  *verbs.Runner
-	Catalog *catalog.Catalog
-	Sys     sysinfo.Info
-	Version string
+	Plan       func() (*engine.Plan, error) // rebuilt each check, so config edits show up
+	Runner     *verbs.Runner
+	Catalog    *catalog.Catalog
+	Sys        sysinfo.Info
+	Version    string
+	ConfigPath string // served at /api/mesh so a reinstall elsewhere can pick this home up
 
 	mu     sync.Mutex
 	report *ops.Report
@@ -127,6 +128,17 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep,
 			"events": events.Recent(40), "catalog": cat, "last_apply": apply})
+	})
+	// /api/mesh hands this home's config to another HEMB (reinstall or a second machine). The config
+	// holds addresses and choices, never secrets: the Home Assistant token is a separate file.
+	mux.HandleFunc("/api/mesh", func(w http.ResponseWriter, r *http.Request) {
+		b, err := os.ReadFile(s.ConfigPath)
+		if err != nil || !json.Valid(b) {
+			http.Error(w, "no config", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"hemb": s.Version, "machine": s.Sys.Hostname, "config": json.RawMessage(b)})
 	})
 	mux.HandleFunc("/api/check", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

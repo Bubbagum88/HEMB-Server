@@ -29,6 +29,12 @@
   "settings": {
     "note": "/etc/echo-stt.conf on its machine (voices, speed, pitch); logs: journalctl -u echo-stt-bridge"
   },
+  "identify": {
+    "probe": "wyoming",
+    "contains": [
+      "parakeet"
+    ]
+  },
   "install": [
     {
       "verb": "manual",

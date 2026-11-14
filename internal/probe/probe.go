@@ -1,5 +1,6 @@
 // Package probe tests whether something answers in the protocol it claims: a port, a web page,
-// a Wyoming speech service (asks it to describe itself), an MQTT broker (logs in), Home Assistant.
+// a Wyoming speech service (asks it to describe itself), an MQTT broker (logs in), an ESPHome device
+// (says hello), Home Assistant.
 package probe
 
 import (
@@ -45,6 +46,8 @@ func Run(ctx context.Context, t Target) Result {
 		r = httpProbe(ctx, t)
 	case "wyoming":
 		r = wyoming(ctx, t)
+	case "esphome":
+		r = esphome(ctx, t)
 	case "mqtt":
 		r = mqtt(ctx, t)
 	case "ha":

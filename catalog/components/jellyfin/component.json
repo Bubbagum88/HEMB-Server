@@ -41,5 +41,12 @@
   "settings": {
     "url": "http://{host}:8096/web/#/dashboard"
   },
+  "identify": {
+    "probe": "http",
+    "path": "/System/Info/Public",
+    "contains": [
+      "Jellyfin"
+    ]
+  },
   "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md)."
 }

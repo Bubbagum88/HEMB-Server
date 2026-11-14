@@ -32,5 +32,14 @@
   },
   "settings": {
     "note": "Voice and speed are picked in Home Assistant: Settings > Voice assistants"
+  },
+  "identify": {
+    "probe": "wyoming",
+    "contains": [
+      "piper"
+    ],
+    "excludes": [
+      "speech-to-text"
+    ]
   }
 }

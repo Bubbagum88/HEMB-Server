@@ -36,11 +36,14 @@
   ],
   "check": {
     "verb": "test",
-    "probe": "tcp"
+    "probe": "esphome"
   },
   "settings": {
     "url": "http://{host}/",
     "note": "The Echo's own settings page: voice reply volume, end-of-request timing, mic level, light ring designs"
+  },
+  "identify": {
+    "probe": "esphome"
   },
   "notes": "Voice pipeline (which speech-to-text, voice and agent it uses) is chosen in Home Assistant: Settings > Voice assistants."
 }

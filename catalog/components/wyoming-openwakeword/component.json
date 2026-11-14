@@ -32,5 +32,11 @@
   },
   "settings": {
     "note": "Wake word is picked in Home Assistant: Settings > Voice assistants"
+  },
+  "identify": {
+    "probe": "wyoming",
+    "contains": [
+      "wake words"
+    ]
   }
 }
