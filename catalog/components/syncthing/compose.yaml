@@ -1,0 +1,13 @@
+services:
+  syncthing:
+    image: syncthing/syncthing
+    hostname: {server_name}-syncthing
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+    ports: ["8384:8384", "22000:22000/tcp", "22000:22000/udp", "21027:21027/udp"]
+    volumes:
+      - {data_dir}/syncthing:/var/syncthing/config
+      - {media_dir}/photos:/var/syncthing/photos
+      - {media_dir}/home-videos:/var/syncthing/home-videos
+    restart: unless-stopped

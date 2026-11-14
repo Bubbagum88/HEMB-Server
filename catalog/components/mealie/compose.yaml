@@ -1,0 +1,13 @@
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie
+    ports: ["9000:9000"]
+    environment:
+      TZ: {tz}
+      ALLOW_SIGNUP: "false"
+      BASE_URL: http://{host}:9000
+      MAX_WORKERS: "1"
+      WEB_CONCURRENCY: "1"
+    volumes: ["{data_dir}/mealie:/app/data"]
+    mem_limit: 600m
+    restart: unless-stopped

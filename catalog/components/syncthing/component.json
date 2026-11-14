@@ -1,0 +1,36 @@
+{
+  "id": "syncthing",
+  "name": "Syncthing",
+  "category": "home",
+  "what": "Keeps phone photos and videos copied into the media library automatically",
+  "homepage": "https://syncthing.net",
+  "requires": {
+    "ram_mb": 80,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "file-sync",
+      "protocol": "http",
+      "port": 8384
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "timeout": 120
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http"
+  },
+  "settings": {
+    "url": "http://{host}:8384/"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "radicale",
+  "name": "Radicale",
+  "category": "home",
+  "what": "Shared calendars and contacts for phones, computers and Home Assistant (CalDAV)",
+  "homepage": "https://radicale.org",
+  "requires": {
+    "ram_mb": 30,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "calendar",
+      "protocol": "caldav",
+      "port": 5232
+    }
+  ],
+  "install": [
+    {
+      "verb": "template",
+      "file": "radicale.conf",
+      "dest": "{data_dir}/config/radicale/config"
+    },
+    {
+      "verb": "run",
+      "cmd": [
+        "htpasswd",
+        "-B",
+        "-b",
+        "-c",
+        "{data_dir}/config/radicale/users",
+        "{calendar_user}",
+        "{calendar_password}"
+      ]
+    },
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "timeout": 120
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http"
+  },
+  "settings": {
+    "url": "http://{host}:5232/"
+  },
+  "notes": "Needs calendar_user and calendar_password in the config's vars (the web setup asks). Phones: iPhone adds a CalDAV account natively; Android uses the DAVx5 app."
+}

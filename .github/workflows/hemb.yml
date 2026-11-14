@@ -1,0 +1,88 @@
+name: hemb
+
+# Tests HEMB (engine + catalog), builds it for every target, proves the builds start on old and ARM CPUs,
+# and attaches the builds when a release is published on GitHub's Releases page (tag v0.1.0, v0.2.0, ...).
+
+on:
+  release:
+    types: [published]          # making a release on GitHub's Releases page builds and attaches everything
+  push:
+    branches: [main]
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+  pull_request:
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # releases
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: Installer script
+        run: shellcheck install.sh
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - {name: linux-amd64,    goarch: amd64, env: "GOAMD64=v1", qemu: "qemu-x86_64 -cpu core2duo", note: "any 64-bit PC, including Core 2 era (Dell D830)"}
+          - {name: linux-amd64-v3, goarch: amd64, env: "GOAMD64=v3", qemu: "",                          note: "modern PCs (2015+), a little faster"}
+          - {name: linux-arm64,    goarch: arm64, env: "",           qemu: "qemu-aarch64",              note: "Raspberry Pi 3/4/5 (64-bit OS), ARM boards"}
+          - {name: linux-armv7,    goarch: arm,   env: "GOARM=7",    qemu: "qemu-arm",                  note: "Raspberry Pi 2/3 (32-bit OS)"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - name: Build ${{ matrix.name }}
+        run: |
+          VERSION="${GITHUB_REF_NAME}"; [[ "$GITHUB_REF" == refs/tags/* ]] || VERSION="dev-${GITHUB_SHA::7}"
+          env CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} ${{ matrix.env }} \
+            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o hemb-${{ matrix.name }} ./cmd/hemb
+          ls -l hemb-${{ matrix.name }}
+      - name: Starts on the target CPU (emulated)
+        if: matrix.qemu != ''
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=120 update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 install -y -qq --no-install-recommends qemu-user
+          ${{ matrix.qemu }} ./hemb-${{ matrix.name }} version
+          ${{ matrix.qemu }} ./hemb-${{ matrix.name }} catalog >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hemb-${{ matrix.name }}
+          path: hemb-${{ matrix.name }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - name: Publish release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          cp install.sh dist/
+          (cd dist && sha256sum hemb-* install.sh > SHA256SUMS)
+          tag="$GITHUB_REF_NAME"
+          # works both ways: a release made on the website (attach files) or a pushed tag (make the release)
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "HEMB $tag" --generate-notes
+          gh release upload "$tag" dist/* --clobber
+          gh release edit "$tag" --notes "$(gh release view "$tag" --json body -q .body)
+
+          **Install or update on any machine:** \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sudo bash\`"

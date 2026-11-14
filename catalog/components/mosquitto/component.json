@@ -1,0 +1,29 @@
+{
+  "id": "mosquitto",
+  "name": "Mosquitto (MQTT broker)",
+  "category": "hub",
+  "what": "The message broker devices and add-ons use to talk to Home Assistant",
+  "homepage": "https://github.com/home-assistant/addons/tree/master/mosquitto",
+  "provides": [
+    {
+      "kind": "mqtt",
+      "protocol": "mqtt",
+      "port": 1883
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "tcp"
+  },
+  "settings": {
+    "url": "{ha_url}/hassio/addon/core_mosquitto/info",
+    "note": "Home Assistant add-on (app)"
+  },
+  "install": [
+    {
+      "verb": "manual",
+      "url": "{ha_url}/hassio/store",
+      "text": "In Home Assistant, install and start the Mosquitto broker add-on (Settings > Apps or Add-ons > Add-on store > Mosquitto broker)."
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "id": "music-assistant",
+  "name": "Music Assistant",
+  "category": "media",
+  "what": "Play music, radio and podcasts by voice on any speaker, including the Echo",
+  "homepage": "https://www.music-assistant.io",
+  "requires": {
+    "ram_mb": 500,
+    "docker": true,
+    "arch": [
+      "amd64",
+      "arm64"
+    ]
+  },
+  "provides": [
+    {
+      "kind": "music",
+      "protocol": "music-assistant",
+      "port": 8095
+    }
+  ],
+  "needs": [
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Play your own music library",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Jellyfin. Server: http://{provider.host}:{provider.port}, then your Jellyfin login."
+        }
+      ]
+    },
+    {
+      "kind": "voice-hub",
+      "protocol": "http",
+      "optional": true,
+      "why": "Use Home Assistant's speakers (the Echo) as players",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Home Assistant, and allow it in Home Assistant when asked."
+        }
+      ]
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "timeout": 300
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http"
+  },
+  "settings": {
+    "url": "http://{host}:8095/"
+  }
+}

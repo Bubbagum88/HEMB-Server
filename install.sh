@@ -39,10 +39,9 @@ install -m 755 "$tmp/hemb-$target" "$DEST"
 echo "   installed $("$DEST" version) to $DEST"
 
 if [ -f /etc/hemb/hemb.json ]; then
-  echo "== Existing setup found: applying the update"
-  systemctl restart hemb-agent 2>/dev/null || true
-  echo "   done. Change settings any time with: sudo hemb setup"
+  echo "== Existing config kept: /etc/hemb/hemb.json"
+  systemctl restart hemb 2>/dev/null || true
 else
-  echo "== Starting setup"
-  exec "$DEST" setup < /dev/tty
+  "$DEST" init
 fi
+echo "Next: edit /etc/hemb/hemb.json, then hemb plan, sudo hemb apply, hemb check, hemb serve"

@@ -1,0 +1,42 @@
+{
+  "id": "mealie",
+  "name": "Mealie",
+  "category": "home",
+  "what": "Recipes (import from any website), meal plans and a shopping list",
+  "homepage": "https://mealie.io",
+  "requires": {
+    "ram_mb": 350,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "recipes",
+      "protocol": "http",
+      "port": 9000
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:9000/",
+      "text": "Open Mealie and sign in with changeme@example.com / MyPassword, then change that password right away."
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/api/app/about"
+  },
+  "settings": {
+    "url": "http://{host}:9000/admin/site-settings"
+  }
+}

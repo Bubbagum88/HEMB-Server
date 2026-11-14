@@ -1,0 +1,36 @@
+{
+  "id": "wyoming-piper",
+  "name": "Piper",
+  "category": "voice",
+  "what": "Fast local voices (text-to-speech), many languages and voices",
+  "homepage": "https://github.com/rhasspy/wyoming-piper",
+  "requires": {
+    "ram_mb": 300,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "tts",
+      "protocol": "wyoming",
+      "port": 10200
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "wyoming",
+      "timeout": 300
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "wyoming"
+  },
+  "settings": {
+    "note": "Voice and speed are picked in Home Assistant: Settings > Voice assistants"
+  }
+}

@@ -1,0 +1,210 @@
+{
+  "id": "home-assistant",
+  "name": "Home Assistant",
+  "category": "hub",
+  "what": "The hub everything connects to: voice assistant pipelines, devices, automations, dashboards",
+  "homepage": "https://www.home-assistant.io",
+  "provides": [
+    {
+      "kind": "voice-hub",
+      "protocol": "http",
+      "port": 8123
+    }
+  ],
+  "needs": [
+    {
+      "kind": "stt",
+      "protocol": "wyoming",
+      "optional": true,
+      "why": "Speech-to-text for the voice assistant",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "wyoming",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "wyoming"
+      }
+    },
+    {
+      "kind": "tts",
+      "protocol": "wyoming",
+      "optional": true,
+      "why": "Voices for the voice assistant",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "wyoming",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "wyoming"
+      }
+    },
+    {
+      "kind": "wake",
+      "protocol": "wyoming",
+      "optional": true,
+      "why": "Wake word detection",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "wyoming",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "wyoming"
+      }
+    },
+    {
+      "kind": "mqtt",
+      "protocol": "mqtt",
+      "optional": true,
+      "why": "Message broker for devices and add-ons",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mqtt",
+          "data": {
+            "broker": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mqtt"
+      }
+    },
+    {
+      "kind": "music",
+      "protocol": "music-assistant",
+      "optional": true,
+      "why": "Play music and radio by voice on any speaker",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "music_assistant",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "music_assistant"
+      }
+    },
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Browse and control the media library",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "jellyfin",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "jellyfin"
+      }
+    },
+    {
+      "kind": "recipes",
+      "protocol": "http",
+      "optional": true,
+      "why": "Meal plans as a calendar, shopping list as a to-do list",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mealie",
+          "data": {
+            "host": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mealie"
+      }
+    },
+    {
+      "kind": "calendar",
+      "protocol": "caldav",
+      "optional": true,
+      "why": "Shared calendars Awexa can read",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "caldav",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}/"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "caldav"
+      }
+    },
+    {
+      "kind": "system-stats",
+      "protocol": "http",
+      "optional": true,
+      "why": "Server CPU, memory, disk and temperature sensors",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "glances",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "glances"
+      }
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/api/"
+  },
+  "settings": {
+    "url": "http://{host}:8123/config/dashboard"
+  },
+  "notes": "Usually already running (Home Assistant OS in a VM or on its own box); HEMB connects to it rather than installing it. Give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link."
+}

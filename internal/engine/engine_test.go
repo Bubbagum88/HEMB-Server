@@ -1,0 +1,132 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+)
+
+func home(instances ...config.Instance) config.Config {
+	c := config.Default()
+	c.ServerIP = "192.168.1.50"
+	c.Components = instances
+	return c
+}
+
+func TestVoiceChainRoutes(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := home(
+		config.Instance{ID: "home-assistant", Host: "192.168.1.60"},
+		config.Instance{ID: "echo-stt", Host: "192.168.1.222"},
+		config.Instance{ID: "wyoming-piper", Install: true},
+		config.Instance{ID: "echo-dot", Host: "192.168.1.80"},
+	)
+	p := Build(cfg, cat, sysinfo.Info{Arch: "amd64", RAMMB: 4096, Flags: map[string]bool{"sse4_2": true, "popcnt": true, "ssse3": true, "cx16": true}})
+	got := map[string]string{}
+	for _, r := range p.Routes {
+		prov := ""
+		if r.Provider != nil {
+			prov = r.Provider.Component.ID
+		}
+		got[r.Consumer.Component.ID+"/"+r.Need.Kind] = prov
+	}
+	if got["home-assistant/stt"] != "echo-stt" {
+		t.Errorf("stt: %q", got["home-assistant/stt"])
+	}
+	if got["home-assistant/tts"] != "echo-stt" && got["home-assistant/tts"] != "wyoming-piper" {
+		t.Errorf("tts: %q", got["home-assistant/tts"])
+	}
+	if got["echo-dot/voice-hub"] != "home-assistant" {
+		t.Errorf("echo -> HA: %q", got["echo-dot/voice-hub"])
+	}
+	if _, ok := got["home-assistant/music"]; ok {
+		t.Error("an optional need with no provider should not become a route")
+	}
+	for _, r := range p.Routes {
+		if r.Consumer.Component.ID == "wyoming-piper" {
+			t.Error("piper has no needs")
+		}
+	}
+	// local components resolve to this machine's address
+	for _, n := range p.Nodes {
+		if n.Component.ID == "wyoming-piper" && n.Host != "192.168.1.50" {
+			t.Errorf("local host %q", n.Host)
+		}
+	}
+}
+
+func TestUsePicksProvider(t *testing.T) {
+	cat, _ := catalog.Load()
+	cfg := home(
+		config.Instance{ID: "home-assistant", Host: "ha", Use: map[string]string{"tts": "wyoming-piper"}},
+		config.Instance{ID: "echo-stt", Host: "laptop"},
+		config.Instance{ID: "wyoming-piper", Host: "laptop"},
+	)
+	p := Build(cfg, cat, sysinfo.Info{})
+	for _, r := range p.Routes {
+		if r.Need.Kind == "tts" && (r.Provider == nil || r.Provider.Component.ID != "wyoming-piper") {
+			t.Fatalf("use.tts ignored: %+v", r.Provider)
+		}
+		if r.Need.Kind == "tts" && len(r.Choices) != 2 {
+			t.Fatalf("choices %v", r.Choices)
+		}
+	}
+}
+
+func TestRequiredNeedMissingWarns(t *testing.T) {
+	cat, _ := catalog.Load()
+	p := Build(home(config.Instance{ID: "echo-dot", Host: "echo"}), cat, sysinfo.Info{})
+	if len(p.Routes) != 1 || p.Routes[0].Provider != nil {
+		t.Fatalf("routes %+v", p.Routes)
+	}
+	if len(p.Warnings) == 0 || !strings.Contains(p.Warnings[0], "home-assistant") {
+		t.Fatalf("warnings %v", p.Warnings)
+	}
+}
+
+func TestHardwareFit(t *testing.T) {
+	cat, _ := catalog.Load()
+	core2 := sysinfo.Info{Arch: "amd64", RAMMB: 2048, Flags: map[string]bool{"ssse3": true}}
+	p := Build(home(config.Instance{ID: "wyoming-whisper", Install: true}, config.Instance{ID: "jellyfin", Install: true}, config.Instance{ID: "music-assistant", Install: true}), cat, core2)
+	joined := strings.Join(p.Warnings, " | ")
+	if !strings.Contains(joined, "Whisper needs a newer processor") || !strings.Contains(joined, "this machine has 2048 MB") {
+		t.Fatalf("warnings: %s", joined)
+	}
+}
+
+func TestExpand(t *testing.T) {
+	v := map[string]string{"host": "10.0.0.5", "provider.port": "10300"}
+	cases := map[string]string{
+		"{host}:{provider.port}": "10.0.0.5:10300",
+		"keep {unknown} as is":   "keep {unknown} as is",
+		`json {"a": 1} stays`:    `json {"a": 1} stays`,
+		"no braces":              "no braces",
+		"unclosed {host":         "unclosed {host",
+	}
+	for in, want := range cases {
+		if got := Expand(in, v); got != want {
+			t.Errorf("Expand(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPortOverrideDoesNotLeakIntoCatalog(t *testing.T) {
+	cat, _ := catalog.Load()
+	cfg := home(config.Instance{ID: "home-assistant", Host: "ha"}, config.Instance{ID: "echo-stt", Host: "x", Ports: map[string]int{"stt": 10399}})
+	p := Build(cfg, cat, sysinfo.Info{})
+	for _, r := range p.Routes {
+		if r.Need.Kind == "stt" && r.Endpoint.Port != 10399 {
+			t.Fatalf("override not applied: %d", r.Endpoint.Port)
+		}
+	}
+	c, _ := cat.Get("echo-stt")
+	if c.Provides[0].Port != 10300 {
+		t.Fatalf("catalog changed to %d", c.Provides[0].Port)
+	}
+}

@@ -1,0 +1,8 @@
+services:
+  music-assistant:
+    image: ghcr.io/music-assistant/server
+    network_mode: host
+    volumes: ["{data_dir}/music-assistant:/data", "{media_dir}/music:/media/music:ro"]
+    environment:
+      TZ: {tz}
+    restart: unless-stopped

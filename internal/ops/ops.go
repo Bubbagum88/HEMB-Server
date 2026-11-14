@@ -1,0 +1,181 @@
+// Package ops is what HEMB does with a plan: Apply installs what's marked for this machine and wires every
+// route; Check tests every component and every route and says which link in a chain is broken.
+package ops
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+)
+
+type StepResult struct {
+	Component string        `json:"component"`
+	Label     string        `json:"label"`
+	Outcome   verbs.Outcome `json:"outcome"`
+}
+
+// Apply installs local components, then runs each route's link steps.
+func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(StepResult)) []StepResult {
+	var out []StepResult
+	emit := func(sr StepResult) {
+		out = append(out, sr)
+		if progress != nil {
+			progress(sr)
+		}
+		if !r.DryRun {
+			events.Add(string(sr.Outcome.Status), sr.Component+": "+sr.Label+": "+sr.Outcome.Detail)
+		}
+	}
+	for _, n := range p.Nodes {
+		if !n.Instance.Install {
+			continue
+		}
+		vars := p.Vars(n, nil, nil)
+		for i, s := range n.Component.Install {
+			o := r.Run(ctx, n.Component, s, vars)
+			emit(StepResult{n.Component.ID, fmt.Sprintf("install step %d (%s)", i+1, s.Verb), o})
+			if o.Status == verbs.Failed {
+				break // later steps depend on earlier ones
+			}
+		}
+	}
+	for _, rt := range p.Routes {
+		if rt.Provider == nil {
+			emit(StepResult{rt.Consumer.Component.ID, "route " + rt.Name(), verbs.Outcome{Status: verbs.Manual,
+				Detail: "nothing in this home provides " + rt.Need.Kind, Text: "Add one of: " + fmt.Sprint(rt.Candidates)}})
+			continue
+		}
+		ep := rt.Endpoint
+		vars := p.Vars(rt.Consumer, rt.Provider, &ep)
+		for _, s := range rt.Need.Link {
+			o := r.Run(ctx, rt.Consumer.Component, s, vars)
+			emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), o})
+			if o.Status == verbs.Failed {
+				break
+			}
+		}
+	}
+	return out
+}
+
+type NodeStatus struct {
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
+	Category string       `json:"category"`
+	What     string       `json:"what"`
+	Host     string       `json:"host"`
+	Local    bool         `json:"local"`
+	Install  bool         `json:"install"`
+	Settings string       `json:"settings_url"`
+	Note     string       `json:"settings_note"`
+	Result   probe.Result `json:"result"`
+	Checked  bool         `json:"checked"` // false: no check defined
+}
+
+type Link struct {
+	Label  string       `json:"label"`
+	Result probe.Result `json:"result"`
+}
+
+type RouteStatus struct {
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	Protocol   string   `json:"protocol"`
+	Consumer   string   `json:"consumer"`
+	Provider   string   `json:"provider"`
+	Optional   bool     `json:"optional"`
+	OK         bool     `json:"ok"`
+	Links      []Link   `json:"links"`
+	BrokenAt   string   `json:"broken_at,omitempty"`
+	FixURL     string   `json:"fix_url,omitempty"` // settings page of the side that's broken
+	Why        string   `json:"why,omitempty"`
+	Candidates []string `json:"candidates,omitempty"`
+}
+
+type Report struct {
+	Time     time.Time     `json:"time"`
+	Nodes    []NodeStatus  `json:"nodes"`
+	Routes   []RouteStatus `json:"routes"`
+	Warnings []string      `json:"warnings"`
+	Unknown  []string      `json:"unknown"`
+}
+
+// Check tests every component and route (in parallel; a slow machine doesn't hold up the rest).
+func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
+	rep := Report{Time: time.Now(), Warnings: p.Warnings, Unknown: p.Unknown}
+	rep.Nodes = make([]NodeStatus, len(p.Nodes))
+	rep.Routes = make([]RouteStatus, len(p.Routes))
+	var wg sync.WaitGroup
+	for i, n := range p.Nodes {
+		wg.Add(1)
+		go func(i int, n *engine.Node) {
+			defer wg.Done()
+			vars := p.Vars(n, nil, nil)
+			ns := NodeStatus{ID: n.Component.ID, Name: n.Component.Name, Category: n.Component.Category, What: n.Component.What,
+				Host: n.Host, Local: n.Instance.Local(), Install: n.Instance.Install,
+				Settings: engine.Expand(n.Component.Settings.URL, vars), Note: engine.Expand(n.Component.Settings.Note, vars)}
+			if n.Component.Check != nil {
+				ns.Checked = true
+				ns.Result = probe.Run(ctx, r.Target(*n.Component.Check, vars))
+			}
+			rep.Nodes[i] = ns
+		}(i, n)
+	}
+	for i, rt := range p.Routes {
+		wg.Add(1)
+		go func(i int, rt engine.Route) {
+			defer wg.Done()
+			rep.Routes[i] = checkRoute(ctx, p, r, rt)
+		}(i, rt)
+	}
+	wg.Wait()
+	return rep
+}
+
+func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.Route) RouteStatus {
+	rs := RouteStatus{Name: rt.Name(), Kind: rt.Need.Kind, Protocol: rt.Need.Protocol, Consumer: rt.Consumer.Component.Name,
+		Optional: rt.Need.Optional, Why: rt.Need.Why, Candidates: rt.Candidates}
+	consumerVars := p.Vars(rt.Consumer, nil, nil)
+	if rt.Provider == nil {
+		rs.BrokenAt = "nothing provides " + rt.Need.Kind
+		return rs
+	}
+	rs.Provider = rt.Provider.Component.Name
+	ep := rt.Endpoint
+	vars := p.Vars(rt.Consumer, rt.Provider, &ep)
+	providerVars := p.Vars(rt.Provider, nil, nil)
+	steps := []struct {
+		label string
+		step  catalog.Step
+		fix   string
+	}{{fmt.Sprintf("%s answers (%s on %s:%d)", rt.Provider.Component.Name, ep.Protocol, rt.Provider.Host, ep.Port), engine.ProbeFor(ep),
+		engine.Expand(rt.Provider.Component.Settings.URL, providerVars)}}
+	if rt.Need.Verify != nil {
+		steps = append(steps, struct {
+			label string
+			step  catalog.Step
+			fix   string
+		}{fmt.Sprintf("%s is connected to it", rt.Consumer.Component.Name), *rt.Need.Verify,
+			engine.Expand(rt.Consumer.Component.Settings.URL, consumerVars)})
+	}
+	rs.OK = true
+	for _, s := range steps {
+		if !rs.OK { // an earlier link is broken: testing this one would only add noise
+			rs.Links = append(rs.Links, Link{Label: s.label, Result: probe.Result{Detail: "not checked: fix the step above first"}})
+			continue
+		}
+		res := probe.Run(ctx, r.Target(s.step, vars))
+		rs.Links = append(rs.Links, Link{Label: s.label, Result: res})
+		if !res.OK && rs.OK {
+			rs.OK, rs.BrokenAt, rs.FixURL = false, s.label, s.fix
+		}
+	}
+	return rs
+}

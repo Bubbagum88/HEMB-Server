@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HEMB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#F4F6F8; --card:#fff; --ink:#18202B; --soft:#3D4757; --muted:#556072; --line:#E1E6EC; --line2:#EEF1F4;
+          --accent:#1D5FC4; --accentbg:#EEF4FD; --ok:#1F6B3A; --okbg:#DDEFE3; --warn:#8A4A13; --warnbg:#FFF4EA; --bad:#B42318; --badbg:#FDECEA; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151B; --card:#1B1F27; --ink:#E7EAF0; --soft:#C3CAD5; --muted:#98A1B3; --line:#2A303B; --line2:#232832;
+            --accent:#6EA8FF; --accentbg:#1D2A3F; --ok:#6FD39A; --okbg:#173025; --warn:#F2B27A; --warnbg:#33251A; --bad:#FF8A80; --badbg:#3A1E1C; }
+  }
+  * { box-sizing: border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Inter, system-ui, sans-serif }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 24px 48px; display:flex; flex-direction:column; gap:20px }
+  header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px }
+  .brand { display:flex; align-items:center; gap:12px }
+  h1 { font-family:'Space Grotesk', Inter, sans-serif; font-size:22px; margin:0 }
+  h2 { font-family:'Space Grotesk', Inter, sans-serif; font-size:18px; margin:0 0 12px }
+  .sub { font-size:13px; color:var(--muted) }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:999px; font-size:13px; font-weight:600 }
+  .ok { background:var(--okbg); color:var(--ok) } .warn { background:var(--warnbg); color:var(--warn) } .bad { background:var(--badbg); color:var(--bad) }
+  button, .btn { font:inherit; min-height:44px; padding:0 18px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; font-weight:500; text-decoration:none; display:inline-flex; align-items:center; gap:8px }
+  .primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600 }
+  @media (prefers-color-scheme: dark) { .primary { color:#0B1220 } }
+  nav { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line) }
+  nav button { border:none; border-bottom:3px solid transparent; border-radius:0; background:none; color:var(--muted); margin-bottom:-1px }
+  nav button[aria-current="page"] { border-bottom-color:var(--accent); color:var(--ink); font-weight:600 }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px }
+  .route { display:flex; flex-direction:column; gap:10px; padding:16px 0; border-bottom:1px solid var(--line2) }
+  .route:last-child { border-bottom:0 }
+  .chain { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-weight:600 }
+  .arrow { color:var(--muted); font-weight:400 }
+  .kind { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--muted) }
+  .links { display:flex; flex-direction:column; gap:4px; padding-left:4px }
+  .link { display:flex; gap:10px; align-items:flex-start; font-size:14px }
+  .dot { width:22px; height:22px; border-radius:11px; flex:0 0 22px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700 }
+  .muted { color:var(--muted) } .soft { color:var(--soft) }
+  .fix { display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--badbg); color:var(--bad); border-radius:8px; padding:10px 14px; font-size:14px }
+  .fix .btn { min-height:38px; background:var(--card) }
+  .comp { display:flex; flex-direction:column; gap:6px }
+  .comp .top { display:flex; justify-content:space-between; gap:8px; align-items:flex-start }
+  .empty { color:var(--muted); padding:8px 0 }
+  .warnbox { background:var(--warnbg); color:var(--warn); border-radius:10px; padding:12px 16px; font-size:14px }
+  a { color:var(--accent) }
+  [hidden] { display:none !important }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="currentColor"></rect><path d="M10 13h16M10 18h16M10 23h10" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"></path></svg>
+      <div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 id="name">HEMB</h1><span id="overall" class="pill">checking…</span></div>
+        <div class="sub" id="subline">Home Entertainment, Media and Backup</div>
+      </div>
+    </div>
+    <button class="primary" id="recheck" type="button">Check everything</button>
+  </header>
+
+  <div id="warnings" hidden></div>
+
+  <nav aria-label="Sections">
+    <button type="button" data-tab="routes" aria-current="page">Connections</button>
+    <button type="button" data-tab="comps">Components</button>
+    <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
+    <button type="button" data-tab="add">Add a piece</button>
+    <button type="button" data-tab="activity">Activity</button>
+  </nav>
+
+  <section id="routes" class="card"><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
+  <section id="comps" hidden><div class="grid" id="compList"></div></section>
+  <section id="needs" class="card" hidden><h2>Steps that need you</h2><div id="needList"></div></section>
+  <section id="add" class="card" hidden><h2>Add a piece</h2><p class="soft" style="margin-top:-6px">Software HEMB knows how to install and connect. Add one to your config, then run <code>sudo hemb apply</code>.</p><div class="grid" id="addList"></div></section>
+  <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "";
+const kinds = { stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
+  recipes:"Recipes", calendar:"Calendar", "system-stats":"System stats", "voice-hub":"Voice assistant", backups:"Backups", "file-sync":"File sync" };
+
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach((x) => x.removeAttribute("aria-current"));
+  b.setAttribute("aria-current", "page");
+  ["routes","comps","needs","add","activity"].forEach((id) => $(id).hidden = id !== b.dataset.tab);
+}));
+
+function dot(ok, detail) {
+  if (ok) return '<span class="dot ok" aria-label="working">✓</span>';
+  if ((detail || "").startsWith("not checked")) return '<span class="dot" style="background:var(--line2);color:var(--muted)" aria-label="not checked">–</span>';
+  return '<span class="dot bad" aria-label="broken">!</span>';
+}
+
+function render(st) {
+  const rep = st.report;
+  $("name").textContent = st.server || "HEMB";
+  const m = st.machine || {};
+  $("subline").textContent = [m.CPUModel, m.RAMMB ? m.RAMMB + " MB RAM" : "", st.version ? "HEMB " + st.version : ""].filter(Boolean).join(" · ");
+  if (!rep) return;
+  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter((n) => n.checked && !n.result.ok).length;
+  const ov = $("overall");
+  ov.className = "pill " + (broken ? "bad" : "ok");
+  ov.textContent = broken ? broken + " need attention" : "All connected";
+
+  const w = (rep.warnings || []).concat((rep.unknown || []).map((u) => "Not in the catalog: " + u));
+  $("warnings").hidden = !w.length;
+  $("warnings").innerHTML = w.map((x) => '<div class="warnbox">' + esc(x) + "</div>").join("");
+
+  $("routeList").innerHTML = rep.routes.length ? rep.routes.map((r) => {
+    const links = (r.links || []).map((l) => '<div class="link">' + dot(l.result.ok, l.result.detail) + '<div><div>' + esc(l.label) + '</div><div class="muted" style="font-size:13px">' + esc(l.result.detail) + "</div></div></div>").join("");
+    const fix = r.ok ? "" : '<div class="fix"><span>Broken at: ' + esc(r.broken_at) + "</span>" +
+      (safeURL(r.fix_url) ? '<a class="btn" href="' + safeURL(r.fix_url) + '" target="_blank" rel="noopener">Open its settings</a>' : "") +
+      (!r.provider && r.candidates ? '<span class="soft">Add one of: ' + esc(r.candidates.join(", ")) + "</span>" : "") + "</div>";
+    return '<div class="route"><div class="kind">' + esc(kinds[r.kind] || r.kind) + (r.why ? " · " + esc(r.why) : "") + '</div>' +
+      '<div class="chain">' + esc(r.provider || "(nothing yet)") + ' <span class="arrow">→</span> ' + esc(r.consumer) + "</div>" +
+      '<div class="links">' + links + "</div>" + fix + "</div>";
+  }).join("") : '<div class="empty">No connections yet: add components to the config.</div>';
+
+  $("compList").innerHTML = rep.nodes.map((n) => {
+    const status = !n.checked ? '<span class="pill warn">no check</span>' : n.result.ok ? '<span class="pill ok">running</span>' : '<span class="pill bad">not answering</span>';
+    const open = safeURL(n.settings_url) ? '<a class="btn" href="' + safeURL(n.settings_url) + '" target="_blank" rel="noopener">Open settings</a>' : "";
+    return '<div class="card comp"><div class="top"><div><div style="font-weight:600">' + esc(n.name) + '</div><div class="muted" style="font-size:13px">' +
+      esc(n.host) + (n.install ? " · installed by HEMB" : "") + "</div></div>" + status + "</div>" +
+      '<div class="soft" style="font-size:14px">' + esc(n.what) + "</div>" +
+      (n.checked ? '<div class="muted" style="font-size:13px">' + esc(n.result.detail) + "</div>" : "") +
+      (n.settings_note ? '<div class="muted" style="font-size:13px">Settings: ' + esc(n.settings_note) + "</div>" : "") +
+      '<div style="margin-top:6px">' + open + "</div></div>";
+  }).join("");
+
+  const needs = (st.last_apply || []).filter((s) => s.outcome && s.outcome.status === "needs-you");
+  $("needsCount").textContent = needs.length ? "(" + needs.length + ")" : "";
+  $("needList").innerHTML = needs.length ? needs.map((s) => '<div class="route"><div class="kind">' + esc(s.component) + '</div><div>' + esc(s.outcome.text || s.outcome.detail) + "</div>" +
+    '<div class="muted" style="font-size:13px">' + esc(s.outcome.detail) + "</div>" +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (safeURL(s.outcome.url) ? '<a class="btn" href="' + safeURL(s.outcome.url) + '" target="_blank" rel="noopener">Open settings</a>' : "") +
+    '<button type="button" class="recheck2">Check again</button></div></div>').join("") : '<div class="empty">Nothing waiting on you.</div>';
+  document.querySelectorAll(".recheck2").forEach((b) => b.addEventListener("click", recheck));
+
+  $("addList").innerHTML = (st.catalog || []).filter((c) => !c.in_home).map((c) => '<div class="card comp" style="padding:16px"><div style="font-weight:600">' + esc(c.name) +
+    '</div><div class="soft" style="font-size:14px">' + esc(c.what) + '</div><div class="muted" style="font-size:12px">Provides: ' + esc(c.provides || "—") + " · id <code>" + esc(c.id) + "</code></div>" +
+    (c.fit ? '<div class="pill warn" style="align-self:flex-start">' + esc(c.fit) + "</div>" : '<div class="pill ok" style="align-self:flex-start">fits this machine</div>') + "</div>").join("");
+
+  $("eventList").innerHTML = (st.events || []).length ? st.events.map((e) => '<div class="link" style="padding:6px 0">' +
+    '<span class="dot ' + ({ok:"ok", done:"ok", broken:"bad", failed:"bad", "needs-you":"warn"}[e.level] || "warn") + '" aria-hidden="true"></span><div><div>' + esc(e.text) +
+    '</div><div class="muted" style="font-size:12px">' + esc(new Date(e.time).toLocaleString()) + "</div></div></div>").join("") : '<div class="empty">Nothing yet.</div>';
+}
+
+async function load() {
+  try { render(await (await fetch("api/state")).json()); } catch (e) { $("overall").textContent = "can't reach HEMB"; }
+}
+async function recheck() {
+  const b = $("recheck"); b.disabled = true; b.textContent = "Checking…";
+  try { await fetch("api/check", { method: "POST" }); } finally { b.disabled = false; b.textContent = "Check everything"; load(); }
+}
+$("recheck").addEventListener("click", recheck);
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>

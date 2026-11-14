@@ -1,0 +1,171 @@
+// Package ha is HEMB's one real API client: Home Assistant, where almost every route ends. It checks HA
+// answers, lists integrations, and adds an integration through HA's own setup flow (the same flow the
+// "Add integration" button runs), so HA validates the connection itself.
+package ha
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	URL   string
+	Token string
+	HTTP  *http.Client
+}
+
+func New(url, token string) *Client {
+	return &Client{URL: strings.TrimRight(url, "/"), Token: token, HTTP: &http.Client{Timeout: 20 * time.Second}}
+}
+
+func (c *Client) HasToken() bool { return c != nil && c.Token != "" }
+
+func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.URL+path, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("can't reach Home Assistant at %s: %v", c.URL, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	switch {
+	case resp.StatusCode == 401:
+		return errors.New("Home Assistant refused HEMB's token (make a new long-lived token)")
+	case resp.StatusCode >= 300:
+		return fmt.Errorf("Home Assistant %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	if out != nil {
+		return json.Unmarshal(b, out)
+	}
+	return nil
+}
+
+func (c *Client) Ping(ctx context.Context) error {
+	var r struct {
+		Message string `json:"message"`
+	}
+	if err := c.do(ctx, "GET", "/api/", nil, &r); err != nil {
+		return err
+	}
+	if r.Message == "" {
+		return errors.New("that address answers, but not like Home Assistant")
+	}
+	return nil
+}
+
+type Entry struct {
+	EntryID string `json:"entry_id"`
+	Domain  string `json:"domain"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+}
+
+// Entries lists the integrations set up in HA (only one domain if domain isn't empty).
+func (c *Client) Entries(ctx context.Context, domain string) ([]Entry, error) {
+	path := "/api/config/config_entries/entry"
+	if domain != "" {
+		path += "?domain=" + domain
+	}
+	var all []Entry
+	if err := c.do(ctx, "GET", path, nil, &all); err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, e := range all {
+		if domain == "" || e.Domain == domain {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+type flowResult struct {
+	Type       string            `json:"type"` // form, create_entry, abort
+	FlowID     string            `json:"flow_id"`
+	StepID     string            `json:"step_id"`
+	Reason     string            `json:"reason"`
+	Errors     map[string]string `json:"errors"`
+	Title      string            `json:"title"`
+	DataSchema []struct {
+		Name     string `json:"name"`
+		Required bool   `json:"required"`
+	} `json:"data_schema"`
+}
+
+// ErrNeedsPerson means HA wants something HEMB can't fill in (a login, a choice, a device button):
+// the step becomes a manual one with a link to HA's integrations page.
+type ErrNeedsPerson struct{ Why string }
+
+func (e ErrNeedsPerson) Error() string { return e.Why }
+
+// AddIntegration runs HA's setup flow for domain with the given fields. "Already configured" counts
+// as success. Anything the flow asks that isn't in data is handed back as ErrNeedsPerson.
+func (c *Client) AddIntegration(ctx context.Context, domain string, data map[string]any) (string, error) {
+	var r flowResult
+	if err := c.do(ctx, "POST", "/api/config/config_entries/flow", map[string]any{"handler": domain, "show_advanced_options": false}, &r); err != nil {
+		return "", err
+	}
+	for step := 0; step < 4; step++ {
+		switch r.Type {
+		case "create_entry":
+			return fmt.Sprintf("added %q to Home Assistant", r.Title), nil
+		case "abort":
+			if r.Reason == "already_configured" || r.Reason == "already_in_progress" || r.Reason == "single_instance_allowed" {
+				return "already set up in Home Assistant", nil
+			}
+			return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant stopped the %s setup: %s", domain, r.Reason)}
+		case "form":
+			fields := map[string]any{}
+			for _, f := range r.DataSchema {
+				if v, ok := data[f.Name]; ok {
+					fields[f.Name] = v
+				} else if f.Required {
+					c.abort(ctx, r.FlowID)
+					return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks for %q, which needs you", domain, f.Name)}
+				}
+			}
+			if len(r.Errors) > 0 {
+				c.abort(ctx, r.FlowID)
+				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant couldn't connect: %v", r.Errors)}
+			}
+			id := r.FlowID
+			r = flowResult{}
+			if err := c.do(ctx, "POST", "/api/config/config_entries/flow/"+id, fields, &r); err != nil {
+				c.abort(ctx, id)
+				return "", err
+			}
+			if r.Type == "form" && len(r.Errors) > 0 {
+				c.abort(ctx, r.FlowID)
+				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant couldn't connect: %v", r.Errors)}
+			}
+		default:
+			c.abort(ctx, r.FlowID)
+			return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup needs you (%s step)", domain, r.Type)}
+		}
+	}
+	c.abort(ctx, r.FlowID)
+	return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup has more steps than HEMB fills in", domain)}
+}
+
+func (c *Client) abort(ctx context.Context, flowID string) {
+	if flowID != "" {
+		_ = c.do(ctx, "DELETE", "/api/config/config_entries/flow/"+flowID, nil, nil)
+	}
+}

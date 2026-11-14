@@ -1,0 +1,18 @@
+services:
+  backrest:
+    image: garethgeorge/backrest
+    hostname: {server_name}
+    ports: ["9898:9898"]
+    environment:
+      TZ: {tz}
+      BACKREST_DATA: /data
+      BACKREST_CONFIG: /config/config.json
+      XDG_CACHE_HOME: /cache
+    volumes:
+      - {data_dir}/backrest/data:/data
+      - {data_dir}/backrest/config:/config
+      - {data_dir}/backrest/cache:/cache
+      - {media_dir}:/media:ro
+      - {data_dir}:/hemb-data:ro
+      - /mnt:/mnt
+    restart: unless-stopped

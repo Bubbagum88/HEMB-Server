@@ -1,0 +1,37 @@
+{
+  "id": "wyoming-whisper",
+  "name": "Whisper",
+  "category": "voice",
+  "what": "Accurate local speech-to-text (faster-whisper)",
+  "homepage": "https://github.com/rhasspy/wyoming-faster-whisper",
+  "requires": {
+    "ram_mb": 1000,
+    "x86_v2": true,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "stt",
+      "protocol": "wyoming",
+      "port": 10300
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "wyoming",
+      "timeout": 600
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "wyoming"
+  },
+  "settings": {
+    "note": "Model and language are set in its compose file ({stack_dir}/wyoming-whisper/compose.yaml)"
+  }
+}

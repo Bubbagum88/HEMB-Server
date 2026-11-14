@@ -1,0 +1,38 @@
+{
+  "id": "echo-stt",
+  "name": "Echo speech bridge",
+  "category": "voice",
+  "what": "Local speech-to-text (Parakeet) and voices (Piper, Kokoro) in one Wyoming service, tuned for old CPUs",
+  "homepage": "https://github.com/Bubbagum88/HEMB-Server/tree/main/voice",
+  "requires": {
+    "ram_mb": 400,
+    "arch": [
+      "amd64"
+    ]
+  },
+  "provides": [
+    {
+      "kind": "stt",
+      "protocol": "wyoming",
+      "port": 10300
+    },
+    {
+      "kind": "tts",
+      "protocol": "wyoming",
+      "port": 10300
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "wyoming"
+  },
+  "settings": {
+    "note": "/etc/echo-stt.conf on its machine (voices, speed, pitch); logs: journalctl -u echo-stt-bridge"
+  },
+  "install": [
+    {
+      "verb": "manual",
+      "text": "Install it with the bridge's own installer: download the latest echo-stt build from this repo's Actions, then on the machine run: sudo TTS_ENGINES=piper ./install.sh (see voice/README.md)."
+    }
+  ]
+}

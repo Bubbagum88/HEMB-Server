@@ -1,0 +1,8 @@
+services:
+  radicale:
+    image: tomsquest/docker-radicale
+    ports: ["5232:5232"]
+    volumes:
+      - {data_dir}/config/radicale:/config:ro
+      - {data_dir}/radicale:/data
+    restart: unless-stopped

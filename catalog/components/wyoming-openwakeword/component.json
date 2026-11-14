@@ -1,0 +1,36 @@
+{
+  "id": "wyoming-openwakeword",
+  "name": "openWakeWord",
+  "category": "voice",
+  "what": "Local wake word detection (\"okay nabu\", \"hey jarvis\" and custom words)",
+  "homepage": "https://github.com/rhasspy/wyoming-openwakeword",
+  "requires": {
+    "ram_mb": 200,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "wake",
+      "protocol": "wyoming",
+      "port": 10400
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "wyoming",
+      "timeout": 300
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "wyoming"
+  },
+  "settings": {
+    "note": "Wake word is picked in Home Assistant: Settings > Voice assistants"
+  }
+}

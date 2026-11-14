@@ -9,12 +9,9 @@ homeassistant:
 
 | File | What |
 |---|---|
-| `packages/hemb.yaml` | HEMB voice commands ("are my backups okay", "back up now", "test the backup", "pause backups"), alerts announced on the Echo with a red ring pulse, phone notifications, quiet hours. Set `srv` and `phone` (search `CHANGE-ME`). |
 | `packages/awexa.yaml` | The Awexa command pack: greetings, jokes, timers, light-ring shows, moon phases and more (42 automations, all answered locally). |
 | `ring/` | Echo light-ring designs (`.ringpack`) and the scripts that make them. |
-| `set-echo.sh` | Point both packages at a different Echo: `./set-echo.sh echo_dot_3_ab12cd`. |
-
-The HEMB sensors themselves need no YAML: they arrive by MQTT discovery as the device **HEMB &lt;server&gt;**.
+| `set-echo.sh` | Point the packages at a different Echo: `./set-echo.sh echo_dot_3_ab12cd`. |
 
 ## Awexa's AI instructions
 
@@ -25,3 +22,5 @@ For the Anthropic (or other AI) conversation agent:
 Under the agent's **Control Home Assistant**, tick only **Assist**. Expose only things worth controlling by voice
 (lights, the Echo's light ring and media player, timers, weather); the Awexa and HEMB commands work locally and
 must **not** be exposed.
+
+HEMB checks the connections around Home Assistant (speech, voices, MQTT, media, recipes, calendars) with `hemb check`; these files are the parts that live inside HA itself.

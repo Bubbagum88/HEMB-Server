@@ -1,0 +1,7 @@
+services:
+  piper:
+    image: rhasspy/wyoming-piper
+    command: --voice en_US-hfc_female-medium
+    ports: ["10200:10200"]
+    volumes: ["{data_dir}/piper:/data"]
+    restart: unless-stopped

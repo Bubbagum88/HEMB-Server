@@ -1,0 +1,9 @@
+services:
+  glances:
+    image: nicolargo/glances
+    pid: host
+    network_mode: host
+    environment:
+      GLANCES_OPT: "-w --disable-webui"
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro", "/etc/os-release:/etc/os-release:ro"]
+    restart: unless-stopped

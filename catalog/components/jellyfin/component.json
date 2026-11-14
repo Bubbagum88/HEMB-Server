@@ -1,0 +1,45 @@
+{
+  "id": "jellyfin",
+  "name": "Jellyfin",
+  "category": "media",
+  "what": "Your movies, TV, music, home videos and photos, streamed to any device",
+  "homepage": "https://jellyfin.org",
+  "requires": {
+    "ram_mb": 450,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "port": 8096,
+      "path": "/health"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/health",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:8096/",
+      "text": "Open Jellyfin, create your admin account, and add libraries for {media_dir}/movies, tv, music and photos."
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/health"
+  },
+  "settings": {
+    "url": "http://{host}:8096/web/#/dashboard"
+  },
+  "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md)."
+}

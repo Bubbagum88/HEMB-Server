@@ -1,0 +1,13 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    user: "{puid}:{pgid}"
+    network_mode: host
+    environment:
+      TZ: {tz}
+      JELLYFIN_PublishedServerUrl: http://{host}:8096
+    volumes:
+      - {data_dir}/jellyfin/config:/config
+      - {data_dir}/jellyfin/cache:/cache
+      - {media_dir}:/media:ro
+    restart: unless-stopped

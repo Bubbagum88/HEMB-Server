@@ -1,0 +1,42 @@
+{
+  "id": "backrest",
+  "name": "Backrest",
+  "category": "backup",
+  "what": "Backups with a web page: scheduled, encrypted restic backups of your media to another computer or drive, with browsing and restores",
+  "homepage": "https://github.com/garethgeorge/backrest",
+  "requires": {
+    "ram_mb": 80,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "backups",
+      "protocol": "http",
+      "port": 9898
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "timeout": 120
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:9898/",
+      "text": "Open Backrest: add a repository on another computer or drive (never this one), then a plan that backs up /media/photos, /media/home-videos, /media/music and /data nightly, with a weekly check. Save the repository password in your password manager."
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http"
+  },
+  "settings": {
+    "url": "http://{host}:9898/"
+  },
+  "notes": "Backrest can call a Home Assistant webhook after each backup (Settings > hooks) so Awexa can report failures."
+}

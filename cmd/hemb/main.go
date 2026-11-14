@@ -1,0 +1,342 @@
+// hemb: sets up home entertainment, media and assistant software and keeps it connected.
+//
+//	hemb init                 start a config describing this home
+//	hemb plan                 the components and the routes between them
+//	hemb check                test every component and route; says which link is broken
+//	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run]
+//	hemb serve                the web page (map, checks, settings links)  [--listen :8780]
+//	hemb catalog              software HEMB knows
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+	"github.com/Bubbagum88/hemb-server/internal/web"
+)
+
+var version = "dev"
+
+func main() {
+	log.SetFlags(0)
+	path := config.DefaultPath
+	if p := os.Getenv("HEMB_CONFIG"); p != "" {
+		path = p
+	}
+	if len(os.Args) < 2 {
+		usage(os.Stdout)
+		return
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	var err error
+	switch cmd {
+	case "init":
+		err = cmdInit(path)
+	case "plan":
+		err = cmdPlan(path)
+	case "check":
+		err = cmdCheck(path, args)
+	case "apply":
+		err = cmdApply(path, args)
+	case "serve":
+		err = cmdServe(path, args)
+	case "catalog":
+		err = cmdCatalog()
+	case "machine":
+		i := sysinfo.Read()
+		fmt.Printf("%s: %s, %d cores, %d MB RAM, %s, %s (x86-64-v2: %v)\n", i.Hostname, i.CPUModel, i.Cores, i.RAMMB, i.Arch, i.OS, i.X86V2())
+	case "version", "--version":
+		fmt.Println("hemb", version)
+	case "help", "-h", "--help":
+		usage(os.Stdout)
+	default:
+		usage(os.Stderr)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hemb:", err)
+		os.Exit(1)
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `hemb: set up home entertainment, media and assistant software, and keep it connected
+
+  hemb init            start a config describing this home (/etc/hemb/hemb.json)
+  hemb plan            the components and the routes between them
+  hemb check           test every component and route; names the broken link  [--json]
+  sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run]
+  hemb serve           the web page: map, checks, settings links  [--listen :8780]
+  hemb catalog         software HEMB knows how to install and connect
+  hemb machine         what this machine is
+  hemb version
+
+HEMB_CONFIG=<path> uses another config file.
+`)
+}
+
+func load(path string) (config.Config, *catalog.Catalog, *engine.Plan, *verbs.Runner, error) {
+	cfg, err := config.Load(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return cfg, nil, nil, nil, fmt.Errorf("no config at %s yet: run hemb init", path)
+	} else if err != nil {
+		return cfg, nil, nil, nil, err
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		return cfg, nil, nil, nil, err
+	}
+	p := engine.Build(cfg, cat, sysinfo.Read())
+	r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
+	return cfg, cat, p, r, nil
+}
+
+func cmdInit(path string) error {
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("%s already exists (edit it, or remove it to start over)", path)
+	}
+	c := config.Default()
+	sys := sysinfo.Read()
+	c.ServerName = sys.Hostname
+	c.ServerIP = "192.168.1.50"
+	c.Components = []config.Instance{
+		{ID: "home-assistant", Host: "homeassistant.local"},
+		{ID: "mosquitto", Host: "homeassistant.local"},
+		{ID: "echo-stt", Host: "192.168.1.222"},
+		{ID: "echo-dot", Host: "192.168.1.80"},
+		{ID: "jellyfin", Install: true},
+		{ID: "music-assistant", Install: true},
+		{ID: "backrest", Install: true},
+	}
+	if err := c.Save(path); err != nil {
+		return err
+	}
+	fmt.Printf("Wrote %s with an example home. Edit the addresses and components (hemb catalog lists them), then:\n", path)
+	fmt.Println("  hemb plan    to see the routes")
+	fmt.Println("  hemb check   to test them")
+	fmt.Printf("For Home Assistant steps to run on their own, save a long-lived token in %s\n", c.HA.TokenFile)
+	return nil
+}
+
+func cmdPlan(path string) error {
+	_, _, p, _, err := load(path)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Components:")
+	for _, n := range p.Nodes {
+		where := n.Host
+		if n.Instance.Install {
+			where += " (HEMB installs it here)"
+		}
+		fmt.Printf("  %-22s %s\n", n.Component.Name, where)
+	}
+	fmt.Println("\nRoutes:")
+	for _, r := range p.Routes {
+		mark := "  "
+		if r.Provider == nil {
+			mark = "! "
+		}
+		fmt.Printf("  %s%s\n", mark, r.Name())
+		if len(r.Choices) > 1 {
+			fmt.Printf("      choices: %s (pick with \"use\": {\"%s\": \"<id>\"})\n", strings.Join(r.Choices, ", "), r.Need.Kind)
+		}
+	}
+	for _, w := range p.Warnings {
+		fmt.Println("\nwarning:", w)
+	}
+	for _, u := range p.Unknown {
+		fmt.Println("\nnot in the catalog:", u)
+	}
+	return nil
+}
+
+func cmdCheck(path string, args []string) error {
+	_, _, p, r, err := load(path)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	rep := ops.Check(ctx, p, r)
+	if len(args) > 0 && args[0] == "--json" {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(rep)
+	}
+	bad := 0
+	fmt.Println("Components:")
+	for _, n := range rep.Nodes {
+		if !n.Checked {
+			continue
+		}
+		fmt.Printf("  %s %-22s %s\n", mark(n.Result.OK), n.Name, n.Result.Detail)
+		if !n.Result.OK {
+			bad++
+		}
+	}
+	fmt.Println("\nRoutes:")
+	for _, rt := range rep.Routes {
+		fmt.Printf("  %s %s\n", mark(rt.OK), rt.Name)
+		if !rt.OK {
+			if !rt.Optional {
+				bad++
+			}
+			fmt.Printf("      broken at: %s\n", rt.BrokenAt)
+			for _, l := range rt.Links {
+				if !l.Result.OK {
+					fmt.Printf("      %s\n", l.Result.Detail)
+				}
+			}
+			if rt.FixURL != "" {
+				fmt.Printf("      fix it here: %s\n", rt.FixURL)
+			}
+		}
+	}
+	for _, w := range rep.Warnings {
+		fmt.Println("\nwarning:", w)
+	}
+	if bad > 0 {
+		return fmt.Errorf("%d problem(s)", bad)
+	}
+	fmt.Println("\nEverything is connected.")
+	return nil
+}
+
+func mark(ok bool) string {
+	if ok {
+		return "✓"
+	}
+	return "✗"
+}
+
+func cmdApply(path string, args []string) error {
+	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
+	dry := fs.Bool("dry-run", false, "show what would happen, change nothing")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	_, _, p, r, err := load(path)
+	if err != nil {
+		return err
+	}
+	if !*dry && os.Geteuid() != 0 {
+		needsRoot := false
+		for _, n := range p.Nodes {
+			needsRoot = needsRoot || n.Instance.Install
+		}
+		if needsRoot {
+			return fmt.Errorf("installing needs root: sudo hemb apply (or --dry-run to preview)")
+		}
+	}
+	r.DryRun = *dry
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var manual int
+	results := ops.Apply(ctx, p, r, func(s ops.StepResult) {
+		fmt.Printf("%-10s %s: %s\n      %s\n", s.Outcome.Status, s.Component, s.Label, s.Outcome.Detail)
+		if s.Outcome.Status == verbs.Manual {
+			manual++
+			if s.Outcome.Text != "" {
+				fmt.Printf("      → %s\n", s.Outcome.Text)
+			}
+			if s.Outcome.URL != "" {
+				fmt.Printf("      → open %s\n", s.Outcome.URL)
+			}
+		}
+	})
+	if !*dry {
+		if b, err := json.MarshalIndent(results, "", "  "); err == nil {
+			_ = os.MkdirAll(filepath.Dir(web.LastApplyFile), 0o755)
+			_ = os.WriteFile(web.LastApplyFile, b, 0o644)
+		}
+	}
+	if manual > 0 {
+		fmt.Printf("\n%d step(s) need you (listed above, and on the web page under 'Needs you'). Then: hemb check\n", manual)
+	} else if !*dry {
+		fmt.Println("\nDone. Next: hemb check")
+	}
+	return nil
+}
+
+func cmdServe(path string, args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	listen := fs.String("listen", ":8780", "address for the web page")
+	every := fs.Duration("every", 5*time.Minute, "how often to re-check every route")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if _, _, _, _, err := load(path); err != nil {
+		return err
+	}
+	cat, _ := catalog.Load()
+	cfg, _ := config.Load(path)
+	srv := &web.Server{
+		Plan: func() (*engine.Plan, error) {
+			c, err := config.Load(path)
+			if err != nil {
+				return nil, err
+			}
+			return engine.Build(c, cat, sysinfo.Read()), nil
+		},
+		Runner: verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false), Catalog: cat, Sys: sysinfo.Read(), Version: version,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return srv.Run(ctx, *listen, *every)
+}
+
+func cmdCatalog() error {
+	cat, err := catalog.Load()
+	if err != nil {
+		return err
+	}
+	cur := ""
+	for _, c := range sortedByCategory(cat.List) {
+		if c.Category != cur {
+			cur = c.Category
+			fmt.Printf("\n%s\n", strings.ToUpper(cur))
+		}
+		var prov []string
+		for _, e := range c.Provides {
+			prov = append(prov, e.Kind+"/"+e.Protocol)
+		}
+		how := "connects to it"
+		for _, s := range c.Install {
+			if s.Verb == "install" {
+				how = "can install"
+			}
+		}
+		fmt.Printf("  %-22s %-40s [%s] %s\n", c.ID, c.What[:min(40, len(c.What))], how, strings.Join(prov, " "))
+	}
+	return nil
+}
+
+func sortedByCategory(list []catalog.Component) []catalog.Component {
+	order := map[string]int{"hub": 0, "device": 1, "voice": 2, "media": 3, "home": 4, "backup": 5, "system": 6}
+	out := append([]catalog.Component(nil), list...)
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && order[out[j].Category] < order[out[j-1].Category]; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}

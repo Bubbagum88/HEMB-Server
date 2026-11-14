@@ -1,0 +1,6 @@
+services:
+  openwakeword:
+    image: rhasspy/wyoming-openwakeword
+    command: --preload-model ok_nabu
+    ports: ["10400:10400"]
+    restart: unless-stopped

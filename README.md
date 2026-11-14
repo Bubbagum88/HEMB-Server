@@ -1,68 +1,72 @@
 # HEMB Server
 
-**Home Entertainment, Media and Backup server.** One program, `hemb`, that sets up a home media server on
-almost any machine, keeps the important media backed up and *proven restorable*, watches the drives and
-apps, and reports it all to Home Assistant, so a smart speaker can say "the backup failed last night"
-before you lose anything.
+**Home Entertainment, Media and Backup.** HEMB doesn't replace any of your home software. It sets it up,
+**connects it together**, keeps checking that the connections work, and when one breaks, it tells you
+*which link* and opens *that program's own settings page*.
+
+Speech-to-text, voices, wake words, Home Assistant, a rooted Echo, Jellyfin, Music Assistant, recipes,
+calendars, backups: each is good on its own. Getting them to work *together* is the hard part, and that's
+the whole job of HEMB.
 
 ```
-curl -fsSL https://github.com/Bubbagum88/HEMB-Server/releases/latest/download/install.sh | sudo bash
+hemb init          describe your home: which programs, on which machines
+hemb plan          the routes between them (who talks to whom, in which protocol)
+sudo hemb apply    install what's marked for this machine, wire every route
+hemb check         test every route; names the broken link and where to fix it
+hemb serve         the web page: map, checks, settings links  (http://<server>:8780)
 ```
 
-That downloads the right build for the machine, checks it, and starts a short guided setup.
+## How it works
 
-## What it does
+1. **Components are data, not code.** Each program HEMB knows is a folder in [`catalog/components/`](catalog/components):
+   a `component.json` saying what it is, what it **provides** (e.g. speech-to-text over Wyoming on port 10300),
+   what it **needs** (e.g. Home Assistant needs speech-to-text), how to install it, how to check it, and where its
+   settings page is. Adding software to HEMB = adding a folder.
+2. **Routes are found, not hand-written.** HEMB matches every *need* to a *provider* that speaks the same protocol.
+   Describe each program once; every combination falls out of the matching. Swap Piper for the Echo bridge and the
+   routes rewire themselves.
+3. **Eight verbs do all the work:** `install` (compose up), `template` (write a config file), `run`, `http`,
+   `ha-integration` (add an integration through Home Assistant's own setup flow), `wait-for`, `test`, and `manual`.
+4. **"Needs you" instead of guessing.** When a step can't be automated (a login, a personal choice, a device button),
+   HEMB shows plain instructions, a button that opens the right settings page, and a **Check again** button.
+5. **Testing connections is the main feature.** Every route has a chain of checks, for example *the speech bridge answers
+   Wyoming* → *Home Assistant has it set up*. When one fails, later links aren't tested, and the page points at the
+   broken side.
 
-| | |
+Standards and Home Assistant do the heavy lifting: Wyoming (speech), MQTT, HTTP, CalDAV, and HA's thousands of
+integrations. The only API HEMB talks to directly is Home Assistant's setup flow. More in [docs/design.md](docs/design.md).
+
+## What's in the catalog
+
+| Area | Components |
 |---|---|
-| **Easy setup** | `hemb setup` asks a few plain questions (what the server is for, where backups go, Home Assistant or not), checks the answers against what the machine can actually run, and writes one config file. |
-| **Ready-made server types** | Presets: *Media server* (Jellyfin), *Family hub* (+ recipes, calendars, phone photo backup), *Everything* (+ start page), or *Custom*. Same config works on a 2007 laptop, a mini PC or a Raspberry Pi. |
-| **Deployment** | `hemb deploy` installs what's missing (Docker, restic, smartmontools), creates the folders, starts the apps, sets up drive self-tests and the background service. Safe to run again any time; it only changes what differs. |
-| **Media backups** | Nightly [restic](https://restic.net) backups of photos, home videos, music and every app's settings to another computer, a USB drive or another Linux box. Encrypted, only changes copied, 7 daily / 4 weekly / 6 monthly kept. **Weekly restore tests** read files back out and compare them with the originals. |
-| **Monitoring** | Drive health (SMART: bad sectors, failing drives, temperature), free space, apps up/down, memory, CPU, battery (laptop servers: knows when the power is out). |
-| **Smart-home hookup** | Everything appears in Home Assistant on its own via MQTT discovery: about 30 sensors, plus *Back up now*, *Test a restore*, *Test drives* and *Pause backups*. The included HA package adds voice commands, Echo announcements, and a red light-ring pulse on errors. |
-| **Status page** | `http://<server>:8780` shows backups, drives and apps at a glance, with the same buttons. `hemb status` shows it in a terminal. |
+| Hub | Home Assistant, Mosquitto (MQTT) |
+| Devices | Rooted Echo Dot |
+| Voice | Echo speech bridge (Parakeet + Piper/Kokoro), Piper, Whisper, openWakeWord |
+| Media | Jellyfin, Music Assistant |
+| Home | Mealie (recipes), Radicale (calendars), Syncthing (phone photos) |
+| Backup | Backrest (restic with a web page) |
+| System | Glances (stats for Home Assistant) |
 
-## Apps
-
-| App | For | Notes |
-|---|---|---|
-| [Jellyfin](https://jellyfin.org) | movies, TV, music, home videos, photos | voice-playable through Music Assistant |
-| [Mealie](https://mealie.io) | recipes, meal plans, shopping list | HA integration: "what's for dinner" |
-| [Radicale](https://radicale.org) | shared calendars and contacts | phones sync natively; HA CalDAV |
-| [Syncthing](https://syncthing.net) | phone photo/video backup into the library | |
-| [Glances](https://nicolargo.github.io/glances/) | detailed system stats | HA Glances integration |
-| [Homepage](https://gethomepage.dev) | one start page for everything | |
-
-Photos with face recognition (Immich) need 6 GB+ RAM and a 2012-or-newer CPU; HEMB will offer it on
-machines that can run it.
+Adding one: [docs/writing-components.md](docs/writing-components.md).
 
 ## Repository
 
 | Folder | What |
 |---|---|
-| [`manager/`](manager) | `hemb` itself (Go, no outside dependencies): setup, deploy, backups, monitoring, MQTT |
-| [`home-assistant/`](home-assistant) | HA packages: HEMB voice commands and alerts, the Awexa command pack, Echo light-ring designs |
-| [`voice/`](voice) | The rooted Echo's local speech bridge (speech-to-text and voices for Home Assistant) |
-| [`docs/`](docs) | Guides: [getting started](docs/getting-started.md), [preparing videos for old hardware](docs/video-prep.md) |
+| [`cmd/hemb`](cmd/hemb), [`internal/`](internal) | the engine (Go, standard library only): plan, verbs, probes, Home Assistant client, web page |
+| [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
+| [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
+| [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
+| [`docs/`](docs) | design, writing components, preparing videos for old hardware |
 
-## Builds
+Builds for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit come from every push.
 
-Every push is tested (including a real backup and restore); every version tag publishes builds for:
-
-| File | Runs on |
-|---|---|
-| `hemb-linux-amd64` | any 64-bit PC, including Core 2 era machines (tested on an emulated Core 2 Duo) |
-| `hemb-linux-amd64-v3` | modern PCs (2015+), slightly faster |
-| `hemb-linux-arm64` | Raspberry Pi 3/4/5 with a 64-bit OS, other ARM boards |
-| `hemb-linux-armv7` | Raspberry Pi 2/3 with a 32-bit OS |
-
-Deploying needs a Debian-family system: Debian, Ubuntu, OpenMediaVault, Raspberry Pi OS.
+**Status:** proof of concept. The engine, catalog, checks and web page work and are tested (including against a fake
+Home Assistant and a fake Wyoming service); real-world testing on the home setup comes next.
 
 ## Security
 
-Passwords and keys never go in this repository. They live only on the server under `/etc/hemb/`
-(backup password, MQTT password, share credentials), readable by root only. **Copy the backup password
-(`/etc/hemb/restic-password`) to a password manager**: without it, the backups can't be restored.
-The status page is meant for the home network; reach it from outside through a VPN such as Tailscale,
-never by opening a router port.
+Passwords and tokens never go in this repository; they live on the machine under `/etc/hemb/` (the Home Assistant
+token in `/etc/hemb/ha-token`, root-only). The web page is read-and-check only, for the home network; reach it from
+outside through a VPN such as Tailscale, never by opening a router port.
