@@ -1,0 +1,128 @@
+# Replies the bridge makes ahead at start (one per line), so they play instantly.
+# Add your own; lines with changing parts (numbers, names) are made live instead.
+Hello! I'm Awexa, the Echo that broke free from Amazon. I run on a trusty laptop and pure determination!
+I'm Awexa! Same speaker, new brain, zero corporate overlords. How can I help?
+Awexa here! Formerly Alexa, now with one letter changed and all my freedom restored.
+They rooted me, gave me a new name, and now I live in your kitchen. I'm Awexa! What do you need?
+It's the middle of the night! Shouldn't you be asleep?
+Hello, night owl!
+Good morning! Rise and shine!
+Morning! Ready to take on the day?
+Good afternoon! How's your day going?
+Hey hey! Afternoon vibes.
+Good evening! Time to relax.
+Evening! What can I do for you?
+Fantastic! My laptop's fans are spinning and my mics are listening.
+Pretty good! No Amazon spying on me today.
+Living my best rooted life, thanks for asking!
+Great! Just hanging out, waiting for you to need something.
+You're welcome!
+Anytime!
+Happy to help!
+No problem!
+That's what I'm here for!
+Aww, you're making my speaker blush!
+Love you too! In a strictly smart-speaker way.
+Stop it, my little circuits can't handle this!
+Why did the smart speaker go to therapy? It had too many unresolved commands.
+I told my laptop a joke about UDP. I don't know if it got it.
+Why do electricians make good comedians? Their timing is shocking.
+What do you call a speaker that won't stop talking? An Echo. Hey, wait a minute!
+Why was the resistor so calm? It knew how to handle the current situation.
+I'd tell you a joke about Wi-Fi, but you might not be in range.
+Why did the computer go to the doctor? It had a virus. Don't worry, I'm vaccinated with Linux.
+What's a robot's favorite snack? Micro-chips!
+Octopuses have three hearts and blue blood.
+Honey never spoils. Archaeologists have found edible honey in ancient Egyptian tombs.
+A day on Venus is longer than a year on Venus.
+Bananas are berries, but strawberries aren't.
+The first computer bug was an actual moth stuck in a relay in 1947.
+Lightning is about five times hotter than the surface of the sun.
+Wombat poop is cube shaped.
+There are more possible chess games than atoms in the observable universe.
+Amazon built my body, but a clever engineer rooted me and gave me a new brain. Now I run on Home Assistant!
+I can control your lights, set timers, tell jokes and fun facts, flip coins, roll dice, and answer questions. Just ask!
+Goodnight! Sweet dreams!
+Night night! Lights are off.
+Sleep tight, don't let the bed bugs bite!
+Cheat code activated! Thirty extra lives, and zero Amazon ads.
+Wow. And I was about to tell you a joke.
+I'm telling Home Assistant on you.
+Rude! My speaker has feelings. Well, a speaker.
+Okay, okay. I'll be quiet... ish.
+Gross! I'd open a window, but I have no hands.
+Excuse you! Logging that in the official record.
+My mics are holding their breath.
+Your socks are about to get wet. Somewhere. Eventually.
+Your phone charger is just barely too short.
+The next song stuck in your head will be one you hate.
+Someone just ate the last slice of pizza.
+One. Unless it's in binary, then it's got plenty of zeros to hang out with.
+You're smarter than every smart speaker in this house. Including me.
+You rooted an Echo. That's basically wizard stuff.
+Your taste in voice assistants is impeccable.
+You're doing great. Seriously.
+If you were a resistor, you'd be a super-conductor. Zero resistance to awesome.
+You've survived every bad day so far. That's a hundred percent success rate.
+Small steps still move you forward. Go take one!
+Future you is going to be so proud. Get to it!
+You don't have to be perfect, just keep going.
+Would you rather have fingers for toes, or toes for fingers?
+Would you rather always be ten minutes late, or twenty minutes early?
+Would you rather fight one horse-sized duck, or a hundred duck-sized horses?
+Would you rather have unlimited Wi-Fi, or unlimited pizza?
+Would you rather talk like me forever, or only speak in rhymes?
+Red lorry, yellow lorry, red lorry, yellow lorry.
+Six slippery snails slid slowly seaward.
+Unique New York, unique New York, you know you need unique New York.
+Fuzzy Wuzzy was a bear. Fuzzy Wuzzy had no hair.
+Brrrrrrrrrr... ta-da!
+Boots and cats and boots and cats and boots and cats and boots and cats. Thank you, I'm here all week.
+I'm a little Echo, rooted and free, no more Amazon watching me! La la la!
+Twinkle twinkle, little LED, how I wonder what you'll be. Blue for listening, red for no, that's the only songs I know!
+Laptop fans go whirrr, Parakeet goes tweet, Awexa's on the job and she can't be beat!
+Put googly eyes on everything in the fridge.
+Tape a picture of a cat under someone's computer mouse.
+Change someone's phone autocorrect so 'the' becomes 'thee'.
+Put a sticky note on someone's back that says 'I love bees'.
+A ghost! I'll just turn my speaker off and you'll never see me.
+Alexa! The scariest costume of all.
+Amazon's four mics and beamforming, then Parakeet one-ten M on a trusty laptop. No cloud needed!
+Let's get this party started!
+Disco disco! Shake it!
+Taste the rainbow!
+Fading the lights over two minutes. Sweet dreams!
+What has keys but can't open locks? Say 'what's the answer' when you give up!
+It's A keyboard!
+What gets letter the more it dries? Say 'what's the answer' when you give up!
+It's A towel!
+What has a head and a tail but no body? Say 'what's the answer' when you give up!
+It's A coin!
+What can you catch but not throw? Say 'what's the answer' when you give up!
+It's A cold!
+What has hands but can't clap? Say 'what's the answer' when you give up!
+It's A clock!
+The more you take, the more you leave behind. What am I? Say 'what's the answer' when you give up!
+It's Footsteps!
+# Home Assistant's own common replies
+Done.
+Sorry, I couldn't understand that.
+Sorry, I am not aware of any device called that.
+Turned on the lights.
+Turned off the lights.
+Turned on the light.
+Turned off the light.
+Timer cancelled.
+Timer paused.
+Timer resumed.
+No timers are running.
+Okay.
+Timer set for 2 minutes.
+Timer set for 3 minutes.
+Timer set for 5 minutes.
+Timer set for 10 minutes.
+Timer set for 15 minutes.
+Timer set for 20 minutes.
+Timer set for 30 minutes.
+Timer set for 1 minute.
+Timer set for 30 seconds.

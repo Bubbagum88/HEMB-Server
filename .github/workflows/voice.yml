@@ -1,0 +1,165 @@
+name: voice
+
+# The Echo's speech bridge (Parakeet speech-to-text, Kokoro text-to-speech, via sherpa-onnx), packed for voice/install.sh
+# and tested on an emulated Sandy Bridge CPU (the N5050's i3-2330M: AVX, no AVX2/FMA).
+
+on:
+  push:
+    paths:
+      - "voice/**"
+      - ".github/workflows/voice.yml"
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: "3.14"   # the laptop's Python (python3 --version); sherpa-onnx wheels are per version
+  P110_URL: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2
+  KOKORO_URL: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2
+  TTSM: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
+  JFK_URL: https://raw.githubusercontent.com/ggml-org/whisper.cpp/d2c6f05a46dacf663e357bcf0ed40f542a72825d/samples/jfk.wav
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Python wheels for the laptop's Python version
+        run: |
+          pip download "wyoming>=1.5" --no-deps --only-binary=:all: -d wheels
+          pip download sherpa-onnx numpy --only-binary=:all: --implementation cp \
+            --python-version "$PYTHON_VERSION" \
+            --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux_2_28_x86_64 \
+            -d wheels
+          ls -l wheels
+
+      - name: Test files
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user
+          python -m venv venv && venv/bin/pip install -q --no-index --find-links wheels wyoming sherpa-onnx numpy
+          curl -fsSL -o jfk.wav "$JFK_URL"
+          # jfk.wav with 8 s of silence after it, like a satellite that kept listening
+          python - <<'PY'
+          import wave
+          w = wave.open("jfk.wav"); p = w.getparams(); a = w.readframes(w.getnframes())
+          o = wave.open("jfk-long.wav", "wb"); o.setparams(p); o.writeframes(a + b"\0\0" * p.framerate * 8); o.close()
+          PY
+
+      # Parakeet 0.6B (ENGINE=parakeet) passed this test in run 12 (101 s under qemu); not repeated here.
+      - name: Parakeet 110M bridge on an emulated Sandy Bridge CPU
+        timeout-minutes: 30
+        run: |
+          curl -fsSL -o p110.tar.bz2 "$P110_URL"
+          mkdir p110x && tar -xjf p110.tar.bz2 -C p110x
+          mv p110x/sherpa-onnx-*/ p110 || mv p110x/*/sherpa-onnx-*/ p110   # as install.sh's fetch_model
+          ls -lR p110
+          # The whole Python process (sherpa-onnx + onnxruntime) under qemu with the N5050's CPU model:
+          # SIGILL here = the wheel uses instructions the i3-2330M lacks.
+          qemu-x86_64 -cpu SandyBridge venv/bin/python voice/bridge.py --engine parakeet110m \
+            --parakeet110m-dir p110 --uri tcp://127.0.0.1:10300 > p110.log 2>&1 &
+          for i in $(seq 1 300); do (exec 3<>/dev/tcp/127.0.0.1/10300) 2>/dev/null && break; sleep 1; done
+          cat p110.log
+          venv/bin/python voice/test_client.py jfk.wav | tee q1.txt
+          venv/bin/python voice/test_client.py jfk-long.wav | tee q2.txt
+          cat p110.log
+          grep -qi "country" q1.txt
+          grep -qi "country" q2.txt
+          kill %1 || true
+
+      - name: Text-to-speech natively (Kokoro and Piper; voices ranked by pitch; sample WAVs)
+        timeout-minutes: 40
+        run: |
+          curl -fsSL -o kokoro.tar.bz2 "$KOKORO_URL"
+          mkdir kx && tar -xjf kokoro.tar.bz2 -C kx && mv kx/*/ kokoro && ls -l kokoro
+          mkdir piper && curl -fsSL -o piper/lexicon-en-us.txt "$TTSM/lexicon-en-us.txt"
+          for v in en_US-hfc_female-medium en_US-libritts_r-medium; do
+            curl -fsSL "$TTSM/vits-piper-$v.tar.bz2" | tar -xj -C piper
+          done
+          # raw Hugging Face voices, converted the same way install.sh does it
+          # the standard Piper library, the same list install.sh fetches
+          eval "$(grep -E '^(PV|PIPER_FEMALE|PIPER_MALE)=' voice/install.sh)"
+          LIB=""; for nq in $PIPER_FEMALE $PIPER_MALE; do n="${nq%%:*}"; q="${nq#*:}"; LIB="$LIB $n=$PV/$n/$q/en_US-$n-$q.onnx"; done
+          echo "$LIB" | tr ' ' '\n' | sed 's/=.*//' | grep . > library.txt
+          for cv in $LIB kronk=https://huggingface.co/russdill/kronk/resolve/main/en/en_US/kronk/medium/kronk-medium.onnx \
+                    pda=https://huggingface.co/Aquaaa123/piper-tts-pda-subnautica/resolve/main/pda.onnx; do
+            n="${cv%%=*}"; u="${cv#*=}"; d="piper/vits-piper-en_US-$n-medium"
+            [ -s "$d/tokens.txt" ] && continue; mkdir -p "$d"
+            curl -fsSL -o "$d/$n.onnx" "$u" && curl -fsSL -o "$d/$n.onnx.json" "$u.json"
+            python3 voice/piper_import.py "$d"
+          done
+          ls piper
+          cd voice
+          # lisp off (default): an old "hewwo" spelling is said exactly like "hello"; on: with the w
+          ../venv/bin/python -c "
+          import tts_text as t
+          off = t.Phonemizer(['../piper/lexicon-en-us.txt'], style='espeak')
+          on = t.Phonemizer(['../piper/lexicon-en-us.txt'], style='espeak', lisp=True)
+          for a, b in [('hewwo', 'hello'), ('weady', 'ready'), ('sowwy', 'sorry'), ('fweedom', 'freedom'), ('wittle', 'little'), ('bwain', 'brain')]:
+              print(a, off.word(a), on.word(a), off.word(b))
+              assert off.word(a)[0] == off.word(b)[0], a
+              assert on.word(a)[0] != off.word(b)[0], a
+          "
+          T="Hewwo! I'm Awexa, the Echo that bwoke fwee fwom Amazon. It's 72°F at 3:45 PM."
+          ../venv/bin/python bridge.py --debug --tts-engines kokoro --tts-voice af_heart --kokoro-dir ../kokoro --tts-lexicon none \
+            --tts-say "$T" --out ../sample-kokoro-af_heart.wav 2>&1 | tee ../tts-native.log
+          # every LibriTTS-R voice says the same line; the 16 highest-pitched become the default voice list
+          ../venv/bin/python rank_voices.py --model-dir ../piper/vits-piper-en_US-libritts_r-medium \
+            --lexicon ../piper/lexicon-en-us.txt --top 16 --samples ../samples --list ../piper-speakers.txt
+          cat ../piper-speakers.txt
+          ../venv/bin/python bridge.py --tts-engines piper --tts-voice piper_hfc_female --piper-dir ../piper --tts-lexicon none \
+            --tts-say "Hi! I'm Awexa, your home assistant." --out ../samples/sample-00-piper_hfc_female.wav | tail -1
+          ../venv/bin/python bridge.py --tts-engines piper --tts-voice piper_hfc_female --piper-dir ../piper --tts-lexicon none \
+            --tts-pitch 2 --tts-say "Hi! I'm Awexa, your home assistant." --out ../samples/sample-00-piper_hfc_female-pitch+2.wav | tail -1
+          for cv in $(cat ../library.txt) kronk pda; do
+            ../venv/bin/python bridge.py --tts-engines piper --tts-voice piper_$cv --piper-dir ../piper --tts-lexicon none \
+              --tts-say "Hi! I'm Awexa, your home assistant. The lights are on." --out ../samples/sample-00-piper_$cv.wav 2>&1 | tail -2
+            test -s ../samples/sample-00-piper_$cv.wav
+          done
+          # the server with both engines: plain, cached, streamed, and per-voice requests
+          ../venv/bin/python bridge.py --tts on --tts-engines kokoro,piper --kokoro-dir ../kokoro --kokoro-voices af_sarah,af_heart,af_bella,bf_emma,am_adam --piper-dir ../piper --tts-voice piper_hfc_female \
+            --parakeet110m-dir ../p110 --tts-cache ../ttscache --tts-phrases /dev/null --tts-lexicon none \
+            --uri tcp://127.0.0.1:10301 > ../tts-server.log 2>&1 &
+          for i in $(seq 1 120); do (exec 3<>/dev/tcp/127.0.0.1/10301) 2>/dev/null && break; sleep 1; done
+          ../venv/bin/python test_tts.py "Hewwo! Awexa is weady. Number two. And three." --uri tcp://127.0.0.1:10301
+          ../venv/bin/python test_tts.py "Hewwo! Awexa is weady. Number two. And three." --uri tcp://127.0.0.1:10301
+          ../venv/bin/python test_tts.py "First sentence here. Second one now. A third to finish." --stream --uri tcp://127.0.0.1:10301
+          ../venv/bin/python test_tts.py "Hi, I am from Piper." --speaker piper_hfc_female --uri tcp://127.0.0.1:10301
+          ../venv/bin/python test_tts.py "Hi, I am the PDA." --speaker piper_pda --uri tcp://127.0.0.1:10301
+          ../venv/bin/python test_tts.py "Hi, I am Bella from Kokoro." --speaker af_bella --uri tcp://127.0.0.1:10301
+          ../venv/bin/python test_client.py ../jfk.wav --uri tcp://127.0.0.1:10301
+          kill %1 || true
+          cat ../tts-server.log
+          grep -q "cache" ../tts-server.log
+          grep -q "piper_hfc_female" ../tts-server.log
+
+      - name: Piper and Kokoro on an emulated Sandy Bridge CPU
+        timeout-minutes: 45
+        run: |
+          # SIGILL here = onnxruntime or sherpa-onnx uses instructions the i3-2330M lacks (slow under qemu; timing means nothing)
+          cd voice
+          qemu-x86_64 -cpu SandyBridge ../venv/bin/python bridge.py --tts-engines piper --tts-voice piper_hfc_female --piper-dir ../piper --tts-pitch 1 \
+            --tts-lexicon none --tts-say "Hewwo, Awexa here." --out ../sample-qemu-piper.wav
+          qemu-x86_64 -cpu SandyBridge ../venv/bin/python bridge.py --tts-engines kokoro --tts-voice af_heart --kokoro-dir ../kokoro \
+            --tts-lexicon none --tts-say "Hewwo, Awexa here." --out ../sample-qemu-kokoro.wav
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-samples-${{ github.run_number }}
+          path: samples/*.wav
+
+      - name: Pack
+        run: |
+          mkdir -p out/echo-stt
+          cp piper-speakers.txt out/echo-stt/ 2>/dev/null || true
+          cp -r voice/bridge.py voice/tts_text.py voice/test_client.py voice/test_tts.py voice/piper_import.py voice/tts-phrases.txt voice/install.sh voice/systemd voice/README.md wheels jfk.wav out/echo-stt/
+          chmod +x out/echo-stt/install.sh
+          tar -C out -czf echo-stt-${{ github.run_number }}.tar.gz echo-stt
+          ls -l echo-stt-*.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-stt-${{ github.run_number }}
+          path: echo-stt-${{ github.run_number }}.tar.gz

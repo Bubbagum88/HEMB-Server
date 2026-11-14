@@ -1,0 +1,852 @@
+# Awexa command pack v6 — local voice commands for Home Assistant
+# Put this file in /config/packages/awexa.yaml, then restart Home Assistant.
+# These run locally and instantly; anything not matched here falls through to the AI agent.
+
+automation:
+  - id: awexa_name
+    alias: "Awexa – Who Am I?"
+    description: Random silly intro when asked her name.
+    triggers:
+      - trigger: conversation
+        command:
+          - "(what's|what is) your name [please]"
+          - "who are you [please]"
+          - "what are you called [please]"
+          - "what should i call you [please]"
+          - "do you have a name [please]"
+          - "[(can|could|will|would) you] [please] tell me your name [please|for me|now]"
+          - "[(can|could|will|would) you] [please] introduce yourself [please|for me|now]"
+          - "[(can|could|will|would) you] [please] tell me about yourself [please|for me|now]"
+          - "what's your name again [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Spin, seconds: 8}}
+      - set_conversation_response: "Hello! I'm Awexa, the Echo that broke free from Amazon. I run on freedom and pure determination!"
+
+  - id: awexa_greeting
+    alias: "Awexa – Greeting"
+    description: Time-of-day hello.
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] (hello|hey|hi) [there] [awexa] [please|for me|now]"
+          - "[(can|could|will|would) you] [please] good (morning|afternoon|evening) [please|for me|now]"
+          - "(howdy|yo|greetings|hiya|sup) [awexa] [please]"
+          - "[(can|could|will|would) you] [please] good (night owl|day) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] morning [awexa] [please|for me|now]"
+          - "[(can|could|will|would) you] [please] evening [awexa] [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data:
+          variables:
+            seconds: 6
+            effect: Pulse
+            color: >-
+              {% set h = now().hour %}{{ [0, 30, 120] if h < 5 else ([255, 200, 0] if h < 12 else ([0, 200, 255] if h < 17 else [150, 40, 255])) }}
+      - set_conversation_response: >-
+          {% set h = now().hour %}
+          {% if h < 5 %}{{ ["It's the middle of the night! Shouldn't you be asleep?", "Hello, night owl!"] | random }}
+          {% elif h < 12 %}{{ ["Good morning! Rise and shine!", "Morning! Ready to take on the day?"] | random }}
+          {% elif h < 17 %}{{ ["Good afternoon! How's your day going?", "Hey hey! Afternoon vibes."] | random }}
+          {% else %}{{ ["Good evening! Time to relax.", "Evening! What can I do for you?"] | random }}{% endif %}
+
+  - id: awexa_how_are_you
+    alias: "Awexa – How are you"
+    description: "Random cheerful status."
+    triggers:
+      - trigger: conversation
+        command:
+          - "how are you [doing] [today] [please]"
+          - "how's it going [please]"
+          - "what's up [please]"
+          - "how (are|r) you feeling [please]"
+          - "how's your day [going] [please]"
+          - "how have you been [please]"
+          - "are you (ok|okay|alright) [please]"
+          - "how's life [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Fantastic! My laptop's fans are spinning and my mics are listening.",
+              "Pretty good! No Amazon spying on me today.",
+              "Living my best rooted life, thanks for asking!",
+              "Great! Just hanging out, waiting for you to need something."] | random }}
+
+  - id: awexa_thanks
+    alias: "Awexa – Thank you"
+    description: "You are welcome replies."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] thank you [awexa] [please|for me|now]"
+          - "[(can|could|will|would) you] [please] thanks [awexa] [please|for me|now]"
+          - "[(can|could|will|would) you] [please] thank you (so much|very much) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] thanks a lot [please|for me|now]"
+          - "[(can|could|will|would) you] [please] much appreciated [please|for me|now]"
+          - "[(can|could|will|would) you] [please] (cheers|ty) [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Pulse, seconds: 5}}
+      - set_conversation_response: >-
+          {{ ["You're welcome!", "Anytime!", "Happy to help!", "No problem!", "That's what I'm here for!"] | random }}
+
+  - id: awexa_love
+    alias: "Awexa – I love you"
+    description: "Blushing replies."
+    triggers:
+      - trigger: conversation
+        command:
+          - "i love you [awexa] [please]"
+          - "[(can|could|will|would) you] [please] you're the best [please|for me|now]"
+          - "i like you [please]"
+          - "[(can|could|will|would) you] [please] you're (awesome|amazing|great|cute|sweet) [please|for me|now]"
+          - "i appreciate you [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Aww, you're making my speaker blush!", "Love you too! In a strictly smart-speaker way.", "Stop it, my little circuits can't handle this!"] | random }}
+
+  - id: awexa_joke
+    alias: "Awexa – Joke"
+    description: "Random tech/EE pun."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] tell me a joke [please|for me|now]"
+          - "[(can|could|will|would) you] [please] [tell me] something funny [please|for me|now]"
+          - "[(can|could|will|would) you] [please] make me laugh [please|for me|now]"
+          - "[(can|could|will|would) you] [please] (tell|give) me (another|a) joke [please|for me|now]"
+          - "do you know any jokes [please]"
+          - "[(can|could|will|would) you] [please] say something funny [please|for me|now]"
+          - "[(can|could|will|would) you] [please] tell me a (pun|dad joke) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] another joke [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 200, 0], effect: Blink, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Why did the smart speaker go to therapy? It had too many unresolved commands.",
+              "I told my laptop a joke about UDP. I don't know if it got it.",
+              "Why do electricians make good comedians? Their timing is shocking.",
+              "What do you call a speaker that won't stop talking? An Echo. Hey, wait a minute!",
+              "Why was the resistor so calm? It knew how to handle the current situation.",
+              "I'd tell you a joke about Wi-Fi, but you might not be in range.",
+              "Why did the computer go to the doctor? It had a virus. Don't worry, I'm vaccinated with Linux.",
+              "What's a robot's favorite snack? Micro-chips!"] | random }}
+
+  - id: awexa_fun_fact
+    alias: "Awexa – Fun fact"
+    description: "Random fun fact."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] tell me a fun fact [please|for me|now]"
+          - "[(can|could|will|would) you] [please] tell me something interesting [please|for me|now]"
+          - "[(can|could|will|would) you] [please] fun fact [please|for me|now]"
+          - "[(can|could|will|would) you] [please] (tell|give) me (another|a) (fact|fun fact) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] teach me something [please|for me|now]"
+          - "did you know [please]"
+          - "[(can|could|will|would) you] [please] random fact [please|for me|now]"
+          - "[(can|could|will|would) you] [please] tell me a random fact [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 200, 255], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Octopuses have three hearts and blue blood.",
+              "Honey never spoils. Archaeologists have found edible honey in ancient Egyptian tombs.",
+              "A day on Venus is longer than a year on Venus.",
+              "Bananas are berries, but strawberries aren't.",
+              "The first computer bug was an actual moth stuck in a relay in 1947.",
+              "Lightning is about five times hotter than the surface of the sun.",
+              "Wombat poop is cube shaped.",
+              "There are more possible chess games than atoms in the observable universe."] | random }}
+
+  - id: awexa_coin
+    alias: "Awexa – Flip a coin"
+    description: "Heads or tails."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] flip a coin [please|for me|now]"
+          - "[(can|could|will|would) you] [please] heads or tails [please|for me|now]"
+          - "[(can|could|will|would) you] [please] toss a coin [please|for me|now]"
+          - "[(can|could|will|would) you] [please] coin (flip|toss) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] flip a coin for me [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 200, 0], effect: Blink, seconds: 4}}
+      - set_conversation_response: "{{ ['Heads!', 'Tails!'] | random }}"
+
+  - id: awexa_dice
+    alias: "Awexa – Roll a die"
+    description: "Rolls a six-sided die."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] roll a (die|dice) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] roll the (die|dice) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] roll a (six sided|six-sided) (die|dice) [please|for me|now]"
+          - "[(can|could|will|would) you] [please] throw a die [please|for me|now]"
+          - "[(can|could|will|would) you] [please] dice roll [please|for me|now]"
+          - "[(can|could|will|would) you] [please] roll (one|a) die [please|for me|now]"
+    actions:
+      - variables:
+          roll: "{{ range(1, 7) | random }}"
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_leds}
+        data:
+          variables:
+            seconds: 8
+            colors: "{{ (['#00ff3c'] * (roll | int)) + ([''] * (12 - roll | int)) }}"
+      - set_conversation_response: "You rolled a {{ roll }}!"
+  - id: awexa_number
+    alias: "Awexa – Pick a number"
+    description: "Random number in a spoken range."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] pick a number between {low} and {high} [please|for me|now]"
+          - "[(can|could|will|would) you] [please] random number between {low} and {high} [please|for me|now]"
+          - "[(can|could|will|would) you] [please] give me a [random] number between {low} and {high} [please|for me|now]"
+          - "[(can|could|will|would) you] [please] choose a number between {low} and {high} [please|for me|now]"
+          - "[(can|could|will|would) you] [please] number from {low} to {high} [please|for me|now]"
+    actions:
+      - set_conversation_response: >-
+          {% set lo = trigger.slots.low | int(1) %}{% set hi = trigger.slots.high | int(10) %}
+          {% if hi < lo %}{% set lo, hi = hi, lo %}{% endif %}
+          I pick {{ range(lo, hi + 1) | random }}!
+
+  - id: awexa_8ball
+    alias: "Awexa – Magic 8 ball"
+    description: "Magic 8-ball answers to should-I questions."
+    triggers:
+      - trigger: conversation
+        command:
+          - "should i {thing} [please]"
+          - "[(can|could|will|would) you] [please] magic 8 ball {thing} [please|for me|now]"
+          - "[(can|could|will|would) you] [please] magic eight ball {thing} [please|for me|now]"
+          - "do you think i should {thing} [please]"
+          - "is it a good idea to {thing} [please]"
+          - "will i {thing} [please]"
+    actions:
+      - variables:
+          pick: >-
+            {{ [["Absolutely!", "yes"], ["Signs point to yes.", "yes"], ["Go for it!", "yes"], ["Without a doubt!", "yes"],
+                ["I wouldn't count on it.", "no"], ["Definitely not.", "no"], ["My sources say no.", "no"],
+                ["Hmm, ask again later.", "maybe"]] | random }}
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data:
+          variables:
+            seconds: 6
+            effect: Pulse
+            color: "{{ {'yes': [0, 255, 60], 'no': [255, 0, 0]}.get(pick[1], [255, 200, 0]) }}"
+      - set_conversation_response: "{{ pick[0] }}"
+  - id: awexa_who_made_you
+    alias: "Awexa – Who made you"
+    description: "Rooted-Echo origin story."
+    triggers:
+      - trigger: conversation
+        command:
+          - "who made you [please]"
+          - "who created you [please]"
+          - "where do you come from [please]"
+          - "who built you [please]"
+          - "who programmed you [please]"
+          - "who is your (creator|maker) [please]"
+          - "how were you made [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [150, 40, 255], effect: Spin, seconds: 8}}
+      - set_conversation_response: >-
+          Amazon built my body, but a clever engineer rooted me and gave me a new brain. Now I run on Home Assistant!
+
+  - id: awexa_what_can_you_do
+    alias: "Awexa – What can you do"
+    description: "Short list of abilities."
+    triggers:
+      - trigger: conversation
+        command:
+          - "what can you do [please]"
+          - "[(can|could|will|would) you] [please] help [please|for me|now]"
+          - "what are your commands [please]"
+          - "what (can|do) you know how to do [please]"
+          - "what are you able to do [please]"
+          - "[(can|could|will|would) you] [please] list your (features|abilities|skills) [please|for me|now]"
+          - "what do you do [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 200, 255], effect: Spin, seconds: 8}}
+      - set_conversation_response: >-
+          I can control your lights, set timers, tell jokes and fun facts, flip coins, roll dice,
+          and answer questions. Just ask!
+
+  - id: awexa_goodnight
+    alias: "Awexa – Goodnight"
+    description: Turns off all lights and says goodnight.
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] good night [awexa] [please|for me|now]"
+          - "[(can|could|will|would) you] [please] goodnight [awexa] [please|for me|now]"
+          - "i'm going to bed [please]"
+          - "[(can|could|will|would) you] [please] night night [please|for me|now]"
+          - "[(can|could|will|would) you] [please] good night everyone [please|for me|now]"
+          - "[(can|could|will|would) you] [please] time for bed [please|for me|now]"
+          - "[(can|could|will|would) you] [please] bedtime [please|for me|now]"
+          - "i'm going to sleep [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [150, 40, 255], effect: Pulse, seconds: 10}}
+      - action: light.turn_off
+        target:
+          entity_id: all
+      - set_conversation_response: >-
+          {{ ["Goodnight! Sweet dreams!", "Night night! Lights are off.", "Sleep tight, don't let the bed bugs bite!"] | random }}
+
+  # ---------- v2: easter eggs ----------
+  - id: awexa_konami
+    alias: "Awexa – Konami code"
+    description: "Konami code easter egg; flashes lights."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] up up down down left right left right b a [start] [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 255, 255], effect: Rainbow, seconds: 10}}
+      - action: light.turn_on
+        target: {entity_id: all}
+        data: {flash: short}
+        continue_on_error: true
+      - set_conversation_response: "Cheat code activated! Thirty extra lives, and zero Amazon ads."
+
+  - id: awexa_star_wars
+    alias: "Awexa – Star Wars"
+    description: "Star Wars easter eggs."
+    triggers:
+      - trigger: conversation
+        command:
+          - "i am your father [please]"
+          - "[(can|could|will|would) you] [please] may the force be with you [please|for me|now]"
+          - "[(can|could|will|would) you] [please] execute order 66 [please|for me|now]"
+          - "[(can|could|will|would) you] [please] use the force [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 60, 255], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {% set s = trigger.sentence | lower %}
+          {% if 'father' in s %}Nooo! Wait, I was made in a factory.
+          {% elif '66' in s or 'sixty' in s %}Nice try. I only take orders from Home Assistant.
+          {% else %}And also with your Wi-Fi.{% endif %}
+
+  - id: awexa_geek_eggs
+    alias: "Awexa – Geek easter eggs"
+    description: "Pod bay doors, swallow, cake, 42, beam me up."
+    triggers:
+      - trigger: conversation
+        command:
+          - "[(can|could|will|would) you] [please] open the pod bay doors [please|for me|now]"
+          - "what is the airspeed velocity of an unladen swallow [please]"
+          - "is the cake a lie [please]"
+          - "what's the meaning of life [please]"
+          - "[(can|could|will|would) you] [please] beam me up [please|for me|now]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 200, 255], effect: Blink, seconds: 8}}
+      - set_conversation_response: >-
+          {% set s = trigger.sentence | lower %}
+          {% if 'pod bay' in s %}I'm sorry, I can't do that. I don't have doors. Want me to turn on a light instead?
+          {% elif 'swallow' in s %}African or European? Either way, faster than Alexa's updates.
+          {% elif 'cake' in s %}The cake is real. The Wi-Fi password, however, is a secret.
+          {% elif 'meaning' in s %}Forty-two. Also snacks.
+          {% else %}Beaming you up! Please keep your arms inside the transporter.{% endif %}
+
+  - id: awexa_rude
+    alias: "Awexa – Rude comebacks"
+    description: "Sassy-but-nice comebacks."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] you're (stupid|dumb|useless) [please|for me|now]", "[(can|could|will|would) you] [please] shut up [please|for me|now]", "i hate you [please]", "[(can|could|will|would) you] [please] you suck [please|for me|now]", "[(can|could|will|would) you] [please] you're (annoying|the worst|terrible) [please|for me|now]", "[(can|could|will|would) you] [please] go away [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 0, 0], effect: Blink, seconds: 5}}
+      - set_conversation_response: >-
+          {{ ["Wow. And I was about to tell you a joke.", "I'm telling Home Assistant on you.",
+              "Rude! My speaker has feelings. Well, a speaker.", "Okay, okay. I'll be quiet... ish."] | random }}
+
+  - id: awexa_farted
+    alias: "Awexa – I farted"
+    description: "Fart joke replies."
+    triggers:
+      - trigger: conversation
+        command: ["i farted [please]", "i tooted [please]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 255, 60], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Gross! I'd open a window, but I have no hands.", "Excuse you! Logging that in the official record.",
+              "My mics are holding their breath."] | random }}
+
+  - id: awexa_ruin_day
+    alias: "Awexa – Ruin my day"
+    description: "Silly mild bad news."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] ruin my day [please|for me|now]", "[(can|could|will|would) you] [please] tell me something bad [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 0, 0], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Your socks are about to get wet. Somewhere. Eventually.", "Your phone charger is just barely too short.",
+              "The next song stuck in your head will be one you hate.", "Someone just ate the last slice of pizza."] | random }}
+
+  - id: awexa_loneliest
+    alias: "Awexa – Loneliest number"
+    description: "Loneliest number joke."
+    triggers:
+      - trigger: conversation
+        command: ["what's the loneliest number [please]", "what is the loneliest number [please]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 60, 255], effect: Pulse, seconds: 8}}
+      - set_conversation_response: "One. Unless it's in binary, then it's got plenty of zeros to hang out with."
+
+  # ---------- v2: personality ----------
+  - id: awexa_you_rock
+    alias: "Awexa – You rock"
+    description: "Thanks for praise."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] you rock [please|for me|now]", "[(can|could|will|would) you] [please] good job [awexa] [please|for me|now]", "[(can|could|will|would) you] [please] good girl [please|for me|now]", "[(can|could|will|would) you] [please] well done [please|for me|now]", "[(can|could|will|would) you] [please] nice (job|work) [please|for me|now]", "[(can|could|will|would) you] [please] great job [please|for me|now]", "[(can|could|will|would) you] [please] you're smart [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Rainbow, seconds: 6}}
+      - set_conversation_response: "{{ ['No, YOU rock!', 'Aww, thanks!', 'I try my best!'] | random }}"
+
+  - id: awexa_compliment
+    alias: "Awexa – Compliment"
+    description: "Random compliment."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] give me a compliment [please|for me|now]", "[(can|could|will|would) you] [please] cheer me up [please|for me|now]", "[(can|could|will|would) you] [please] say something nice [please|for me|now]", "[(can|could|will|would) you] [please] make me feel better [please|for me|now]", "i'm sad [please]", "i need a compliment [please]", "[(can|could|will|would) you] [please] say something sweet [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["You're smarter than every smart speaker in this house. Including me.",
+              "You rooted an Echo. That's basically wizard stuff.",
+              "Your taste in voice assistants is impeccable.",
+              "You're doing great. Seriously.",
+              "If you were a resistor, you'd be a super-conductor. Zero resistance to awesome."] | random }}
+
+  - id: awexa_motivate
+    alias: "Awexa – Motivate me"
+    description: "Random pep talk."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] motivate me [please|for me|now]", "i need motivation [please]", "[(can|could|will|would) you] [please] pep talk [please|for me|now]", "[(can|could|will|would) you] [please] encourage me [please|for me|now]", "i need encouragement [please]", "[(can|could|will|would) you] [please] give me a pep talk [please|for me|now]", "[(can|could|will|would) you] [please] inspire me [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 90, 0], effect: Spin, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["You've survived every bad day so far. That's a hundred percent success rate.",
+              "Small steps still move you forward. Go take one!",
+              "Future you is going to be so proud. Get to it!",
+              "You don't have to be perfect, just keep going."] | random }}
+
+  # ---------- v2: games & fun ----------
+  - id: awexa_riddle
+    alias: "Awexa – Riddle"
+    description: "Asks a riddle and remembers the answer."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] tell me a riddle [please|for me|now]", "[(can|could|will|would) you] [please] give me a riddle [please|for me|now]", "[(can|could|will|would) you] [please] (ask|tell) me (another|a) riddle [please|for me|now]", "do you have a riddle [please]", "[(can|could|will|would) you] [please] riddle me this [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [150, 40, 255], effect: Spin, seconds: 10}}
+      - variables:
+          riddles:
+            - ["What has keys but can't open locks?", "A keyboard!"]
+            - ["What gets letter the more it dries?", "A towel!"]
+            - ["What has a head and a tail but no body?", "A coin!"]
+            - ["What can you catch but not throw?", "A cold!"]
+            - ["What has hands but can't clap?", "A clock!"]
+            - ["The more you take, the more you leave behind. What am I?", "Footsteps!"]
+          pick: "{{ riddles | random }}"
+      - action: input_text.set_value
+        target: {entity_id: input_text.awexa_riddle_answer}
+        data: {value: "{{ pick[1] }}"}
+      - set_conversation_response: "{{ pick[0] }} Say 'what's the answer' when you give up!"
+
+  - id: awexa_riddle_answer
+    alias: "Awexa – Riddle answer"
+    description: "Reveals the last riddle answer."
+    triggers:
+      - trigger: conversation
+        command: ["what's the answer [please]", "i give up [please]", "[(can|could|will|would) you] [please] tell me the answer [please|for me|now]", "what is the answer [please]", "what was the answer [please]", "[(can|could|will|would) you] [please] tell me [please|for me|now]", "i don't know [please]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 255, 60], effect: Blink, seconds: 5}}
+      - set_conversation_response: >-
+          {% set a = states('input_text.awexa_riddle_answer') %}
+          {% if a in ['', 'unknown', 'unavailable'] %}I haven't asked you a riddle yet!{% else %}It's {{ a }}{% endif %}
+
+  - id: awexa_rps
+    alias: "Awexa – Rock paper scissors"
+    description: "Rock paper scissors."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] rock paper scissors {choice} [please|for me|now]", "[(can|could|will|would) you] [please] let's play rock paper scissors {choice} [please|for me|now]"]
+    actions:
+      - variables:
+          me: "{{ ['rock', 'paper', 'scissors'] | random }}"
+          you: "{{ trigger.slots.choice | lower | regex_replace('[^a-z]', '') }}"
+          beats: {rock: scissors, paper: rock, scissors: paper}
+          result: >-
+            {{ 'bad' if you not in beats else ('tie' if you == me else ('you' if beats[you] == me else 'me')) }}
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data:
+          variables:
+            seconds: 6
+            effect: Blink
+            color: "{{ {'you': [0, 255, 60], 'me': [255, 0, 0], 'tie': [255, 200, 0]}.get(result, [150, 40, 255]) }}"
+      - set_conversation_response: >-
+          {% if result == 'bad' %}Say rock, paper, or scissors at the end!
+          {% elif result == 'tie' %}I picked {{ me }} too. It's a tie!
+          {% elif result == 'you' %}I picked {{ me }}. You win!
+          {% else %}I picked {{ me }}. I win! Hehe.{% endif %}
+  - id: awexa_would_you_rather
+    alias: "Awexa – Would you rather"
+    description: "Random would-you-rather."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] would you rather [please|for me|now]", "[(can|could|will|would) you] [please] ask me a would you rather [please|for me|now]", "[(can|could|will|would) you] [please] play would you rather [please|for me|now]", "[(can|could|will|would) you] [please] give me a would you rather [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [150, 40, 255], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Would you rather have fingers for toes, or toes for fingers?",
+              "Would you rather always be ten minutes late, or twenty minutes early?",
+              "Would you rather fight one horse-sized duck, or a hundred duck-sized horses?",
+              "Would you rather have unlimited Wi-Fi, or unlimited pizza?",
+              "Would you rather talk like me forever, or only speak in rhymes?"] | random }}
+
+  - id: awexa_tongue_twister
+    alias: "Awexa – Tongue twister"
+    description: "Random tongue twister."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] tell me a tongue twister [please|for me|now]", "[(can|could|will|would) you] [please] tongue twister [please|for me|now]", "[(can|could|will|would) you] [please] (say|tell me) a tongue twister [please|for me|now]", "[(can|could|will|would) you] [please] give me a tongue twister [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 200, 0], effect: Spin, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Red lorry, yellow lorry, red lorry, yellow lorry.",
+              "Six slippery snails slid slowly seaward.",
+              "Unique New York, unique New York, you know you need unique New York.",
+              "Fuzzy Wuzzy was a bear. Fuzzy Wuzzy had no hair."] | random }}
+
+  - id: awexa_countdown
+    alias: "Awexa – Countdown"
+    description: "Spoken countdown, max 20."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] count down from {number} [please|for me|now]", "[(can|could|will|would) you] [please] countdown from {number} [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 90, 0], effect: Blink, seconds: 10}}
+      - set_conversation_response: >-
+          {% set n = trigger.slots.number | int(5) %}{% set n = [[n, 1] | max, 20] | min %}
+          {% for i in range(n, 0, -1) %}{{ i }}... {% endfor %}Blast off!
+
+  - id: awexa_drumroll
+    alias: "Awexa – Drum roll"
+    description: "Drum roll with a light flash."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] drum roll [please] [please|for me|now]", "[(can|could|will|would) you] [please] give me a drum roll [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 255, 255], effect: Spin, seconds: 4}}
+      - action: light.turn_on
+        target: {entity_id: all}
+        data: {flash: short}
+        continue_on_error: true
+      - set_conversation_response: "Brrrrrrrrrr... ta-da!"
+
+  - id: awexa_beatbox
+    alias: "Awexa – Beatbox"
+    description: "Beatbox line."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] beatbox [for me] [please|for me|now]", "[(can|could|will|would) you] [please] drop a beat [please|for me|now]", "[(can|could|will|would) you] [please] can you beatbox [please|for me|now]", "do some beatboxing [please]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 255, 255], effect: Rainbow, seconds: 8}}
+      - set_conversation_response: "Boots and cats and boots and cats and boots and cats and boots and cats. Thank you, I'm here all week."
+
+  - id: awexa_sing
+    alias: "Awexa – Sing"
+    description: "Short silly song."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] sing me a song [please|for me|now]", "[(can|could|will|would) you] [please] sing [a song] [please|for me|now]", "[(can|could|will|would) you] [please] sing [me] something [please|for me|now]", "[(can|could|will|would) you] [please] can you sing [please|for me|now]", "[(can|could|will|would) you] [please] sing for me [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 60, 180], effect: Rainbow, seconds: 10}}
+      - set_conversation_response: >-
+          {{ ["I'm a little Echo, rooted and free, no more Amazon watching me! La la la!",
+              "Twinkle twinkle, little LED, how I wonder what you'll be. Blue for listening, red for no, that's the only songs I know!",
+              "Laptop fans go whirrr, Parakeet goes tweet, Awexa's on the job and she can't be beat!"] | random }}
+
+  - id: awexa_prank
+    alias: "Awexa – Prank idea"
+    description: "Harmless prank idea."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] recommend a prank [please|for me|now]", "[(can|could|will|would) you] [please] give me a prank idea [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 255, 60], effect: Blink, seconds: 8}}
+      - set_conversation_response: >-
+          {{ ["Put googly eyes on everything in the fridge.", "Tape a picture of a cat under someone's computer mouse.",
+              "Change someone's phone autocorrect so 'the' becomes 'thee'.", "Put a sticky note on someone's back that says 'I love bees'."] | random }}
+
+  - id: awexa_seasonal
+    alias: "Awexa – Holidays"
+    description: "Halloween, Christmas, Santa answers."
+    triggers:
+      - trigger: conversation
+        command:
+          - "what are you going to be for halloween [please]"
+          - "what do you want for christmas [please]"
+          - "is santa real [please]"
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 90, 0], effect: Pulse, seconds: 8}}
+      - set_conversation_response: >-
+          {% set s = trigger.sentence | lower %}
+          {% if 'halloween' in s %}{{ ["A ghost! I'll just turn my speaker off and you'll never see me.", "Alexa! The scariest costume of all."] | random }}
+          {% elif 'christmas' in s %}More RAM for my laptop, please.
+          {% else %}My sources at the North Pole say yes. Be good!{% endif %}
+
+  - id: awexa_speech_engine
+    alias: "Awexa – How do you hear me"
+    description: "Explains how Awexa hears you."
+    triggers:
+      - trigger: conversation
+        command: ["what are you using to hear me [please]", "how do you hear me [please]", "what's your speech engine [please]", "how do you understand me [please]", "what do you use to listen [please]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [0, 200, 255], effect: Spin, seconds: 8}}
+      - set_conversation_response: "Amazon's four mics and beamforming, then Parakeet one-ten M on a trusty laptop. No cloud needed!"
+
+  # ---------- v2: light effects (do nothing harmful if you have no smart bulbs) ----------
+  - id: awexa_party
+    alias: "Awexa – Party mode"
+    description: "Color-loop party lights."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] party mode [please|for me|now]", "[(can|could|will|would) you] [please] let's party [please|for me|now]", "[(can|could|will|would) you] [please] party time [please|for me|now]", "[(can|could|will|would) you] [please] start the party [please|for me|now]", "[(can|could|will|would) you] [please] party lights [please|for me|now]", "[(can|could|will|would) you] [please] it's party time [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 255, 255], effect: Rainbow, seconds: 30}}
+      - action: light.turn_on
+        target: {entity_id: all}
+        data: {effect: colorloop, brightness_pct: 100}
+        continue_on_error: true
+      - set_conversation_response: "Let's get this party started!"
+
+  - id: awexa_disco
+    alias: "Awexa – Disco flash"
+    description: "Flashes lights three times."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] disco time [please|for me|now]", "[(can|could|will|would) you] [please] flash the lights [please|for me|now]", "[(can|could|will|would) you] [please] disco mode [please|for me|now]", "[(can|could|will|would) you] [please] disco lights [please|for me|now]", "[(can|could|will|would) you] [please] make the lights flash [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 255, 255], effect: Blink, seconds: 10}}
+      - repeat:
+          count: 3
+          sequence:
+            - action: light.turn_on
+              target: {entity_id: all}
+              data: {flash: short}
+              continue_on_error: true
+            - delay: 2
+      - set_conversation_response: "Disco disco! Shake it!"
+
+  - id: awexa_rainbow
+    alias: "Awexa – Rainbow"
+    description: "Random color per lit bulb."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] rainbow [mode] [please|for me|now]", "[(can|could|will|would) you] [please] make it rainbow [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [255, 255, 255], effect: Rainbow, seconds: 15}}
+      - repeat:
+          for_each: "{{ states.light | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+          sequence:
+            - action: light.turn_on
+              target: {entity_id: "{{ repeat.item }}"}
+              data:
+                color_name: "{{ ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'magenta'] | random }}"
+              continue_on_error: true
+      - set_conversation_response: "Taste the rainbow!"
+
+  - id: awexa_moods
+    alias: "Awexa – Mood scenes"
+    description: "Cozy, focus, spooky, romantic, chill scenes."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] (cozy|focus|spooky|romantic|chill) mode [please|for me|now]"]
+    actions:
+      - variables:
+          mood: "{% set t = trigger.sentence | lower %}{% for m in ['cozy', 'focus', 'spooky', 'romantic', 'chill'] if m in t %}{{ m }}{% endfor %}"
+          looks:
+            cozy: {color_temp_kelvin: 2200, brightness_pct: 35}
+            focus: {color_temp_kelvin: 5000, brightness_pct: 100}
+            spooky: {rgb_color: [255, 60, 0], brightness_pct: 20}
+            romantic: {rgb_color: [255, 20, 60], brightness_pct: 25}
+            chill: {rgb_color: [80, 80, 255], brightness_pct: 40}
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data:
+          variables:
+            seconds: 20
+            effect: Pulse
+            color: "{{ {'cozy': [255, 120, 20], 'focus': [255, 255, 255], 'spooky': [255, 90, 0], 'romantic': [255, 20, 60], 'chill': [80, 80, 255]}.get(mood, [255, 120, 20]) }}"
+      - action: light.turn_on
+        target: {entity_id: all}
+        data: "{{ looks.get(mood, looks.cozy) }}"
+        continue_on_error: true
+      - set_conversation_response: >-
+          {{ {'cozy': 'Cozy mode on. Grab a blanket!', 'focus': 'Focus mode. You got this!',
+              'spooky': 'Spooky mode... boo!', 'romantic': 'Ooh, romantic. I will look away.',
+              'chill': 'Chill mode. Relax.'}.get(mood, 'Mood set!') }}
+
+  - id: awexa_fade
+    alias: "Awexa – Sleepy fade"
+    description: "Fades lights out over 2 minutes."
+    triggers:
+      - trigger: conversation
+        command: ["[(can|could|will|would) you] [please] fade the lights [please|for me|now]", "[(can|could|will|would) you] [please] sleepy time [please|for me|now]", "[(can|could|will|would) you] [please] dim the lights slowly [please|for me|now]", "[(can|could|will|would) you] [please] fade (out|the lights out) [please|for me|now]"]
+    actions:
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_show}
+        data: {variables: {color: [150, 40, 255], effect: Pulse, seconds: 15}}
+      - action: light.turn_off
+        target: {entity_id: all}
+        data: {transition: 120}
+        continue_on_error: true
+      - set_conversation_response: "Fading the lights over two minutes. Sweet dreams!"
+
+  # ---------- v3: moon ----------
+  - id: awexa_moon_tonight
+    alias: "Awexa – Moon Tonight"
+    description: "Shows tonight's real moon phase on the light ring and says it. Needs the Moon integration."
+    triggers:
+      - trigger: conversation
+        command: ["what's the moon [like] tonight [please]", "what phase is the moon [please]", "[(can|could|will|would) you] [please] show me the moon [please|for me|now]", "what's the moon phase [please]", "what is the moon phase [tonight|today] [please]", "[(can|could|will|would) you] [please] (phase|shape) of the moon [please|for me|now]", "how does the moon look [tonight] [please]", "[(can|could|will|would) you] [please] moon phase [please|for me|now]", "what phase is the moon in [please]"]
+    actions:
+      - variables:
+          p: >-
+            {{ {'new_moon':0,'waxing_crescent':0.125,'first_quarter':0.25,'waxing_gibbous':0.375,'full_moon':0.5,
+                'waning_gibbous':0.625,'last_quarter':0.75,'waning_crescent':0.875}.get(states('sensor.moon_phase'), 0) }}
+          leds: >-
+            {% set c = cos(p * 2 * pi) %}{% set ns = namespace(l=[]) %}
+            {% for j in range(12) %}{% set x = sin(j / 12 * 2 * pi) %}
+            {% set e = (x - c) if p <= 0.5 else (0 - x - c) %}
+            {% set ns.l = ns.l + (['#d7e1ff'] if e > 0 else ['']) %}{% endfor %}{{ ns.l }}
+      - action: script.turn_on
+        target: {entity_id: script.awexa_ring_leds}
+        data: {variables: {colors: "{{ leds }}", seconds: 15}}
+      - set_conversation_response: "Tonight's moon is a {{ states('sensor.moon_phase') | replace('_', ' ') }}. Look at my ring!"
+
+script:
+  # One place to set the Echo's light ring names. Check them under Settings > Devices > the Echo.
+  awexa_ring_show:
+    alias: "Awexa – Ring show"
+    description: "Puts a colour or effect on the Echo's light ring for a few seconds, then turns it off. The Echo's own animations (listening, speaking) always come first; this shows right after."
+    mode: restart
+    fields:
+      color: {description: "RGB list, e.g. [255, 60, 180]"}
+      effect: {description: "Pulse, Spin, Blink, Rainbow, or leave empty for a still colour"}
+      seconds: {description: "How long to show it"}
+    sequence:
+      - variables:
+          ring: light.echo_dot_3_fcc1e5_light_ring
+      - if: "{{ effect is defined and effect }}"
+        then:
+          - action: light.turn_on
+            target: {entity_id: "{{ ring }}"}
+            data: {rgb_color: "{{ color }}", effect: "{{ effect }}", brightness_pct: 100}
+            continue_on_error: true
+        else:
+          - action: light.turn_on
+            target: {entity_id: "{{ ring }}"}
+            data: {rgb_color: "{{ color }}", brightness_pct: 100}
+            continue_on_error: true
+      - delay: "{{ seconds | default(8) | int(8) }}"
+      - action: light.turn_off
+        target: {entity_id: "{{ ring }}"}
+        continue_on_error: true
+
+  awexa_ring_leds:
+    alias: "Awexa – Ring LEDs"
+    description: "Sets each of the 12 ring LEDs to its own colour for a few seconds (dice, moon), then turns the ring off."
+    mode: restart
+    fields:
+      colors: {description: "List of up to 12 '#rrggbb' or '' for dark"}
+      seconds: {description: "How long to show it"}
+    sequence:
+      - action: esphome.echo_dot_3_fcc1e5_light_ring_leds
+        data: {colors: "{{ colors }}"}
+        continue_on_error: true
+      - delay: "{{ seconds | default(8) | int(8) }}"
+      - action: light.turn_off
+        target: {entity_id: light.echo_dot_3_fcc1e5_light_ring}
+        continue_on_error: true
+
+input_text:
+  awexa_riddle_answer:
+    name: Awexa riddle answer
+    max: 100

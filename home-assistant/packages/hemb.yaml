@@ -1,0 +1,127 @@
+# HEMB in Home Assistant: voice commands, announcements and the Echo's light ring.
+# The server's sensors and buttons appear on their own (MQTT discovery) as the device "HEMB <server>".
+#
+# Set two things below (search CHANGE-ME):
+#   srv          the server's id: its server_name in lowercase with _ for spaces/dashes (d830, hemb_d830 ...)
+#   phone        your phone's notify action (Settings > Tools > Actions, search "notify.mobile_app")
+# The Echo entities match the Awexa pack; run ./set-echo.sh <id> to point everything at a different Echo.
+
+automation:
+  - id: hemb_event
+    alias: "HEMB – server alert"
+    description: "Announces HEMB problems on the Echo, flashes its ring, and notifies the phone."
+    mode: queued
+    max: 10
+    trigger:
+      - platform: mqtt
+        topic: hemb/+/event
+    variables:
+      phone: notify.notify                                        # CHANGE-ME: e.g. notify.mobile_app_isaacs_phone
+      echo: assist_satellite.echo_dot_3_fcc1e5_assistant
+      ring: light.echo_dot_3_fcc1e5_light_ring
+      server: "{{ trigger.payload_json.server }}"
+      level: "{{ trigger.payload_json.level }}"
+      message: "{{ trigger.payload_json.message }}"
+    condition: "{{ level in ['warning', 'error'] }}"
+    action:
+      - action: "{{ phone }}"
+        data:
+          title: "{{ server }}: {{ 'problem' if level == 'error' else 'heads up' }}"
+          message: "{{ message }}"
+          data: {priority: high, ttl: 0}
+      - if: "{{ level == 'error' }}"
+        then:
+          - action: scene.create
+            data: {scene_id: hemb_ring_before, snapshot_entities: ["{{ ring }}"]}
+          - action: light.turn_on
+            target: {entity_id: "{{ ring }}"}
+            data: {rgb_color: [255, 0, 0], brightness_pct: 80, effect: Pulse}
+      - if: "{{ is_state('input_boolean.hemb_quiet_hours', 'off') or level == 'error' }}"
+        then:
+          - action: assist_satellite.announce
+            target: {entity_id: "{{ echo }}"}
+            data:
+              message: "Heads up from {{ server }}. {{ message }}"
+              preannounce: true
+      - if: "{{ level == 'error' }}"
+        then:
+          - delay: 20
+          - action: scene.turn_on
+            target: {entity_id: scene.hemb_ring_before}
+
+  # ---- Awexa voice commands (answered locally, no AI needed) ----
+  - id: hemb_voice_status
+    alias: "HEMB – how is the server"
+    trigger:
+      - platform: conversation
+        command:
+          - "[how is | how's] [the] [media | home] server [doing]"
+          - "[is | are] [my] backup[s] (ok | okay | good | working)"
+          - "[what is | what's] the server status"
+          - "[how are | how's] [my] backup[s] [doing]"
+          - "when was [my | the] last backup"
+    variables:
+      srv: d830                                                   # CHANGE-ME
+    action:
+      - set_conversation_response: >-
+          {% set s = 'sensor.hemb_' ~ srv ~ '_' %}
+          {% set st = states(s ~ 'status') %}
+          {% set last = states(s ~ 'backup_last_ok') %}
+          {% if st in ['unknown', 'unavailable'] %}
+            I can't reach the media server right now.
+          {% else %}
+            {% if st == 'ok' %}Everything looks good.{% else %}{{ states(s ~ 'summary') | capitalize }}.{% endif %}
+            {% if last not in ['unknown', 'unavailable', ''] %}
+              The last good backup was {{ relative_time(as_datetime(last)) }} ago.
+            {% else %} There's no backup yet.{% endif %}
+            Drives: {{ states(s ~ 'drives_summary') }}.
+          {% endif %}
+
+  - id: hemb_voice_backup_now
+    alias: "HEMB – back up now"
+    trigger:
+      - platform: conversation
+        command:
+          - "back up [the] [media | server | everything] now"
+          - "(start | run) [a] backup [now]"
+    variables:
+      srv: d830                                                   # CHANGE-ME
+    action:
+      - action: button.press
+        target: {entity_id: "button.hemb_{{ srv }}_backup_now"}
+      - set_conversation_response: "Starting a backup now. I'll say something if it fails."
+
+  - id: hemb_voice_restore_test
+    alias: "HEMB – test a restore"
+    trigger:
+      - platform: conversation
+        command:
+          - "test [the] [backup | backups | restore]"
+          - "check [that] [the] backup[s] [can] restore"
+    variables:
+      srv: d830                                                   # CHANGE-ME
+    action:
+      - action: button.press
+        target: {entity_id: "button.hemb_{{ srv }}_restore_test_now"}
+      - set_conversation_response: "Okay, reading a few files back out of the latest backup to make sure it works."
+
+  - id: hemb_voice_pause
+    alias: "HEMB – pause or resume backups"
+    trigger:
+      - platform: conversation
+        command:
+          - "(pause | stop) [the] backup[s]"
+          - "(resume | start | turn on) [the] backup[s] again"
+          - "resume [the] backup[s]"
+    variables:
+      srv: d830                                                   # CHANGE-ME
+      pausing: "{{ 'pause' in trigger.sentence | lower or 'stop' in trigger.sentence | lower }}"
+    action:
+      - action: "switch.turn_{{ 'on' if pausing else 'off' }}"
+        target: {entity_id: "switch.hemb_{{ srv }}_backup_paused"}
+      - set_conversation_response: "{{ 'Backups are paused until you resume them.' if pausing else 'Backups are back on.' }}"
+
+input_boolean:
+  hemb_quiet_hours:
+    name: HEMB quiet hours (only errors are announced)
+    icon: mdi:sleep

@@ -1,0 +1,21 @@
+[Unit]
+Description=echo-stt: Wyoming speech-to-text (Parakeet) and text-to-speech (Kokoro, Piper) for Home Assistant (TCP 10300)
+After=network.target
+
+[Service]
+User=echo-stt
+EnvironmentFile=/etc/echo-stt.conf
+ExecStart=/opt/echo-stt/venv/bin/python /opt/echo-stt/bridge.py --uri tcp://0.0.0.0:10300 \
+  --engine ${ENGINE} --language ${LANGUAGE} --threads ${THREADS} \
+  --parakeet-dir ${PARAKEET_DIR} --parakeet110m-dir ${P110_DIR} \
+  --tts ${TTS} --kokoro-dir ${KOKORO_DIR} --kokoro-voices "${KOKORO_VOICES}" --tts-voice ${TTS_VOICE} --tts-speed ${TTS_SPEED} \
+  --tts-threads ${TTS_THREADS} --tts-engines ${TTS_ENGINES} --piper-dir ${PIPER_DIR} \
+  --tts-noise ${TTS_NOISE} --tts-noise-w ${TTS_NOISE_W} --piper-speakers "${PIPER_SPEAKERS}" --tts-pitch ${TTS_PITCH} --tts-lisp ${TTS_LISP}
+# Speech comes first: the Home Assistant VM's background work waits a moment instead of Awexa.
+Nice=-5
+CacheDirectory=echo-stt
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

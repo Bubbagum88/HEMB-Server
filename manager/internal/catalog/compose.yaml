@@ -1,0 +1,110 @@
+# HEMB media server: every app is a profile. Pick the ones to run with COMPOSE_PROFILES in .env.
+# All machine-specific values (paths, time zone, user, ports) come from .env, so this file never needs editing.
+#
+#   media      Jellyfin: movies, TV, music, home videos and photos           ~300-600 MB RAM
+#   recipes    Mealie: recipes, meal plans, shopping list                    ~250-400 MB
+#   calendar   Radicale: CalDAV/CardDAV calendars and contacts               ~30 MB
+#   sync       Syncthing: phone photo/video backup into the library          ~80 MB
+#   monitor    Glances: CPU, RAM, disks, temperature for Home Assistant      ~60 MB
+#   dashboard  Homepage: one start page for everything                       ~100 MB
+#   (photos)   Immich needs 6 GB+ RAM: setup.sh fetches its official compose file when PHOTOS=immich
+
+name: hemb
+
+x-common: &common
+  restart: unless-stopped
+  environment: &env
+    TZ: ${TZ}
+    PUID: ${PUID}
+    PGID: ${PGID}
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}   # logs can't fill the disk
+
+services:
+  jellyfin:
+    <<: *common
+    profiles: [media]
+    image: jellyfin/jellyfin:${JELLYFIN_TAG:-latest}
+    user: "${PUID}:${PGID}"
+    network_mode: host            # lets phones, TVs and Home Assistant discover it on the network (port 8096)
+    environment:
+      <<: *env
+      JELLYFIN_PublishedServerUrl: http://${SERVER_IP}:8096
+    volumes:
+      - ${DATA_DIR}/config/jellyfin:/config
+      - ${DATA_DIR}/cache/jellyfin:/cache
+      - ${MEDIA_DIR}/movies:/media/movies:ro
+      - ${MEDIA_DIR}/tv:/media/tv:ro
+      - ${MEDIA_DIR}/music:/media/music:ro
+      - ${MEDIA_DIR}/photos:/media/photos:ro
+      - ${MEDIA_DIR}/home-videos:/media/home-videos:ro
+    mem_limit: ${JELLYFIN_MEM:-1g}
+
+  mealie:
+    <<: *common
+    profiles: [recipes]
+    image: ghcr.io/mealie-recipes/mealie:${MEALIE_TAG:-latest}
+    ports: ["${MEALIE_PORT:-9000}:9000"]
+    environment:
+      <<: *env
+      ALLOW_SIGNUP: "false"
+      BASE_URL: http://${SERVER_IP}:${MEALIE_PORT:-9000}
+      MAX_WORKERS: "1"            # small machines: one worker is plenty for a household
+      WEB_CONCURRENCY: "1"
+    volumes:
+      - ${DATA_DIR}/config/mealie:/app/data
+    mem_limit: ${MEALIE_MEM:-600m}
+
+  radicale:
+    <<: *common
+    profiles: [calendar]
+    image: tomsquest/docker-radicale:${RADICALE_TAG:-latest}
+    ports: ["${RADICALE_PORT:-5232}:5232"]
+    volumes:
+      - ${DATA_DIR}/config/radicale:/config:ro      # config + users file (setup.sh makes them)
+      - ${DATA_DIR}/radicale:/data                  # the calendars themselves
+    mem_limit: 128m
+
+  syncthing:
+    <<: *common
+    profiles: [sync]
+    image: syncthing/syncthing:${SYNCTHING_TAG:-latest}
+    hostname: hemb-syncthing
+    ports:
+      - "${SYNCTHING_PORT:-8384}:8384"   # web page
+      - "22000:22000/tcp"                # sync
+      - "22000:22000/udp"
+      - "21027:21027/udp"                # discovery on the home network
+    volumes:
+      - ${DATA_DIR}/config/syncthing:/var/syncthing/config
+      - ${MEDIA_DIR}/photos:/var/syncthing/photos
+      - ${MEDIA_DIR}/home-videos:/var/syncthing/home-videos
+    mem_limit: 256m
+
+  glances:
+    <<: *common
+    profiles: [monitor]
+    image: nicolargo/glances:${GLANCES_TAG:-latest}
+    pid: host
+    network_mode: host                   # web/API on port 61208 (Home Assistant's Glances integration)
+    environment:
+      <<: *env
+      GLANCES_OPT: "-w --disable-webui"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/os-release:/etc/os-release:ro
+    mem_limit: 128m
+
+  homepage:
+    <<: *common
+    profiles: [dashboard]
+    image: ghcr.io/gethomepage/homepage:${HOMEPAGE_TAG:-latest}
+    ports: ["${HOMEPAGE_PORT:-3000}:3000"]
+    environment:
+      <<: *env
+      HOMEPAGE_ALLOWED_HOSTS: ${SERVER_IP}:${HOMEPAGE_PORT:-3000},${SERVER_NAME}:${HOMEPAGE_PORT:-3000}
+    volumes:
+      - ${DATA_DIR}/config/homepage:/app/config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 192m
