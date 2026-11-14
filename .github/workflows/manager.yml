@@ -1,12 +1,13 @@
 name: hemb
 
 # Tests the HEMB manager, builds it for every target, proves the builds start on old and ARM CPUs,
-# and publishes a release when a version tag (v0.1.0, v0.2.0, ...) is pushed.
+# and attaches the builds when a release is published on GitHub's Releases page (tag v0.1.0, v0.2.0, ...).
 
 on:
+  release:
+    types: [published]          # making a release on GitHub's Releases page builds and attaches everything
   push:
     branches: [main]
-    tags: ["v*"]
     paths: ["manager/**", "install.sh", ".github/workflows/manager.yml"]
   pull_request:
     paths: ["manager/**", "install.sh", ".github/workflows/manager.yml"]
@@ -86,5 +87,10 @@ jobs:
         run: |
           cp install.sh dist/
           (cd dist && sha256sum hemb-* install.sh > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --title "HEMB $GITHUB_REF_NAME" --generate-notes \
-            --notes "Install or update on any machine: curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sudo bash"
+          tag="$GITHUB_REF_NAME"
+          # works both ways: a release made on the website (attach files) or a pushed tag (make the release)
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "HEMB $tag" --generate-notes
+          gh release upload "$tag" dist/* --clobber
+          gh release edit "$tag" --notes "$(gh release view "$tag" --json body -q .body)
+
+          **Install or update on any machine:** \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sudo bash\`"
