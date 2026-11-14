@@ -64,9 +64,11 @@ type Need struct {
 // Identify is how `hemb scan` tells this software apart from anything else answering on the same port:
 // it asks in the given protocol and looks for words in the answer.
 type Identify struct {
-	Probe    string   `json:"probe"`              // http (page text), wyoming (service names), mqtt, esphome, tcp (port only: a guess)
+	Probe    string   `json:"probe"`              // http (page text), line (first text line), wyoming (service names), mqtt, esphome, tcp (port only: a guess)
 	Port     int      `json:"port,omitempty"`     // default: the first port in provides
 	Path     string   `json:"path,omitempty"`     // http: page to read
+	Method   string   `json:"method,omitempty"`   // http: GET (default) or POST
+	Body     string   `json:"body,omitempty"`     // http: JSON body to send (JSON-RPC pings); line: a line to send first
 	Contains []string `json:"contains,omitempty"` // any of these in the answer (case-insensitive); empty: the protocol answering is enough
 	Excludes []string `json:"excludes,omitempty"` // none of these
 }
@@ -88,7 +90,7 @@ func (c Component) IdentifyPort() int {
 }
 
 // IdentifyProbes are the ways scan can ask "what are you?".
-var IdentifyProbes = map[string]bool{"http": true, "wyoming": true, "mqtt": true, "esphome": true, "tcp": true}
+var IdentifyProbes = map[string]bool{"http": true, "line": true, "wyoming": true, "mqtt": true, "esphome": true, "tcp": true}
 
 // Step is one action with one of HEMB's verbs. Fields are used per verb; {vars} are expanded first.
 type Step struct {
@@ -238,6 +240,9 @@ func (cat *Catalog) Validate() []error {
 		if c.Identify != nil {
 			if !IdentifyProbes[c.Identify.Probe] {
 				bad(c, "identify: unknown probe %q", c.Identify.Probe)
+			}
+			if m := c.Identify.Method; m != "" && m != "GET" && m != "POST" {
+				bad(c, "identify: method must be GET or POST")
 			}
 			if c.IdentifyPort() == 0 {
 				bad(c, "identify: no port (set identify.port or a port in provides)")

@@ -1,0 +1,110 @@
+{
+  "id": "sonarr",
+  "name": "Sonarr",
+  "category": "automation",
+  "what": "Finds, downloads, renames and sorts TV shows",
+  "homepage": "https://sonarr.tv",
+  "provides": [
+    {
+      "kind": "tv-manager",
+      "protocol": "arr",
+      "port": 8989
+    }
+  ],
+  "needs": [
+    {
+      "kind": "download-client",
+      "protocol": "qbittorrent",
+      "optional": true,
+      "why": "Send downloads to qBittorrent",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Sonarr: Settings > Download Clients > + > qBittorrent, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "transmission",
+      "optional": true,
+      "why": "Send downloads to Transmission",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Sonarr: Settings > Download Clients > + > Transmission, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "deluge",
+      "optional": true,
+      "why": "Send downloads to Deluge",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Sonarr: Settings > Download Clients > + > Deluge, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "sabnzbd",
+      "optional": true,
+      "why": "Send downloads to SABnzbd",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Sonarr: Settings > Download Clients > + > SABnzbd, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "nzbget",
+      "optional": true,
+      "why": "Send downloads to NZBGet",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Sonarr: Settings > Download Clients > + > NZBGet, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "indexers",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Get indexers from Prowlarr",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Prowlarr: Settings > Apps > + > Sonarr, at http://{host}:{port} with Sonarr's API key"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8989/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Sonarr"
+    ]
+  },
+  "notes": "API /api/v3 with X-Api-Key; /ping needs no key. Its rename feature is what HEMB's migrate will use for TV."
+}

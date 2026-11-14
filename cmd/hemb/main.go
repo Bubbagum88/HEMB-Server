@@ -312,13 +312,13 @@ func cmdCatalog() error {
 				how = "can install"
 			}
 		}
-		fmt.Printf("  %-22s %-40s [%s] %s\n", c.ID, c.What[:min(40, len(c.What))], how, strings.Join(prov, " "))
+		fmt.Printf("  %-22s %-40s [%s] %s\n", c.ID, short(c.What, 40), how, strings.Join(prov, " "))
 	}
 	return nil
 }
 
 func sortedByCategory(list []catalog.Component) []catalog.Component {
-	order := map[string]int{"hub": 0, "device": 1, "voice": 2, "media": 3, "home": 4, "backup": 5, "system": 6}
+	order := map[string]int{"hub": 0, "device": 1, "voice": 2, "media": 3, "music": 4, "photos": 5, "books": 6, "tv": 7, "automation": 8, "downloads": 9, "home": 10, "files": 11, "backup": 12, "system": 13}
 	out := append([]catalog.Component(nil), list...)
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && order[out[j].Category] < order[out[j-1].Category]; j-- {
@@ -326,4 +326,12 @@ func sortedByCategory(list []catalog.Component) []catalog.Component {
 		}
 	}
 	return out
+}
+
+func short(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }

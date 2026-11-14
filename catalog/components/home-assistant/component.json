@@ -196,6 +196,313 @@
         "probe": "ha-entry",
         "domain": "glances"
       }
+    },
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "optional": true,
+      "why": "Plex players and libraries as media players; ask Awexa to play on the TV",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "plex",
+          "data": {}
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "plex"
+      }
+    },
+    {
+      "kind": "media-library",
+      "protocol": "emby",
+      "optional": true,
+      "why": "Emby sessions as media players",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "emby",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "emby"
+      }
+    },
+    {
+      "kind": "player",
+      "protocol": "kodi",
+      "optional": true,
+      "why": "Control Kodi by voice and in automations",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "kodi",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "kodi"
+      }
+    },
+    {
+      "kind": "music-library",
+      "protocol": "lms",
+      "optional": true,
+      "why": "Squeezebox players as media players",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "squeezebox",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "squeezebox"
+      }
+    },
+    {
+      "kind": "player-hub",
+      "protocol": "snapcast",
+      "optional": true,
+      "why": "Multi-room speakers as media players, with volume and grouping",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "snapcast",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "snapcast"
+      }
+    },
+    {
+      "kind": "music-player",
+      "protocol": "owntone",
+      "optional": true,
+      "why": "AirPlay/Chromecast outputs from OwnTone as media players",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "forked_daapd",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "forked_daapd"
+      }
+    },
+    {
+      "kind": "music-player",
+      "protocol": "mpd",
+      "optional": true,
+      "why": "Control MPD playback",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mpd",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mpd"
+      }
+    },
+    {
+      "kind": "photos",
+      "protocol": "http",
+      "optional": true,
+      "why": "Photo albums as a media source and slideshow",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "immich",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "immich"
+      }
+    },
+    {
+      "kind": "tv-manager",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Upcoming episodes calendar and download queue",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "sonarr",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "sonarr"
+      }
+    },
+    {
+      "kind": "movie-manager",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Upcoming movies calendar and queue",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "radarr",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "radarr"
+      }
+    },
+    {
+      "kind": "download-client",
+      "protocol": "transmission",
+      "optional": true,
+      "why": "Download speed and torrent switches",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "transmission",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "transmission"
+      }
+    },
+    {
+      "kind": "download-client",
+      "protocol": "qbittorrent",
+      "optional": true,
+      "why": "Download speed and torrent switches",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "qbittorrent",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "qbittorrent"
+      }
+    },
+    {
+      "kind": "download-client",
+      "protocol": "sabnzbd",
+      "optional": true,
+      "why": "Usenet queue sensors and pause/resume",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "sabnzbd",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "sabnzbd"
+      }
+    },
+    {
+      "kind": "download-client",
+      "protocol": "nzbget",
+      "optional": true,
+      "why": "Usenet queue sensors",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "nzbget",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "nzbget"
+      }
+    },
+    {
+      "kind": "stats",
+      "protocol": "http",
+      "optional": true,
+      "why": "Who's watching what on Plex",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "tautulli",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "tautulli"
+      }
     }
   ],
   "check": {

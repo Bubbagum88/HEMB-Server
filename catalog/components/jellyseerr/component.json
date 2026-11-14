@@ -1,0 +1,87 @@
+{
+  "id": "jellyseerr",
+  "name": "Jellyseerr / Seerr",
+  "category": "automation",
+  "what": "Lets the household request movies and shows; sends them to Sonarr and Radarr",
+  "homepage": "https://seerr.dev",
+  "provides": [
+    {
+      "kind": "requests",
+      "protocol": "http",
+      "port": 5055,
+      "path": "/api/v1/status"
+    }
+  ],
+  "needs": [
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Sign in with Jellyfin and see what's already there",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Jellyseerr: Settings > Jellyfin, server http://{provider.host}:{provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "optional": true,
+      "why": "Sign in with Plex and see what's already there",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Jellyseerr: Settings > Plex, server {provider.host}:{provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "tv-manager",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Send show requests to Sonarr",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Jellyseerr: Settings > Services > Add Sonarr Server, {provider.host}:{provider.port} with Sonarr's API key"
+        }
+      ]
+    },
+    {
+      "kind": "movie-manager",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Send movie requests to Radarr",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Jellyseerr: Settings > Services > Add Radarr Server, {provider.host}:{provider.port} with Radarr's API key"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:5055/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Jellyseerr",
+      "Overseerr",
+      "Seerr"
+    ]
+  },
+  "notes": "API /api/v1 with X-Api-Key; /api/v1/status is public. Docs at /api-docs."
+}

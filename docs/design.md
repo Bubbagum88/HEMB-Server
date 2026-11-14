@@ -108,4 +108,28 @@ to it. `ports` moves an endpoint when the default is taken.
 - The web setup wizard (the mockup) writing this config, with the catalog's hardware fit and "needs you" built in.
 - `apply` from the web page, behind a login.
 - A catalog refresh: a scheduled job that checks every image and URL in the catalog and opens an issue when one moves.
-- More components: Kokoro, Immich, Navidrome, AdGuard, Vaultwarden, Uptime Kuma.
+- Install steps (compose files) for the connect-only components most homes want: Navidrome, Immich, Audiobookshelf,
+  the *arr apps, a download client, Jellyseerr.
+- Network discovery beyond port sweeps: mDNS and SSDP, so speakers, TVs and Cast devices show up as players.
+
+## Planned: migrate
+
+Moving a library from one platform to another (Plex → Jellyfin, a dead D830 → a new server, one folder layout →
+another) is the same glue job as connecting programs: the pieces exist, the work is in the order and the paths.
+`hemb migrate` would:
+
+1. **Copy or move the media** to the new place, checking sizes and checksums, and never delete the source until
+   the target has scanned it.
+2. **Rename to the target's conventions.** Jellyfin and Plex mostly agree (`Movie (Year)/Movie (Year).ext`,
+   `Show/Season 01/Show S01E01.ext`), but differ in places: Plex accepts `{tmdb-123}` and `{edition-...}` in curly
+   braces, Jellyfin wants square brackets `[tmdbid-123]` and `- [Director's Cut]` suffixes. Sonarr and Radarr already
+   rename by pattern, so when they're in the home HEMB sets their naming pattern and triggers their rename instead of
+   renaming files itself.
+3. **Rewrite paths** everywhere a path is stored: library folders in the media server, root folders in the *arr apps,
+   download client categories, Docker volume mounts in HEMB's compose files, backup sources in Backrest.
+4. **Carry the watch state across** with the tools that already do it (JellyPlex-Watched, Watchstate, or Trakt as a
+   go-between), since metadata and artwork are re-fetched by the new server anyway.
+5. **Check every route again** (`hemb check`) so nothing still points at the old paths or server.
+
+Each catalog entry should therefore record, as it's written: where the program keeps its library paths (setting
+name or API endpoint), its naming convention, and whether it can export/import watch state.

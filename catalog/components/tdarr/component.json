@@ -1,0 +1,30 @@
+{
+  "id": "tdarr",
+  "name": "Tdarr",
+  "category": "automation",
+  "what": "Transcodes and remuxes the library automatically, across several machines if you like",
+  "homepage": "https://tdarr.io",
+  "provides": [
+    {
+      "kind": "transcoder",
+      "protocol": "http",
+      "port": 8265
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8265/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Tdarr"
+    ]
+  },
+  "notes": "Web UI 8265, server 8266 (nodes connect here), internal node 8267."
+}

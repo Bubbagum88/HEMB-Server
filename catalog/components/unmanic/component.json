@@ -1,0 +1,29 @@
+{
+  "id": "unmanic",
+  "name": "Unmanic",
+  "category": "automation",
+  "what": "Simple automatic library transcoder",
+  "homepage": "https://unmanic.app",
+  "provides": [
+    {
+      "kind": "transcoder",
+      "protocol": "http",
+      "port": 8888
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8888/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Unmanic"
+    ]
+  }
+}

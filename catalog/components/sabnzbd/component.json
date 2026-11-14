@@ -1,0 +1,30 @@
+{
+  "id": "sabnzbd",
+  "name": "SABnzbd",
+  "category": "downloads",
+  "what": "Usenet downloader",
+  "homepage": "https://sabnzbd.org",
+  "provides": [
+    {
+      "kind": "download-client",
+      "protocol": "sabnzbd",
+      "port": 8080
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8080/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "SABnzbd"
+    ]
+  },
+  "notes": "API at /api?mode=...; the version call needs no key."
+}

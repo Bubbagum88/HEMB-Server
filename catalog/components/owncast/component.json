@@ -1,0 +1,30 @@
+{
+  "id": "owncast",
+  "name": "Owncast",
+  "category": "media",
+  "what": "Your own live-streaming server (self-hosted Twitch)",
+  "homepage": "https://owncast.online",
+  "provides": [
+    {
+      "kind": "live-stream",
+      "protocol": "http",
+      "port": 8080,
+      "path": "/api/status"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8080/admin"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Owncast"
+    ]
+  }
+}

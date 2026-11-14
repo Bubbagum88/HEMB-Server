@@ -1,0 +1,29 @@
+{
+  "id": "tandoor",
+  "name": "Tandoor Recipes",
+  "category": "home",
+  "what": "Recipe manager, meal planner and shopping list",
+  "homepage": "https://tandoor.dev",
+  "provides": [
+    {
+      "kind": "recipes",
+      "protocol": "tandoor",
+      "port": 8080
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8080/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Tandoor"
+    ]
+  }
+}

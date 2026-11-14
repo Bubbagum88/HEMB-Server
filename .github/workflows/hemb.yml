@@ -42,6 +42,8 @@ jobs:
           - {name: linux-amd64-v3, goarch: amd64, env: "GOAMD64=v3", qemu: "",                          note: "modern PCs (2015+), a little faster"}
           - {name: linux-arm64,    goarch: arm64, env: "",           qemu: "qemu-aarch64",              note: "Raspberry Pi 3/4/5 (64-bit OS), ARM boards"}
           - {name: linux-armv7,    goarch: arm,   env: "GOARM=7",    qemu: "qemu-arm",                  note: "Raspberry Pi 2/3 (32-bit OS)"}
+          - {name: windows-amd64,  goos: windows, goarch: amd64, ext: ".exe", env: "GOAMD64=v1", qemu: "", note: "Windows PCs: scan, check and the web page (installs happen on a Linux server)"}
+          - {name: macos-arm64,    goos: darwin,  goarch: arm64, env: "",          qemu: "", note: "Apple Silicon Macs: scan, check and the web page"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -49,9 +51,9 @@ jobs:
       - name: Build ${{ matrix.name }}
         run: |
           VERSION="${GITHUB_REF_NAME}"; [[ "$GITHUB_REF" == refs/tags/* ]] || VERSION="dev-${GITHUB_SHA::7}"
-          env CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} ${{ matrix.env }} \
-            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o hemb-${{ matrix.name }} ./cmd/hemb
-          ls -l hemb-${{ matrix.name }}
+          env CGO_ENABLED=0 GOOS=${{ matrix.goos || 'linux' }} GOARCH=${{ matrix.goarch }} ${{ matrix.env }} \
+            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o hemb-${{ matrix.name }}${{ matrix.ext }} ./cmd/hemb
+          ls -l hemb-${{ matrix.name }}${{ matrix.ext }}
       - name: Starts on the target CPU (emulated)
         if: matrix.qemu != ''
         timeout-minutes: 10
@@ -63,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hemb-${{ matrix.name }}
-          path: hemb-${{ matrix.name }}
+          path: hemb-${{ matrix.name }}${{ matrix.ext }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

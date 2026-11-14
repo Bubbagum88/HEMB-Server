@@ -1,0 +1,27 @@
+{
+  "id": "mpd",
+  "name": "MPD",
+  "category": "music",
+  "what": "Music Player Daemon: plays your library on the machine's speakers, controlled from many apps",
+  "homepage": "https://www.musicpd.org",
+  "provides": [
+    {
+      "kind": "music-player",
+      "protocol": "mpd",
+      "port": 6600
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "tcp"
+  },
+  "settings": {
+    "note": "/etc/mpd.conf on its machine"
+  },
+  "identify": {
+    "probe": "line",
+    "contains": [
+      "OK MPD"
+    ]
+  }
+}

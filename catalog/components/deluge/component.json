@@ -1,0 +1,29 @@
+{
+  "id": "deluge",
+  "name": "Deluge",
+  "category": "downloads",
+  "what": "Torrent client with a web interface",
+  "homepage": "https://deluge-torrent.org",
+  "provides": [
+    {
+      "kind": "download-client",
+      "protocol": "deluge",
+      "port": 8112
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8112/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Deluge"
+    ]
+  }
+}

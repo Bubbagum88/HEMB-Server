@@ -1,0 +1,30 @@
+{
+  "id": "calibre-web",
+  "name": "Calibre-Web",
+  "category": "books",
+  "what": "Web reader and library for an existing Calibre e-book collection",
+  "homepage": "https://github.com/janeczku/calibre-web",
+  "provides": [
+    {
+      "kind": "books",
+      "protocol": "opds",
+      "port": 8083
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8083/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Calibre-Web",
+      "calibre-web"
+    ]
+  }
+}

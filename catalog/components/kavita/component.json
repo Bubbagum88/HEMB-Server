@@ -1,0 +1,29 @@
+{
+  "id": "kavita",
+  "name": "Kavita",
+  "category": "books",
+  "what": "Reading server for books, comics and manga, with OPDS for e-reader apps",
+  "homepage": "https://www.kavitareader.com",
+  "provides": [
+    {
+      "kind": "books",
+      "protocol": "opds",
+      "port": 5000
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:5000/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Kavita"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "gonic",
+  "name": "gonic",
+  "category": "music",
+  "what": "Lightweight Subsonic-compatible music server",
+  "homepage": "https://github.com/sentriz/gonic",
+  "provides": [
+    {
+      "kind": "music-library",
+      "protocol": "subsonic",
+      "port": 4747,
+      "path": "/rest/ping"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/rest/ping"
+  },
+  "settings": {
+    "url": "http://{host}:4747/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/rest/ping",
+    "contains": [
+      "gonic"
+    ]
+  }
+}

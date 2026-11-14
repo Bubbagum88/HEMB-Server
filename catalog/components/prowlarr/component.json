@@ -1,0 +1,30 @@
+{
+  "id": "prowlarr",
+  "name": "Prowlarr",
+  "category": "automation",
+  "what": "One place to manage indexers for Sonarr, Radarr, Lidarr and Readarr",
+  "homepage": "https://prowlarr.com",
+  "provides": [
+    {
+      "kind": "indexers",
+      "protocol": "arr",
+      "port": 9696
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:9696/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Prowlarr"
+    ]
+  },
+  "notes": "API /api/v1 with X-Api-Key."
+}

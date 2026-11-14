@@ -94,6 +94,38 @@ the config, like `ha-token`.
 | echo-stt bridge | 10300 | Wyoming (asr + tts on one port) | `info.asr[].name` = parakeet |
 | Home Assistant | 8123 | REST + WebSocket `/api/websocket`; config flows | `/manifest.json` (frontend, no login) *(to confirm)*; mDNS `_home-assistant._tcp` |
 
+### Second pass: books, live TV, downloads, stats, transcoding
+
+| Program | Ports | API / protocol | Auth | Identify used by `hemb scan` | Notes |
+|---|---|---|---|---|---|
+| **Kavita** | 5000 | REST, OPDS at `/api/opds/<key>` | per-user API key | page says Kavita | DietPi installs use 2036 |
+| **Komga** | 25600 | REST, OPDS | user login | page says Komga | |
+| **Calibre-Web** | 8083 | web, OPDS | user login (default admin/admin123: change it) | page says Calibre-Web | reads an existing Calibre `metadata.db` |
+| **OwnTone** | 3689 (DAAP + JSON API + web), 3688 WebSocket | JSON API `/api/...`, DAAP, MPD | optional library password | `/api/config` has `websocket_port` | AirPlay/Chromecast outputs |
+| **gonic** | 4747 | Subsonic | Subsonic login | `/rest/ping` says gonic *(to confirm)* | |
+| **Tvheadend** | 9981 web/JSON API, 9982 HTSP | HTTP, HTSP | user login | `tvheadend` in page or headers | ports can't be turned off, only access-controlled |
+| **ErsatzTV** | 8409 | M3U `/iptv/channels.m3u`, XMLTV `/iptv/xmltv.xml`, HDHomeRun emulation | none | page says ErsatzTV | feeds Jellyfin/Plex live TV |
+| **Tunarr** | 8000 | M3U `/api/channels/m3u`, XMLTV `/api/xmltv.xml`, HDHomeRun emulation | none | page says Tunarr | successor to dizqueTV |
+| **SABnzbd** | 8080 | `/api?mode=...` | API key, except `version` and `auth` | page says SABnzbd | |
+| **NZBGet** | 6789 | XML-RPC `/xmlrpc`, JSON-RPC `/jsonrpc` | HTTP basic auth | `realm="NZBGet"` in the login challenge *(to confirm)* | |
+| **Deluge** | 8112 | web JSON-RPC at `/json` | web password (default `deluge`: change it) | page says Deluge | |
+| **Tautulli** | 8181 | `/api/v2?apikey=...&cmd=...` | API key | page says Tautulli | Plex statistics |
+| **Jellystat** | 3000 | REST | API key | page says Jellystat | Jellyfin statistics |
+| **Tdarr** | 8265 web, 8266 server (nodes), 8267 internal node | REST | optional login and `tapi_` keys | page says Tdarr | spreads transcodes across machines |
+| **Unmanic** | 8888 | REST | none by default | page says Unmanic | single-machine transcoder |
+| **Duplicati** | 8200 (tries the next port if taken) | REST | web password | page says Duplicati | same default port as MiniDLNA |
+
+## Migration notes (for the planned `hemb migrate`)
+
+- **What carries over between Plex and Jellyfin by itself:** media files stay where they are, and the new server
+  re-fetches metadata and artwork from the same sources (TMDB/TVDB). Watch history, playlists, users and custom
+  artwork don't.
+- **Watch history:** JellyPlex-Watched syncs it between Plex and Jellyfin (several users too); Watchstate also
+  pulls from Plex into Jellyfin or Emby; Trakt works as a go-between with a plugin on each side.
+- **Naming differences:** Jellyfin wants square brackets where Plex accepts curly ones (`{tmdb-...}`,
+  `{edition-...}`), and multiple versions are named differently. Sonarr/Radarr's rename patterns can rewrite a
+  library to either convention.
+
 ## Port collisions to handle
 
 These programs share default ports, so a port alone never identifies anything:
@@ -101,6 +133,8 @@ These programs share default ports, so a port alone never identifies anything:
 - **8096**: Jellyfin and Emby (same API family; compare `ProductName`).
 - **8080**: qBittorrent, Kodi, Tandoor, and many admin pages.
 - **9000**: Mealie, Lyrion, Portainer.
+- **8200**: Duplicati and MiniDLNA.
+- **3000**: Jellystat, Homepage, Grafana and many dashboards.
 - **9090**: Kodi's JSON-RPC TCP port and Lyrion's CLI.
 - **10300**: wyoming-whisper and the echo-stt bridge (the Wyoming `info` answer tells them apart).
 

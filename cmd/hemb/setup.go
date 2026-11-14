@@ -47,7 +47,7 @@ func cmdSetup(path string) error {
 		if haveHere {
 			base = here
 		}
-		res, err := scanNetwork(cat, nil)
+		res, err := scanNetworkAsk(in, cat)
 		if err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here co
 		base = config.Default().WithPath(path)
 	}
 
-	res, err := scanNetwork(cat, nil)
+	res, err := scanNetworkAsk(in, cat)
 	if err != nil {
 		return err
 	}
@@ -298,6 +298,21 @@ func cmdScan(path string, args []string) error {
 	return nil
 }
 
+// scanNetworkAsk scans the networks this machine is on, or asks for one when it can't tell.
+func scanNetworkAsk(in *bufio.Reader, cat *catalog.Catalog) (scan.Result, error) {
+	if auto, _ := scan.Networks(); len(auto) > 0 {
+		return scanNetwork(cat, nil)
+	}
+	fmt.Println("\nI can't tell which home network this machine is on.")
+	for {
+		p, err := netip.ParsePrefix(prompt(in, "Your network (like 192.168.1.0/24): "))
+		if err == nil {
+			return scanNetwork(cat, []netip.Prefix{p})
+		}
+		fmt.Println("  that isn't a network address; it looks like 192.168.1.0/24")
+	}
+}
+
 func scanNetwork(cat *catalog.Catalog, nets []netip.Prefix) (scan.Result, error) {
 	auto, own := scan.Networks()
 	if len(nets) == 0 {
@@ -321,6 +336,9 @@ func scanNetwork(cat *catalog.Catalog, nets []netip.Prefix) (scan.Result, error)
 		}
 	})
 	fmt.Fprintln(os.Stderr, "\r  done ")
+	if err == nil {
+		fmt.Printf("  %d machine(s) answered\n", res.Live)
+	}
 	return res, err
 }
 

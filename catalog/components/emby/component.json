@@ -1,0 +1,34 @@
+{
+  "id": "emby",
+  "name": "Emby",
+  "category": "media",
+  "what": "Media server for movies, TV, music and photos (Jellyfin's commercial ancestor)",
+  "homepage": "https://emby.media",
+  "provides": [
+    {
+      "kind": "media-library",
+      "protocol": "emby",
+      "port": 8096,
+      "path": "/System/Info/Public"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/System/Info/Public"
+  },
+  "settings": {
+    "url": "http://{host}:8096/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/System/Info/Public",
+    "contains": [
+      "Emby"
+    ],
+    "excludes": [
+      "Jellyfin"
+    ]
+  },
+  "notes": "Uses Jellyfin's default port (8096); HEMB tells them apart by the product name. Home Assistant: emby integration."
+}

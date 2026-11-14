@@ -1,0 +1,44 @@
+{
+  "id": "jellystat",
+  "name": "Jellystat",
+  "category": "automation",
+  "what": "Watch statistics and history for Jellyfin",
+  "homepage": "https://github.com/CyferShepard/Jellystat",
+  "provides": [
+    {
+      "kind": "stats",
+      "protocol": "http",
+      "port": 3000
+    }
+  ],
+  "needs": [
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Watch history from Jellyfin",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Jellystat: Settings, Jellyfin URL http://{provider.host}:{provider.port} and a Jellyfin API key"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:3000/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Jellystat"
+    ]
+  }
+}

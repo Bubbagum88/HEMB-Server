@@ -1,0 +1,30 @@
+{
+  "id": "audiobookshelf",
+  "name": "Audiobookshelf",
+  "category": "books",
+  "what": "Audiobook and podcast server with phone apps that remember your place",
+  "homepage": "https://www.audiobookshelf.org",
+  "provides": [
+    {
+      "kind": "audiobooks",
+      "protocol": "http",
+      "port": 13378
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:13378/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "audiobookshelf"
+    ]
+  },
+  "notes": "Docker publishes container port 80 as 13378. Native installs listen on localhost until HOST=0.0.0.0. API: Bearer token."
+}

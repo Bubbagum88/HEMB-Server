@@ -1,0 +1,59 @@
+{
+  "id": "ersatztv",
+  "name": "ErsatzTV",
+  "category": "tv",
+  "what": "Turns your library into scheduled 24/7 live TV channels",
+  "homepage": "https://ersatztv.org",
+  "provides": [
+    {
+      "kind": "live-tv",
+      "protocol": "m3u",
+      "port": 8409,
+      "path": "/iptv/channels.m3u"
+    }
+  ],
+  "needs": [
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Build channels from your Jellyfin library",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In ErsatzTV: Media Sources > Jellyfin, server http://{provider.host}:{provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "optional": true,
+      "why": "Build channels from your Plex library",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In ErsatzTV: Media Sources > Plex, sign in to find http://{provider.host}:{provider.port}"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8409/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "ErsatzTV"
+    ]
+  },
+  "notes": "Channels at /iptv/channels.m3u and guide at /iptv/xmltv.xml; also emulates an HDHomeRun tuner."
+}

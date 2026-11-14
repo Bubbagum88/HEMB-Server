@@ -1,0 +1,29 @@
+{
+  "id": "ombi",
+  "name": "Ombi",
+  "category": "automation",
+  "what": "Media requests for Plex, Emby and Jellyfin households",
+  "homepage": "https://ombi.io",
+  "provides": [
+    {
+      "kind": "requests",
+      "protocol": "http",
+      "port": 3579
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:3579/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Ombi"
+    ]
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "tautulli",
+  "name": "Tautulli",
+  "category": "automation",
+  "what": "Watch statistics, history and notifications for Plex",
+  "homepage": "https://tautulli.com",
+  "provides": [
+    {
+      "kind": "stats",
+      "protocol": "http",
+      "port": 8181
+    }
+  ],
+  "needs": [
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "optional": true,
+      "why": "Watch history and activity from Plex",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Tautulli: Settings > Plex Media Server, {provider.host}:{provider.port}"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8181/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Tautulli"
+    ]
+  },
+  "notes": "API: /api/v2?apikey=...&cmd=... Home Assistant: tautulli."
+}

@@ -1,0 +1,30 @@
+{
+  "id": "minidlna",
+  "name": "ReadyMedia (MiniDLNA)",
+  "category": "media",
+  "what": "Simple DLNA server so TVs and consoles can play files over the network",
+  "homepage": "https://sourceforge.net/projects/minidlna/",
+  "provides": [
+    {
+      "kind": "dlna-server",
+      "protocol": "dlna",
+      "port": 8200
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8200/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "MiniDLNA"
+    ]
+  },
+  "notes": "Announces itself over SSDP (UDP 1900); status page on 8200."
+}

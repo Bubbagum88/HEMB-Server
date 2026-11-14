@@ -1,0 +1,29 @@
+{
+  "id": "photoprism",
+  "name": "PhotoPrism",
+  "category": "photos",
+  "what": "Photo library with automatic tagging, places and faces",
+  "homepage": "https://www.photoprism.app",
+  "provides": [
+    {
+      "kind": "photos",
+      "protocol": "http",
+      "port": 2342
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:2342/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "PhotoPrism"
+    ]
+  }
+}

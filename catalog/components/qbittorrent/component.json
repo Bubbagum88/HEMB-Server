@@ -1,0 +1,30 @@
+{
+  "id": "qbittorrent",
+  "name": "qBittorrent",
+  "category": "downloads",
+  "what": "Torrent client with a web interface",
+  "homepage": "https://www.qbittorrent.org",
+  "provides": [
+    {
+      "kind": "download-client",
+      "protocol": "qbittorrent",
+      "port": 8080
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8080/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "qBittorrent"
+    ]
+  },
+  "notes": "Web API /api/v2 with a cookie login; Referer must match the host."
+}

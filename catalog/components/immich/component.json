@@ -1,0 +1,31 @@
+{
+  "id": "immich",
+  "name": "Immich",
+  "category": "photos",
+  "what": "Photo and video backup from phones, with face and search features (self-hosted Google Photos)",
+  "homepage": "https://immich.app",
+  "provides": [
+    {
+      "kind": "photos",
+      "protocol": "http",
+      "port": 2283,
+      "path": "/api/server/ping"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/api/server/ping"
+  },
+  "settings": {
+    "url": "http://{host}:2283/admin"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/api/server/ping",
+    "contains": [
+      "pong"
+    ]
+  },
+  "notes": "API key in the x-api-key header. /api/server-info/* paths were removed in 1.118."
+}

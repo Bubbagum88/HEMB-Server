@@ -103,20 +103,65 @@ func protoStrings(b []byte) map[int]string {
 
 var titleRE = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 
-// Page reads a web page for identification: the status, the page title, and the text (first 256 KB,
-// plus the Server header) to search.
-func Page(ctx context.Context, host, port, path string) (status int, title, text string, err error) {
+// Page reads a web page for identification: the status, the page title, and the text to search (the
+// Server and WWW-Authenticate headers, then the first 256 KB of the body). With a body it POSTs JSON,
+// which is how JSON-RPC programs (Kodi, Snapcast, Mopidy) are asked who they are.
+func Page(ctx context.Context, host, port, path, method, body string) (status int, title, text string, err error) {
 	u := fmt.Sprintf("http://%s/%s", net.JoinHostPort(host, port), strings.TrimPrefix(path, "/"))
-	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
-	resp, err := http.DefaultClient.Do(req)
+	if method == "" {
+		method = "GET"
+	}
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, _ := http.NewRequestWithContext(ctx, method, u, rd)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := pageClient.Do(req)
 	if err != nil {
 		return 0, "", "", err
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
-	text = resp.Header.Get("Server") + "\n" + string(b)
+	text = resp.Header.Get("Server") + " " + resp.Header.Get("WWW-Authenticate") + "\n" + string(b)
 	if m := titleRE.FindStringSubmatch(text); m != nil {
 		title = strings.TrimSpace(m[1])
 	}
 	return resp.StatusCode, title, text, nil
+}
+
+// pageClient follows redirects within the same host (login pages) but gives up quickly.
+var pageClient = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 3 || req.URL.Host != via[0].URL.Host {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	},
+}
+
+// Line connects, optionally sends a line, and returns the first line the other side says. Text protocols
+// greet or answer this way: MPD ("OK MPD 0.23.5"), Lyrion's CLI, Snapcast's control port.
+func Line(ctx context.Context, host, port, send string) (string, error) {
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = c.SetDeadline(dl)
+	}
+	if send != "" {
+		if _, err := c.Write([]byte(send + "\n")); err != nil {
+			return "", err
+		}
+	}
+	line, err := bufio.NewReader(io.LimitReader(c, 64<<10)).ReadString('\n')
+	if line == "" && err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
 }

@@ -1,0 +1,33 @@
+{
+  "id": "kodi",
+  "name": "Kodi",
+  "category": "media",
+  "what": "Media center and player for TVs; plays from Jellyfin, Plex or files",
+  "homepage": "https://kodi.tv",
+  "provides": [
+    {
+      "kind": "player",
+      "protocol": "kodi",
+      "port": 8080
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "tcp"
+  },
+  "settings": {
+    "note": "On the Kodi device: Settings > Services > Control: allow remote control via HTTP and from other systems"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/jsonrpc",
+    "method": "POST",
+    "body": "{\"jsonrpc\":\"2.0\",\"method\":\"JSONRPC.Ping\",\"id\":1}",
+    "contains": [
+      "pong",
+      "Kodi",
+      "XBMC"
+    ]
+  },
+  "notes": "JSON-RPC over HTTP (8080, /jsonrpc) and WebSocket/TCP (9090). Must be enabled in Kodi first."
+}

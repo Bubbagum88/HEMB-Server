@@ -31,6 +31,7 @@ var Resolve = func(host string) []string {
 // components it finds are added, ones that moved get their new address, and ones it can't find are
 // reported missing (or, for ones HEMB installs, marked for reinstall by `hemb apply`).
 func Merge(cfg config.Config, res Result) (config.Config, []Change) {
+	cfg.Components = append([]config.Instance(nil), cfg.Components...) // never edit the caller's slice
 	byID := map[string][]Found{}
 	for _, f := range res.Found {
 		if f.Sure {

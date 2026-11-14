@@ -1,0 +1,29 @@
+{
+  "id": "duplicati",
+  "name": "Duplicati",
+  "category": "backup",
+  "what": "Encrypted backups to cloud storage or another disk, with a web interface",
+  "homepage": "https://duplicati.com",
+  "provides": [
+    {
+      "kind": "backups",
+      "protocol": "http",
+      "port": 8200
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8200/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Duplicati"
+    ]
+  }
+}

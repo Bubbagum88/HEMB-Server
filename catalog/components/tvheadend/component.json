@@ -1,0 +1,30 @@
+{
+  "id": "tvheadend",
+  "name": "Tvheadend",
+  "category": "tv",
+  "what": "TV tuner server and DVR for antenna, cable, satellite and IPTV",
+  "homepage": "https://tvheadend.org",
+  "provides": [
+    {
+      "kind": "live-tv",
+      "protocol": "htsp",
+      "port": 9981
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:9981/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "tvheadend"
+    ]
+  },
+  "notes": "Web UI and JSON API on 9981, HTSP (Kodi) on 9982. Jellyfin/Plex use it through an M3U or HDHomeRun bridge."
+}

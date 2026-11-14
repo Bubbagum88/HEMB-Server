@@ -45,6 +45,71 @@
           "text": "In Music Assistant: Settings > Providers > Add > Home Assistant, and allow it in Home Assistant when asked."
         }
       ]
+    },
+    {
+      "kind": "music-library",
+      "protocol": "subsonic",
+      "optional": true,
+      "why": "Play your Navidrome/gonic library",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Subsonic, at {provider.host}:{provider.port}."
+        }
+      ]
+    },
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "optional": true,
+      "why": "Play music from Plex",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Plex, at {provider.host}:{provider.port}."
+        }
+      ]
+    },
+    {
+      "kind": "music-library",
+      "protocol": "lms",
+      "optional": true,
+      "why": "Use Squeezebox players",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Squeezebox (Slimproto), at {provider.host}:{provider.port}."
+        }
+      ]
+    },
+    {
+      "kind": "player-hub",
+      "protocol": "snapcast",
+      "optional": true,
+      "why": "Play to Snapcast multi-room speakers",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Snapcast, at {provider.host}:{provider.port}."
+        }
+      ]
+    },
+    {
+      "kind": "audiobooks",
+      "protocol": "http",
+      "optional": true,
+      "why": "Audiobooks and podcasts from Audiobookshelf",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Audiobookshelf, at {provider.host}:{provider.port}."
+        }
+      ]
     }
   ],
   "install": [

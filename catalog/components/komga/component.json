@@ -1,0 +1,29 @@
+{
+  "id": "komga",
+  "name": "Komga",
+  "category": "books",
+  "what": "Comics and manga server with OPDS and Tachiyomi/Mihon support",
+  "homepage": "https://komga.org",
+  "provides": [
+    {
+      "kind": "books",
+      "protocol": "opds",
+      "port": 25600
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:25600/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Komga"
+    ]
+  }
+}

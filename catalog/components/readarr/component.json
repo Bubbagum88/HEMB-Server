@@ -1,0 +1,110 @@
+{
+  "id": "readarr",
+  "name": "Readarr",
+  "category": "automation",
+  "what": "Finds, downloads and sorts books and audiobooks",
+  "homepage": "https://readarr.com",
+  "provides": [
+    {
+      "kind": "book-manager",
+      "protocol": "arr",
+      "port": 8787
+    }
+  ],
+  "needs": [
+    {
+      "kind": "download-client",
+      "protocol": "qbittorrent",
+      "optional": true,
+      "why": "Send downloads to qBittorrent",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Readarr: Settings > Download Clients > + > qBittorrent, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "transmission",
+      "optional": true,
+      "why": "Send downloads to Transmission",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Readarr: Settings > Download Clients > + > Transmission, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "deluge",
+      "optional": true,
+      "why": "Send downloads to Deluge",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Readarr: Settings > Download Clients > + > Deluge, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "sabnzbd",
+      "optional": true,
+      "why": "Send downloads to SABnzbd",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Readarr: Settings > Download Clients > + > SABnzbd, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "download-client",
+      "protocol": "nzbget",
+      "optional": true,
+      "why": "Send downloads to NZBGet",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Readarr: Settings > Download Clients > + > NZBGet, host {provider.host}, port {provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "indexers",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Get indexers from Prowlarr",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Prowlarr: Settings > Apps > + > Readarr, at http://{host}:{port} with Readarr's API key"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8787/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Readarr"
+    ]
+  },
+  "notes": "API /api/v1 with X-Api-Key."
+}

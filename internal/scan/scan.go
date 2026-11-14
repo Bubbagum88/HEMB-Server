@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ type Result struct {
 	Found  []Found  `json:"found"`
 	Meshes []Mesh   `json:"meshes"`
 	Swept  []string `json:"swept"`
+	Live   int      `json:"live"` // machines that answered
 }
 
 // Networks returns the home networks this machine is on (each as a /24 around its address), and its
@@ -124,10 +126,16 @@ func Run(ctx context.Context, cat *catalog.Catalog, nets []netip.Prefix, own map
 		}
 	}
 
-	// 1. Which ports are open (short timeout; LAN machines answer in a few ms).
+	// 1. Which addresses have a machine behind them (one knock round; empty addresses cost one timeout).
+	if len(hosts) > 4 {
+		hosts = liveHosts(ctx, hosts, progress)
+	}
+	res.Live = len(hosts)
+
+	// 2. Which of the catalog's ports are open on those machines.
 	open := sweep(ctx, hosts, ports, progress)
 
-	// 2. Ask each open port what it is.
+	// 3. Ask each open port what it is.
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 32)
@@ -212,7 +220,7 @@ func identify(ctx context.Context, t target, cands []catalog.Component) []Found 
 	answers := map[string]probe.Result{} // per probe kind / path, so one port is asked each way only once
 	ask := func(c catalog.Component) probe.Result {
 		id := c.Identify
-		key := id.Probe + " " + id.Path
+		key := id.Probe + " " + id.Method + " " + id.Path + " " + id.Body
 		if r, ok := answers[key]; ok {
 			return r
 		}
@@ -222,17 +230,28 @@ func identify(ctx context.Context, t target, cands []catalog.Component) []Found 
 		var r probe.Result
 		switch id.Probe {
 		case "http":
-			status, title, text, err := probe.Page(cctx, t.host, port, id.Path)
+			status, title, text, err := probe.Page(cctx, t.host, port, id.Path, id.Method, id.Body)
 			switch {
 			case err != nil:
 				r = probe.Result{Detail: err.Error()}
 			case status == 404:
 				r = probe.Result{Detail: "page not found"}
 			default:
-				r = probe.Result{OK: true, Detail: "web page answers\n" + text}
+				first := "web page answers"
 				if title != "" {
-					r.Detail = "web page " + strconv.Quote(title) + "\n" + text
+					first = "web page " + strconv.Quote(title)
 				}
+				if m := versionRE.FindStringSubmatch(text); m != nil {
+					first += ", version " + m[1]
+				}
+				r = probe.Result{OK: true, Detail: first + "\n" + text}
+			}
+		case "line":
+			line, err := probe.Line(cctx, t.host, port, id.Body)
+			if err != nil {
+				r = probe.Result{Detail: err.Error()}
+			} else {
+				r = probe.Result{OK: true, Detail: line}
 			}
 		case "tcp":
 			r = probe.Result{OK: true, Detail: "port " + port + " open"}
@@ -275,7 +294,7 @@ func identify(ctx context.Context, t target, cands []catalog.Component) []Found 
 func askMesh(ctx context.Context, host string) (Mesh, bool) {
 	cctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	status, _, text, err := probe.Page(cctx, host, strconv.Itoa(MeshPort), "/api/mesh")
+	status, _, text, err := probe.Page(cctx, host, strconv.Itoa(MeshPort), "/api/mesh", "", "")
 	if err != nil || status != 200 {
 		return Mesh{}, false
 	}
@@ -294,6 +313,8 @@ func askMesh(ctx context.Context, host string) (Mesh, bool) {
 	}
 	return Mesh{Host: host, Machine: m.Machine, Version: m.Version, Config: cfg}, true
 }
+
+var versionRE = regexp.MustCompile(`"(?:[Vv]ersion|serverVersion|ProductVersion)"\s*:\s*"([^"]{1,40})"`)
 
 func firstLine(s string) string {
 	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")

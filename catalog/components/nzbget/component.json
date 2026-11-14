@@ -1,0 +1,30 @@
+{
+  "id": "nzbget",
+  "name": "NZBGet",
+  "category": "downloads",
+  "what": "Fast, light Usenet downloader",
+  "homepage": "https://nzbget.com",
+  "provides": [
+    {
+      "kind": "download-client",
+      "protocol": "nzbget",
+      "port": 6789
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:6789/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "NZBGet"
+    ]
+  },
+  "notes": "JSON-RPC at /jsonrpc with basic auth."
+}

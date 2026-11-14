@@ -7,7 +7,8 @@ needs nobody can meet), and CI runs it on every push.
 ## Checklist
 
 1. **id** = the folder name, lowercase with dashes.
-2. **name, category, what**: what a person sees. `category`: hub, device, voice, media, home, backup or system.
+2. **name, category, what**: what a person sees. `category`: hub, device, voice, media, music, photos, books,
+   tv, automation, downloads, home, files, backup or system.
 3. **provides**: every endpoint others can use: `kind` (what it is), `protocol` (how to talk to it), `port`.
    Reuse existing kinds and protocols so it matches what's already in the catalog: `stt`, `tts`, `wake` over
    `wyoming`; `mqtt`; `media-library` over `jellyfin`; `music` over `music-assistant`; `calendar` over `caldav`;
@@ -20,6 +21,16 @@ needs nobody can meet), and CI runs it on every push.
 6. **check**: a probe that proves it's up, in its real protocol when possible (`wyoming`, `mqtt`), else `http`.
 7. **settings**: its settings page `url`, or a `note` saying where settings live when there's no page.
 8. **requires**: typical RAM, `x86_v2` if it needs a 2012+ x86 CPU, `arch` if not every architecture has a build.
+9. **identify**: how `hemb scan` recognizes it on the network without a login. Ports are shared (8080, 8096,
+   9000...), so it asks and looks for words only this program says:
+   - `"probe": "http"` with a `path` and `contains` words. The text searched is the `Server` and
+     `WWW-Authenticate` headers plus the page, so a login challenge (`realm="NZBGet"`) counts.
+     For JSON-RPC programs add `"method": "POST"` and a `body` (Kodi: `JSONRPC.Ping` → `pong`).
+   - `"probe": "line"` for text protocols: reads the first line, optionally after sending `body`
+     (MPD greets with `OK MPD`; Lyrion's CLI answers `version ?`).
+   - `wyoming`, `mqtt`, `esphome`: the protocol answering is the proof; `contains` narrows it (Wyoming service names).
+   - `excludes` rules out a look-alike (Emby excludes "Jellyfin").
+   Ports, endpoints and auth for common programs are researched in [protocols.md](protocols.md).
 
 ## Rules
 

@@ -1,0 +1,36 @@
+{
+  "id": "snapcast",
+  "name": "Snapcast",
+  "category": "music",
+  "what": "Plays the same audio in sync on speakers all over the house",
+  "homepage": "https://github.com/badaix/snapcast",
+  "provides": [
+    {
+      "kind": "player-hub",
+      "protocol": "snapcast",
+      "port": 1780
+    },
+    {
+      "kind": "audio-stream",
+      "protocol": "snapcast",
+      "port": 1704
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "tcp"
+  },
+  "settings": {
+    "url": "http://{host}:1780/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/jsonrpc",
+    "method": "POST",
+    "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"Server.GetStatus\"}",
+    "contains": [
+      "snapserver"
+    ]
+  },
+  "notes": "Control JSON-RPC on TCP 1705 and HTTP 1780; audio to clients on 1704. Home Assistant: snapcast."
+}

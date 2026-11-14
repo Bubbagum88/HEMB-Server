@@ -1,0 +1,30 @@
+{
+  "id": "owntone",
+  "name": "OwnTone",
+  "category": "music",
+  "what": "Music server for AirPlay and Chromecast speakers, iTunes/Music sharing (DAAP) and MPD apps",
+  "homepage": "https://owntone.github.io/owntone-server/",
+  "provides": [
+    {
+      "kind": "music-player",
+      "protocol": "owntone",
+      "port": 3689
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/api/config"
+  },
+  "settings": {
+    "url": "http://{host}:3689/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/api/config",
+    "contains": [
+      "websocket_port"
+    ]
+  },
+  "notes": "JSON API under /api on 3689. Home Assistant: forked_daapd."
+}

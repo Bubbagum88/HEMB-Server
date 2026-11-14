@@ -1,0 +1,30 @@
+{
+  "id": "grocy",
+  "name": "Grocy",
+  "category": "home",
+  "what": "Groceries, pantry stock, chores and meal plans",
+  "homepage": "https://grocy.info",
+  "provides": [
+    {
+      "kind": "pantry",
+      "protocol": "http",
+      "port": 9283
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:9283/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "grocy"
+    ]
+  },
+  "notes": "Port is the linuxserver image's default; Home Assistant has a grocy custom integration (HACS)."
+}

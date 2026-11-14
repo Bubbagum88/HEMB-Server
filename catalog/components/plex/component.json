@@ -1,0 +1,31 @@
+{
+  "id": "plex",
+  "name": "Plex Media Server",
+  "category": "media",
+  "what": "Media server for movies, TV, music and photos, with apps on every TV",
+  "homepage": "https://www.plex.tv",
+  "provides": [
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "port": 32400,
+      "path": "/identity"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/identity"
+  },
+  "settings": {
+    "url": "http://{host}:32400/web/index.html#!/settings/server"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/identity",
+    "contains": [
+      "machineIdentifier"
+    ]
+  },
+  "notes": "API needs an X-Plex-Token from plex.tv. Local discovery (GDM) uses UDP 32410-32414."
+}

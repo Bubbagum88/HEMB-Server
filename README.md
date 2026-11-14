@@ -45,10 +45,21 @@ integrations. The only API HEMB talks to directly is Home Assistant's setup flow
 | Hub | Home Assistant, Mosquitto (MQTT) |
 | Devices | Rooted Echo Dot |
 | Voice | Echo speech bridge (Parakeet + Piper/Kokoro), Piper, Whisper, openWakeWord |
-| Media | Jellyfin, Music Assistant |
-| Home | Mealie (recipes), Radicale (calendars), Syncthing (phone photos) |
-| Backup | Backrest (restic with a web page) |
-| System | Glances (stats for Home Assistant) |
+| Media | Jellyfin, Emby, Plex, Kodi, Music Assistant, ReadyMedia (MiniDLNA), Gerbera, Owncast |
+| Music | Navidrome, gonic, Lyrion (Squeezebox), Mopidy, MPD, Snapcast, OwnTone |
+| Photos | Immich, PhotoPrism |
+| Books | Audiobookshelf, Kavita, Komga, Calibre-Web |
+| Live TV | Tvheadend, ErsatzTV, Tunarr |
+| Automation | Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Bazarr, Jellyseerr/Seerr, Ombi, Tautulli, Jellystat, Tdarr, Unmanic |
+| Downloads | qBittorrent, Transmission, Deluge, SABnzbd, NZBGet |
+| Home | Mealie, Tandoor, Grocy, Radicale (calendars), Syncthing |
+| Files | Nextcloud |
+| Backup | Backrest (restic), Duplicati |
+| System | Glances |
+
+Every one can be **found** on the network by `hemb scan` and checked by `hemb check`; the voice pieces, Jellyfin,
+Music Assistant, Mealie, Radicale, Syncthing, Backrest and Glances can also be **installed**. How each one speaks
+(ports, APIs, logins): [docs/protocols.md](docs/protocols.md).
 
 Adding one: [docs/writing-components.md](docs/writing-components.md).
 

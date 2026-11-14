@@ -1,0 +1,31 @@
+{
+  "id": "transmission",
+  "name": "Transmission",
+  "category": "downloads",
+  "what": "Light torrent client",
+  "homepage": "https://transmissionbt.com",
+  "provides": [
+    {
+      "kind": "download-client",
+      "protocol": "transmission",
+      "port": 9091,
+      "path": "/transmission/rpc"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/transmission/rpc"
+  },
+  "settings": {
+    "url": "http://{host}:9091/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/transmission/rpc",
+    "contains": [
+      "X-Transmission-Session-Id"
+    ]
+  },
+  "notes": "RPC at /transmission/rpc answers 409 with a session id first (CSRF guard); HEMB uses that answer to recognize it."
+}

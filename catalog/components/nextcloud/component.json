@@ -1,0 +1,36 @@
+{
+  "id": "nextcloud",
+  "name": "Nextcloud",
+  "category": "files",
+  "what": "Files, photos, calendar and contacts in one self-hosted cloud",
+  "homepage": "https://nextcloud.com",
+  "provides": [
+    {
+      "kind": "files",
+      "protocol": "webdav",
+      "port": 80,
+      "path": "/status.php"
+    },
+    {
+      "kind": "calendar",
+      "protocol": "caldav",
+      "port": 80,
+      "path": "/remote.php/dav"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/status.php"
+  },
+  "settings": {
+    "url": "http://{host}:80/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/status.php",
+    "contains": [
+      "Nextcloud"
+    ]
+  }
+}

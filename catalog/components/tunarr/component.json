@@ -1,0 +1,59 @@
+{
+  "id": "tunarr",
+  "name": "Tunarr",
+  "category": "tv",
+  "what": "Live TV channels from your Jellyfin, Plex or Emby library (successor to dizqueTV)",
+  "homepage": "https://tunarr.com",
+  "provides": [
+    {
+      "kind": "live-tv",
+      "protocol": "m3u",
+      "port": 8000,
+      "path": "/api/channels/m3u"
+    }
+  ],
+  "needs": [
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Build channels from Jellyfin",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Tunarr: Settings > Sources > add Jellyfin at http://{provider.host}:{provider.port}"
+        }
+      ]
+    },
+    {
+      "kind": "media-library",
+      "protocol": "plex",
+      "optional": true,
+      "why": "Build channels from Plex",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Tunarr: Settings > Sources > add Plex at http://{provider.host}:{provider.port}"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:8000/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Tunarr"
+    ]
+  },
+  "notes": "M3U at /api/channels/m3u, guide at /api/xmltv.xml; acts as an HDHomeRun tuner for Plex and Jellyfin."
+}

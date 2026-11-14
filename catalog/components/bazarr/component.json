@@ -1,0 +1,57 @@
+{
+  "id": "bazarr",
+  "name": "Bazarr",
+  "category": "automation",
+  "what": "Downloads subtitles for what Sonarr and Radarr manage",
+  "homepage": "https://www.bazarr.media",
+  "provides": [
+    {
+      "kind": "subtitles",
+      "protocol": "http",
+      "port": 6767
+    }
+  ],
+  "needs": [
+    {
+      "kind": "tv-manager",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Subtitles for your shows",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Bazarr: Settings > Sonarr, address {provider.host}, port {provider.port}, Sonarr's API key"
+        }
+      ]
+    },
+    {
+      "kind": "movie-manager",
+      "protocol": "arr",
+      "optional": true,
+      "why": "Subtitles for your movies",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "In Bazarr: Settings > Radarr, address {provider.host}, port {provider.port}, Radarr's API key"
+        }
+      ]
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:6767/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Bazarr"
+    ]
+  }
+}

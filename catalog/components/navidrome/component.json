@@ -1,0 +1,31 @@
+{
+  "id": "navidrome",
+  "name": "Navidrome",
+  "category": "music",
+  "what": "Music server with the Subsonic API, so dozens of phone and desktop apps can play your library",
+  "homepage": "https://www.navidrome.org",
+  "provides": [
+    {
+      "kind": "music-library",
+      "protocol": "subsonic",
+      "port": 4533,
+      "path": "/rest/ping"
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/rest/ping"
+  },
+  "settings": {
+    "url": "http://{host}:4533/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/rest/ping",
+    "contains": [
+      "navidrome"
+    ]
+  },
+  "notes": "Subsonic API under /rest (token = md5(password + salt)); native API under /api."
+}

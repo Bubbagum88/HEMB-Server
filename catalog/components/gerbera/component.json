@@ -1,0 +1,29 @@
+{
+  "id": "gerbera",
+  "name": "Gerbera",
+  "category": "media",
+  "what": "Full-featured UPnP/DLNA media server",
+  "homepage": "https://gerbera.io",
+  "provides": [
+    {
+      "kind": "dlna-server",
+      "protocol": "dlna",
+      "port": 49152
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:49152/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Gerbera"
+    ]
+  }
+}

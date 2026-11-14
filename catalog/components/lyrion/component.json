@@ -1,0 +1,36 @@
+{
+  "id": "lyrion",
+  "name": "Lyrion Music Server",
+  "category": "music",
+  "what": "Squeezebox music server (formerly Logitech Media Server) for multi-room players",
+  "homepage": "https://lyrion.org",
+  "provides": [
+    {
+      "kind": "music-library",
+      "protocol": "lms",
+      "port": 9000
+    },
+    {
+      "kind": "player-hub",
+      "protocol": "slimproto",
+      "port": 3483
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:9000/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Lyrion Music Server",
+      "Logitech Media Server"
+    ]
+  },
+  "notes": "JSON-RPC at /jsonrpc.js on 9000, CLI on 9090, players on 3483. Ports must stay 1:1 in Docker. Home Assistant: squeezebox."
+}

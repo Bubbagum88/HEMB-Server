@@ -1,0 +1,30 @@
+{
+  "id": "mopidy",
+  "name": "Mopidy",
+  "category": "music",
+  "what": "Extensible music server: local files, radio, podcasts; controlled over HTTP or MPD",
+  "homepage": "https://mopidy.com",
+  "provides": [
+    {
+      "kind": "music-player",
+      "protocol": "mopidy",
+      "port": 6680
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "http",
+    "path": "/"
+  },
+  "settings": {
+    "url": "http://{host}:6680/"
+  },
+  "identify": {
+    "probe": "http",
+    "path": "/",
+    "contains": [
+      "Mopidy"
+    ]
+  },
+  "notes": "Listens on localhost only until http/hostname is set (e.g. 0.0.0.0) in mopidy.conf. JSON-RPC at /mopidy/rpc."
+}
