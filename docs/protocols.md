@@ -1,0 +1,131 @@
+# Home media software: protocols, APIs, and how HEMB talks to each
+
+Research notes for the catalog (November 2026). For each program: the ports it uses, the protocol or API it
+speaks, how that API authenticates, an endpoint that answers **without** a login (what `hemb scan` and
+`hemb check` can use), how it announces itself on the network, and the Home Assistant integration that
+connects it. When a manifest is written from this, prefer what's here over memory, then check against a real
+install. Rows marked *(to confirm)* are educated guesses that haven't been tested on hardware yet.
+
+## How HEMB uses this
+
+| Manifest field | Comes from |
+|---|---|
+| `provides` / `needs` | the protocol column (Wyoming, Subsonic, DLNA, MQTT, HTTP...) |
+| `identify` | the no-login endpoint plus a word that only that program returns |
+| `check` | the same no-login endpoint (a check must work before any key exists) |
+| `link` | usually the HA integration (`ha-integration` verb); otherwise the program's own setup page (`manual`) |
+| `settings.url` | the program's web settings page |
+
+API keys are never stored in the repo or in `hemb.json`. When HEMB needs one later, it goes in a file next to
+the config, like `ha-token`.
+
+## Shared protocols (the routes between programs)
+
+| Protocol | Who speaks it | Transport | Notes |
+|---|---|---|---|
+| **Wyoming** | Piper, Whisper, openWakeWord, the echo-stt bridge | TCP, JSON line + optional binary payload | `{"type":"describe"}` → `info` lists the services. Already a HEMB probe. |
+| **ESPHome native API** | the Echo (ESPHome firmware), ESP32 satellites | TCP 6053 | Plaintext hello, or an encrypted-frame marker (0x01). mDNS `_esphomelib._tcp` with `friendly_name` and `version` TXT. Already a HEMB probe. |
+| **MQTT** | Mosquitto, Zigbee2MQTT, Frigate, HA | TCP 1883 | CONNECT/CONNACK. Already a HEMB probe. |
+| **Subsonic API** | Navidrome, Airsonic, Gonic, Ampache... | HTTP `/rest/<method>.view` | Auth by `u`, then `t = md5(password + salt)` and `s` (or plain `p`). `ping` tests connectivity. The music-app standard (DSub, Symfonium, Feishin). |
+| **DLNA / UPnP AV** | MiniDLNA, Jellyfin/Emby/Plex (DLNA mode), TVs, speakers | SSDP UDP 1900 multicast 239.255.255.250, then HTTP | `M-SEARCH` with `ST: urn:schemas-upnp-org:device:MediaServer:1` (or `MediaRenderer:1`). The reply's `LOCATION` is an XML description. Control is SOAP. |
+| **Chromecast (Google Cast)** | Chromecasts, Google/Nest speakers, Cast TVs | mDNS `_googlecast._tcp`, TCP 8009 (TLS) | Players for Music Assistant and HA. |
+| **AirPlay** | Apple TV, AirPlay speakers, shairport-sync | mDNS `_airplay._tcp` (HTTP) and `_raop._tcp` (RTSP audio) | Players for Music Assistant. |
+| **Snapcast** | Snapserver/snapclient (multi-room audio) | Audio TCP 1704; control JSON-RPC 2.0 on TCP 1705 (newline-delimited) and HTTP/WebSocket 1780 (`/jsonrpc`) | `Server.GetStatus` returns groups, clients and streams. Fed by Mopidy, MPD, librespot or AirPlay. |
+| **MPD protocol** | MPD, Mopidy (Mopidy-MPD) | TCP 6600, text lines | Server greets with `OK MPD <version>` *(to confirm on hardware)*, which is a free identify. |
+| **Squeezebox (SlimProto)** | Lyrion Music Server and its players (squeezelite) | TCP/UDP 3483 | Ports can't be remapped; players expect 3483. |
+| **CalDAV / CardDAV** | Radicale, Baïkal, Nextcloud | HTTP (WebDAV) | `/.well-known/caldav`. HA's `caldav` integration reads it. |
+| **mDNS / DNS-SD** | almost everything above | UDP 5353 multicast 224.0.0.251 | Lets a scan find services without sweeping ports (see "Next for scan"). |
+| **HA instance discovery** | Home Assistant | mDNS `_home-assistant._tcp` | TXT has `location_name`, `uuid`, `version`, `base_url`/`internal_url`. |
+
+## Programs
+
+### Media servers (movies, TV, music, photos)
+
+| Program | Ports | API | Auth | No-login identify / check | Discovery | HA integration |
+|---|---|---|---|---|---|---|
+| **Jellyfin** | 8096 (HTTP), 8920 (HTTPS) | REST (OpenAPI) | `Authorization: MediaBrowser Token="<key>"` (legacy `X-Emby-Token`, `?ApiKey=`). API keys are admin-level. | `GET /System/Info/Public` → `ProductName`, `ServerName`, `Version`, `Id` | DLNA plugin (SSDP); UDP 7359 client discovery *(to confirm)* | `jellyfin` |
+| **Emby** | 8096 / 8920 (**same as Jellyfin**) | REST (same ancestry as Jellyfin) | `X-Emby-Token`; header scheme is `Emby`, not `MediaBrowser` | `GET /System/Info/Public`. Tell it from Jellyfin by `ProductName` *(to confirm)* | DLNA | `emby` |
+| **Plex** | 32400 (HTTP); GDM discovery UDP 32410/32412/32413 | REST (XML, or JSON with `Accept: application/json`) | `X-Plex-Token` header or query; tokens come from plex.tv. Plex's new docs call it "legacy" next to JWT. | `GET /identity` → `machineIdentifier`, `version` | GDM broadcast | `plex` |
+| **Kodi** (player/media center) | 8080 HTTP, 9090 TCP/WebSocket | JSON-RPC 2.0: `POST /jsonrpc`, `ws://host:9090/jsonrpc`, raw TCP 9090 | Optional HTTP basic auth (web server username/password); must be enabled in Kodi settings | `{"jsonrpc":"2.0","method":"JSONRPC.Ping","id":1}` → `"pong"` | mDNS `_xbmc-jsonrpc-h._tcp` | `kodi` (push over WebSocket) |
+| **Immich** (photos/videos) | 2283 | REST under `/api` | `x-api-key` header (user API key) | `GET /api/server/ping` → `{"res":"pong"}`. Old `/api/server-info/*` paths were removed in 1.118. | `/.well-known/immich` names the API path | `immich` |
+| **PhotoPrism** | 2342 | REST | session/app passwords | *(to research)* | none | none built in |
+| **Nextcloud** (files, photos, calendar) | 80/443 | WebDAV, OCS REST | app passwords | `GET /status.php` → `productname` *(to confirm)* | none | `nextcloud` |
+
+### Music
+
+| Program | Ports | API | Auth | No-login identify / check | Discovery | HA integration |
+|---|---|---|---|---|---|---|
+| **Music Assistant** | 8095 (UI + API), 8097 (audio stream server) | WebSocket at `/ws` (recommended); HTTP RPC: `POST /api` with `{"message_id","command","args"}`. Docs served at `/api-docs` (2.7+). | Long-lived token (Settings → Users) | Web page title on `/` *(to confirm the exact word)* | Its own player discovery: Chromecast, AirPlay, DLNA, Squeezebox, Sonos... | `music_assistant` |
+| **Navidrome** | 4533 | Subsonic API `/rest/`, plus native `/api/` (JWT in `X-ND-Authorization: Bearer`) | Subsonic token+salt, or a password | `/rest/ping` answers with `"type":"navidrome"` and `serverVersion` (errors still return `subsonic-response`) *(confirm the no-login error body)* | none | none built in; through Music Assistant (Subsonic provider) |
+| **Lyrion Music Server** (LMS, Squeezebox) | 9000 HTTP + JSON-RPC, 9090 CLI (telnet), 3483 SlimProto | JSON-RPC 1.0: `POST /jsonrpc.js` `{"method":"slim.request","params":[player,[cmd...]]}`; CLI text on 9090 | none by default (LAN) | `Server: Lyrion Music Server (...)` HTTP header, or `version ?` on the CLI | SlimProto UDP 3483 | `squeezebox` |
+| **Mopidy** | 6680 HTTP, 6600 MPD (extension) | JSON-RPC 2.0: `POST /mopidy/rpc`, WebSocket `/mopidy/ws` | none; **listens on localhost only by default** (`http/hostname`) | `core.describe` / `core.playback.get_state` | mDNS `_mopidy-http._tcp` | through MPD (`mpd`) |
+| **MPD** | 6600 | MPD text protocol | optional password command | greeting line *(to confirm)* | mDNS `_mpd._tcp` *(to confirm)* | `mpd` |
+| **Snapcast** | 1704 audio, 1705 control, 1780 web/JSON-RPC | JSON-RPC 2.0 | none | `Server.GetRPCVersion` / `Server.GetStatus` on 1705 or `POST :1780/jsonrpc` | mDNS `_snapcast._tcp` *(to confirm)* | `snapcast` |
+| **Audiobookshelf** (audiobooks, podcasts) | 13378 (Docker maps to container 80) | REST `/api`, Socket.io | `Authorization: Bearer <token>` (user token or API key) | `GET /ping` *(to confirm body)*. Native installs listen on localhost only by default. | none | none built in |
+
+### Media automation (requests, downloads)
+
+| Program | Ports | API | Auth | No-login identify / check | HA integration |
+|---|---|---|---|---|---|
+| **Sonarr** (TV) | 8989 | REST `/api/v3` | `X-Api-Key` header or `apikey` query (key in Settings → General → Security) | `GET /ping` (no login, since 2023). `/api/v3/system/status` needs the key. | `sonarr` |
+| **Radarr** (movies) | 7878 | REST `/api/v3` | `X-Api-Key` | `/ping` | `radarr` |
+| **Lidarr** (music) | 8686 | REST `/api/v1` | `X-Api-Key` | `/ping` *(to confirm)* | `lidarr` |
+| **Prowlarr** (indexers) | 9696 | REST `/api/v1` | `X-Api-Key` | `/ping` *(to confirm)* | none |
+| **Jellyseerr / Seerr / Overseerr** | 5055 | REST `/api/v1` (docs at `/api-docs`) | `X-Api-Key`, or a cookie session | `GET /api/v1/status` (public) | `overseerr` *(to confirm the domain)* |
+| **qBittorrent** | 8080 (WebUI) | REST `/api/v2/<group>/<method>` | Cookie (`SID`) from `POST /api/v2/auth/login`. Every method except login needs it, and `Referer`/`Origin` must match the host. | only the login page itself | `qbittorrent` |
+| **Transmission** | 9091 | JSON-RPC at `/transmission/rpc` | Optional basic auth, plus CSRF: the first call gets **409** with an `X-Transmission-Session-Id` to resend | the 409 itself identifies it | `transmission` |
+
+### Home: recipes, calendar
+
+| Program | Ports | API | Auth | No-login identify / check | HA integration |
+|---|---|---|---|---|---|
+| **Mealie** | 9000 (UI and API on one port since v1; older installs had 3000 + 9000) | REST `/api` (OpenAPI at `/docs`) | `Authorization: Bearer <long-lived token>` (Profile → API Tokens) | `GET /api/app/about` → `version` *(confirm it needs no login)* | `mealie` |
+| **Tandoor** | 8080 | REST `/api` | token | *(to research)* | none |
+| **Radicale** | 5232 | CalDAV/CardDAV | htpasswd basic auth | `GET /.web/` page says Radicale | `caldav` |
+| **Baïkal** | 80 | CalDAV/CardDAV | digest/basic | *(to research)* | `caldav` |
+
+### Voice (already in the catalog)
+
+| Program | Port | Protocol | Identify |
+|---|---|---|---|
+| wyoming-piper | 10200 | Wyoming | `info.tts[].name` contains piper |
+| wyoming-whisper / faster-whisper | 10300 | Wyoming | `info.asr[].name` contains whisper |
+| wyoming-openwakeword | 10400 | Wyoming | `info.wake` present |
+| echo-stt bridge | 10300 | Wyoming (asr + tts on one port) | `info.asr[].name` = parakeet |
+| Home Assistant | 8123 | REST + WebSocket `/api/websocket`; config flows | `/manifest.json` (frontend, no login) *(to confirm)*; mDNS `_home-assistant._tcp` |
+
+## Port collisions to handle
+
+These programs share default ports, so a port alone never identifies anything:
+
+- **8096**: Jellyfin and Emby (same API family; compare `ProductName`).
+- **8080**: qBittorrent, Kodi, Tandoor, and many admin pages.
+- **9000**: Mealie, Lyrion, Portainer.
+- **9090**: Kodi's JSON-RPC TCP port and Lyrion's CLI.
+- **10300**: wyoming-whisper and the echo-stt bridge (the Wyoming `info` answer tells them apart).
+
+## Gotchas found
+
+- **Localhost-only by default:** Mopidy's HTTP server and native (non-Docker) Audiobookshelf. A scan won't
+  see them until their bind address is changed. HEMB should say this as a `manual` step with the setting name.
+- **Fixed ports:** Lyrion's 9000/9090/3483 must be mapped 1:1 in Docker, because players are told those ports.
+- **Keys with admin power:** Jellyfin API keys act as an administrator. HEMB should prefer HA's integration flow
+  (HA stores the credential) over holding keys itself.
+- **CSRF handshakes:** Transmission needs the 409 → session-id retry, and qBittorrent needs a matching `Referer`.
+- **API churn:** Immich removed `/api/server-info/*` in 1.118. Identify paths need a test against real installs
+  and should be easy to fix in data, which manifests already allow.
+
+## What this means for HEMB's code
+
+1. **One more probe shape covers most of the list:** an HTTP probe that can `POST` a JSON body and look for a
+   word in the answer handles Kodi, Snapcast (1780), Mopidy, Lyrion, Music Assistant and Transmission (409
+   counts as identified). A "line" probe (connect, optionally send a line, read one line) covers MPD,
+   Snapcast 1705 and Lyrion's CLI. With those two, every program above can be identified from data alone.
+2. **Discovery beyond port sweeps:** listen for mDNS (`_home-assistant`, `_esphomelib`, `_googlecast`,
+   `_airplay`, `_raop`, `_xbmc-jsonrpc-h`, `_mopidy-http`) and send one SSDP `M-SEARCH`. That finds speakers,
+   TVs and Cast devices, which have no fixed port to sweep, and they become **players** for Music Assistant.
+3. **Credentials as files:** when a route needs a key (an *arr key for Jellyseerr, say), HEMB asks for it once
+   and stores it beside the config (`keys/<component>`), never in `hemb.json` or the repo.
+4. **Routes these protocols add:** Navidrome → Music Assistant (Subsonic), Jellyfin → Music Assistant
+   (jellyfin), Snapcast/Chromecast/AirPlay/DLNA renderers → Music Assistant (players), Sonarr/Radarr → Jellyseerr,
+   qBittorrent/Transmission → Sonarr/Radarr (download client), Radicale → HA (CalDAV), Immich → HA.
