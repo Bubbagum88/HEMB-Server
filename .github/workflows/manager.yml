@@ -18,13 +18,18 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults: {run: {working-directory: manager}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: {go-version-file: manager/go.mod}
-      - name: Tools the tests use (restic for the real backup + restore test)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq restic shellcheck
+      - name: "restic for the real backup and restore test (built with Go, no system packages)"
+        timeout-minutes: 8
+        run: |
+          go install github.com/restic/restic/cmd/restic@v0.18.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/restic" version
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
@@ -35,6 +40,7 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       matrix:
         include:
@@ -55,8 +61,10 @@ jobs:
           ls -l ../hemb-${{ matrix.name }}
       - name: Starts on the target CPU (emulated)
         if: matrix.qemu != ''
+        timeout-minutes: 10
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user
+          sudo apt-get -o DPkg::Lock::Timeout=120 update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 install -y -qq --no-install-recommends qemu-user
           ${{ matrix.qemu }} ./hemb-${{ matrix.name }} version
           ${{ matrix.qemu }} ./hemb-${{ matrix.name }} presets >/dev/null
       - uses: actions/upload-artifact@v4
@@ -68,6 +76,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
