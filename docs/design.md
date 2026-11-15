@@ -100,6 +100,12 @@ anything in the config's `vars` (global or per component). Unknown names stay vi
 }
 ```
 
+`home` holds what setup was told: the situation (fresh, existing, reinstall, other), the network layout, the
+networks HEMB may scan, and the devices present. HEMB never scans a network that isn't listed there or named on the
+command line. `downloads_dir` sits beside `media_dir` so their parent can be mounted as `/data` everywhere.
+Install options answered for a component go in its `vars`; secrets never do (they live in `secrets/` beside the
+config, mode 0600, and reach Docker Compose through a `.env` file).
+
 `install: true` means "HEMB installs it on this machine". Everything else already exists somewhere; HEMB connects
 to it. `ports` moves an endpoint when the default is taken.
 

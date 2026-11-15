@@ -4,11 +4,13 @@ package ops
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"sync"
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
@@ -36,6 +38,11 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 	for _, n := range p.Nodes {
 		if !n.Instance.Install {
 			continue
+		}
+		if !r.DryRun {
+			for _, msg := range ensureSecrets(p.Cfg, n.Component) {
+				emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
+			}
 		}
 		vars := p.Vars(n, nil, nil)
 		for i, s := range n.Component.Install {
@@ -178,4 +185,43 @@ func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.
 		}
 	}
 	return rs
+}
+
+// ensureSecrets makes the secrets a component generates for itself (database passwords) the first time
+// it's installed, and never changes them afterwards.
+func ensureSecrets(cfg config.Config, c catalog.Component) []string {
+	var msgs []string
+	for _, o := range c.Options {
+		if o.Type != "secret" || !o.Generate {
+			continue
+		}
+		if _, ok := cfg.Secret(c.ID, o.Name); ok {
+			continue
+		}
+		if err := cfg.SetSecret(c.ID, o.Name, randomSecret()); err != nil {
+			msgs = append(msgs, "couldn't save "+o.Name+": "+err.Error())
+			continue
+		}
+		msgs = append(msgs, "made a new "+o.Label+" in "+cfg.SecretPath(c.ID, o.Name))
+	}
+	return msgs
+}
+
+// randomSecret: 32 letters and digits (some programs choke on symbols in connection strings).
+func randomSecret() string {
+	const set = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	limit := 256 - 256%len(set) // reject bytes past the last full round, so every character is equally likely
+	out := make([]byte, 0, 32)
+	buf := make([]byte, 64)
+	for len(out) < 32 {
+		if _, err := rand.Read(buf); err != nil {
+			panic(err)
+		}
+		for _, c := range buf {
+			if int(c) < limit && len(out) < 32 {
+				out = append(out, set[int(c)%len(set)])
+			}
+		}
+	}
+	return string(out)
 }

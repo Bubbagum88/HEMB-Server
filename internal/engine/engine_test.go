@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -129,4 +130,52 @@ func TestPortOverrideDoesNotLeakIntoCatalog(t *testing.T) {
 	if c.Provides[0].Port != 10300 {
 		t.Fatalf("catalog changed to %d", c.Provides[0].Port)
 	}
+}
+
+func TestPortClashAndDownloadsBesideLibrary(t *testing.T) {
+	cat := mustCatalog(t)
+	cfg := home(config.Instance{ID: "qbittorrent", Install: true}, config.Instance{ID: "sabnzbd", Install: true})
+	cfg.DownloadsDir = "/mnt/other/downloads"
+	p := Build(cfg, cat, sysinfo.Info{})
+	all := strings.Join(p.Warnings, "\n")
+	if !strings.Contains(all, "both want port 8080") {
+		t.Errorf("no port clash warning: %v", p.Warnings)
+	}
+	if !strings.Contains(all, "share a parent folder") {
+		t.Errorf("no downloads layout warning: %v", p.Warnings)
+	}
+	cfg.Components[1].Ports = map[string]int{"download-client": 8085}
+	if p := Build(cfg, cat, sysinfo.Info{}); strings.Contains(strings.Join(p.Warnings, "\n"), "both want port") {
+		t.Errorf("moving the port should clear the clash: %v", p.Warnings)
+	}
+}
+
+func TestOptionDefaultsAndSecrets(t *testing.T) {
+	cat := mustCatalog(t)
+	cfg := home(config.Instance{ID: "navidrome", Install: true}, config.Instance{ID: "immich", Install: true, Vars: map[string]string{"machine_learning": "false"}})
+	cfg = cfg.WithPath(filepath.Join(t.TempDir(), "hemb.json"))
+	if err := cfg.SetSecret("immich", "db_password", "s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	p := Build(cfg, cat, sysinfo.Info{})
+	nav := p.Vars(p.Nodes[0], nil, nil)
+	if nav["music_dir"] != cfg.MediaDir+"/music" {
+		t.Errorf("music_dir default = %q (defaults should expand {media_dir})", nav["music_dir"])
+	}
+	im := p.Vars(p.Nodes[1], nil, nil)
+	if im["machine_learning"] != "false" {
+		t.Errorf("instance answer should win over the default: %q", im["machine_learning"])
+	}
+	if im[SecretKey("DB_PASSWORD")] != "s3cret" || Expand("{db_password}", im) != "{db_password}" {
+		t.Error("a secret must be in vars only under its unspellable key")
+	}
+}
+
+func mustCatalog(t *testing.T) *catalog.Catalog {
+	t.Helper()
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cat
 }

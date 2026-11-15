@@ -10,9 +10,24 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+var (
+	optName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	envName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+)
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
 
 //go:embed components
 var files embed.FS
@@ -31,6 +46,7 @@ type Component struct {
 	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
 	Settings Settings   `json:"settings,omitempty"`
 	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
+	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
 	Notes    string     `json:"notes,omitempty"`
 
 	dir string
@@ -72,6 +88,26 @@ type Identify struct {
 	Contains []string `json:"contains,omitempty"` // any of these in the answer (case-insensitive); empty: the protocol answering is enough
 	Excludes []string `json:"excludes,omitempty"` // none of these
 }
+
+// Option is one install choice. Its value becomes {name} in the install files, unless it's a secret: secrets
+// are never put in templates or hemb.json; they're kept in files beside the config and handed to Docker
+// Compose through a .env file (mode 0600) that the compose file reads as ${ENV}.
+type Option struct {
+	Name     string            `json:"name"`               // var name: lowercase, digits, _
+	Label    string            `json:"label"`              // the question, in plain words
+	Type     string            `json:"type"`               // bool, choice, text, path, number, secret
+	Default  string            `json:"default,omitempty"`  // may use {vars}, e.g. {media_dir}/music
+	Choices  []string          `json:"choices,omitempty"`  // choice
+	Help     string            `json:"help,omitempty"`     // shown under the question
+	Overlay  map[string]string `json:"overlay,omitempty"`  // value -> extra compose file layered on (docker compose -f a -f b)
+	Env      string            `json:"env,omitempty"`      // secret: the variable name the compose file reads
+	Generate bool              `json:"generate,omitempty"` // secret: HEMB makes a random one if none is set (database passwords)
+	Advanced bool              `json:"advanced,omitempty"` // not asked during setup; default used
+	When     string            `json:"when,omitempty"`     // only asked when another option has a value: "vpn=true"
+}
+
+// OptionTypes are the kinds of answer an option takes.
+var OptionTypes = map[string]bool{"bool": true, "choice": true, "text": true, "path": true, "number": true, "secret": true}
 
 // IdentifyPort is the port scan looks at for this component (0: not scannable).
 func (c Component) IdentifyPort() int {
@@ -246,6 +282,43 @@ func (cat *Catalog) Validate() []error {
 			}
 			if c.IdentifyPort() == 0 {
 				bad(c, "identify: no port (set identify.port or a port in provides)")
+			}
+		}
+		seenOpt := map[string]bool{}
+		for _, o := range c.Options {
+			where := "option " + o.Name
+			switch {
+			case !optName.MatchString(o.Name):
+				bad(c, "%s: name must be lowercase letters, digits and _", where)
+			case seenOpt[o.Name]:
+				bad(c, "%s: listed twice", where)
+			case !OptionTypes[o.Type]:
+				bad(c, "%s: unknown type %q", where, o.Type)
+			case o.Label == "":
+				bad(c, "%s: needs a label (the question)", where)
+			case o.Type == "choice" && !contains(o.Choices, o.Default):
+				bad(c, "%s: default %q is not one of the choices", where, o.Default)
+			case o.Type == "bool" && o.Default != "true" && o.Default != "false":
+				bad(c, "%s: bool default must be true or false", where)
+			case o.Type == "secret" && !envName.MatchString(o.Env):
+				bad(c, "%s: a secret needs env (an UPPER_CASE variable name)", where)
+			case o.Type == "secret" && o.Default != "":
+				bad(c, "%s: a secret can't have a default (it would be in the repo)", where)
+			}
+			if o.When != "" {
+				on, val, ok := strings.Cut(o.When, "=")
+				if !ok || val == "" || !seenOpt[on] {
+					bad(c, "%s: when must name an earlier option and a value, like vpn=true", where)
+				}
+			}
+			seenOpt[o.Name] = true
+			for val, f := range o.Overlay {
+				if _, err := c.File(f); err != nil {
+					bad(c, "%s: overlay file %q for %q missing", where, f, val)
+				}
+				if o.Type == "choice" && !contains(o.Choices, val) {
+					bad(c, "%s: overlay for %q, which isn't a choice", where, val)
+				}
 			}
 		}
 		for _, e := range c.Provides {

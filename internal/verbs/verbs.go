@@ -61,17 +61,56 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
 		dir := filepath.Join(r.StackDir, c.ID)
-		file := filepath.Join(dir, "compose.yaml")
+		files := []string{filepath.Join(dir, "compose.yaml")}
+		contents := []string{x(string(src))}
+		// Options that layer an extra compose file on (hardware transcoding, a VPN, an optional service).
+		for _, o := range c.Options {
+			f, ok := o.Overlay[vars[o.Name]]
+			if !ok {
+				continue
+			}
+			b, err := c.File(f)
+			if err != nil {
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
+			files = append(files, filepath.Join(dir, filepath.Base(f)))
+			contents = append(contents, x(string(b)))
+		}
+		env := envFile(c, vars)
+		args := []string{"compose", "-p", "hemb-" + c.ID}
+		for _, f := range files {
+			args = append(args, "-f", f)
+		}
+		args = append(args, "up", "-d", "--remove-orphans")
 		if r.DryRun {
-			return plan(fmt.Sprintf("write %s and start it (docker compose -p hemb-%s up -d)", file, c.ID))
+			names := make([]string, len(files))
+			for i, f := range files {
+				names[i] = filepath.Base(f)
+			}
+			what := fmt.Sprintf("write %s in %s and start it (docker %s)", strings.Join(names, " + "), dir, strings.Join(args, " "))
+			if env != "" {
+				what += "; secrets go in " + filepath.Join(dir, ".env") + " (mode 0600)"
+			}
+			return plan(what)
 		}
-		if err := writeIfChanged(file, x(string(src)), 0o644); err != nil {
-			return Outcome{Status: Failed, Detail: err.Error()}
+		for i, f := range files {
+			if err := writeIfChanged(f, contents[i], 0o644); err != nil {
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
 		}
-		if out, err := r.Exec(ctx, "docker", "compose", "-p", "hemb-"+c.ID, "-f", file, "up", "-d", "--remove-orphans"); err != nil {
+		envPath := filepath.Join(dir, ".env")
+		if env != "" {
+			if err := writeIfChanged(envPath, env, 0o600); err != nil {
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
+			_ = os.Chmod(envPath, 0o600)
+		} else {
+			_ = os.Remove(envPath)
+		}
+		if out, err := r.Exec(ctx, "docker", args...); err != nil {
 			return Outcome{Status: Failed, Detail: "docker compose: " + lastLine(string(out))}
 		}
-		return Outcome{Status: Done, Detail: "running (" + file + ")"}
+		return Outcome{Status: Done, Detail: "running (" + strings.Join(files, " + ") + ")"}
 
 	case "template":
 		src, err := c.File(s.File)
@@ -240,4 +279,18 @@ func lastLine(s string) string {
 		s = s[:300]
 	}
 	return s
+}
+
+// envFile holds the component's secrets for Docker Compose to read (${ENV} in the compose file).
+func envFile(c catalog.Component, vars map[string]string) string {
+	var b strings.Builder
+	for _, o := range c.Options {
+		if o.Type != "secret" {
+			continue
+		}
+		if v, ok := vars[engine.SecretKey(o.Env)]; ok {
+			fmt.Fprintf(&b, "%s=%s\n", o.Env, v)
+		}
+	}
+	return b.String()
 }

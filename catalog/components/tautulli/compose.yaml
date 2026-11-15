@@ -1,0 +1,12 @@
+services:
+  tautulli:
+    image: tautulli/tautulli:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8181"
+    volumes:
+      - {data_dir}/tautulli:/config
+    restart: unless-stopped

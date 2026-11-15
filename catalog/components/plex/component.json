@@ -4,12 +4,33 @@
   "category": "media",
   "what": "Media server for movies, TV, music and photos, with apps on every TV",
   "homepage": "https://www.plex.tv",
+  "requires": {
+    "ram_mb": 600,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "media-library",
       "protocol": "plex",
       "port": 32400,
       "path": "/identity"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/identity",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:32400/web",
+      "text": "Open Plex, sign in, name the server, and add libraries from /data/media (movies, tv, music). If it asks to claim the server, it didn't get a claim token: get one at plex.tv/claim and run hemb apply again within 4 minutes."
     }
   ],
   "check": {
@@ -27,5 +48,30 @@
       "machineIdentifier"
     ]
   },
-  "notes": "API needs an X-Plex-Token from plex.tv. Local discovery (GDM) uses UDP 32410-32414."
+  "notes": "API needs an X-Plex-Token from plex.tv. Local discovery (GDM) uses UDP 32410-32414.",
+  "options": [
+    {
+      "name": "plex_claim",
+      "label": "Plex claim token (links the server to your Plex account)",
+      "type": "secret",
+      "env": "PLEX_CLAIM",
+      "help": "Get it at https://www.plex.tv/claim right before installing: it expires after 4 minutes. Only used the first time Plex starts; leave empty to sign in from the web page instead (works from the same network)."
+    },
+    {
+      "name": "gpu",
+      "label": "Graphics hardware for converting video while it plays",
+      "type": "choice",
+      "choices": [
+        "none",
+        "intel-amd",
+        "nvidia"
+      ],
+      "default": "none",
+      "help": "intel-amd passes /dev/dri (Intel Quick Sync, AMD); nvidia needs the NVIDIA container toolkit on the host. Then turn it on in the program's own transcoding settings. Hardware conversion in Plex needs Plex Pass.",
+      "overlay": {
+        "intel-amd": "compose.gpu-intel-amd.yaml",
+        "nvidia": "compose.gpu-nvidia.yaml"
+      }
+    }
+  ]
 }

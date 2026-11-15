@@ -4,11 +4,32 @@
   "category": "automation",
   "what": "Transcodes and remuxes the library automatically, across several machines if you like",
   "homepage": "https://tdarr.io",
+  "requires": {
+    "ram_mb": 500,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "transcoder",
       "protocol": "http",
       "port": 8265
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Tdarr, add a library for /media with a transcode cache of /temp, and pick a flow (for example: convert to H.264/AAC for old players)."
     }
   ],
   "check": {
@@ -26,5 +47,23 @@
       "Tdarr"
     ]
   },
-  "notes": "Web UI 8265, server 8266 (nodes connect here), internal node 8267."
+  "notes": "Web UI 8265, server 8266 (nodes connect here), internal node 8267. Writes to your media files: try a flow on a test folder first. Other PCs can help by running a Tdarr node pointed at port 8266.",
+  "options": [
+    {
+      "name": "gpu",
+      "label": "Graphics hardware for converting video while it plays",
+      "type": "choice",
+      "choices": [
+        "none",
+        "intel-amd",
+        "nvidia"
+      ],
+      "default": "none",
+      "help": "intel-amd passes /dev/dri (Intel Quick Sync, AMD); nvidia needs the NVIDIA container toolkit on the host. Then turn it on in the program's own transcoding settings.",
+      "overlay": {
+        "intel-amd": "compose.gpu-intel-amd.yaml",
+        "nvidia": "compose.gpu-nvidia.yaml"
+      }
+    }
+  ]
 }

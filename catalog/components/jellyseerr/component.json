@@ -4,6 +4,10 @@
   "category": "automation",
   "what": "Lets the household request movies and shows; sends them to Sonarr and Radarr",
   "homepage": "https://seerr.dev",
+  "requires": {
+    "ram_mb": 300,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "requests",
@@ -66,6 +70,35 @@
       ]
     }
   ],
+  "install": [
+    {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "1000",
+        "-g",
+        "1000",
+        "{data_dir}/jellyseerr"
+      ]
+    },
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/api/v1/status",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Seerr, sign in with your Jellyfin or Plex admin account, then add Sonarr and Radarr under Settings > Services."
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
@@ -83,5 +116,5 @@
       "Seerr"
     ]
   },
-  "notes": "API /api/v1 with X-Api-Key; /api/v1/status is public. Docs at /api-docs."
+  "notes": "API /api/v1 with X-Api-Key; /api/v1/status is public. Docs at /api-docs. Jellyseerr and Overseerr merged into Seerr in February 2026; this installs Seerr. It runs as user 1000, so HEMB makes its folder owned by 1000."
 }

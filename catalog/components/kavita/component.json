@@ -4,11 +4,32 @@
   "category": "books",
   "what": "Reading server for books, comics and manga, with OPDS for e-reader apps",
   "homepage": "https://www.kavitareader.com",
+  "requires": {
+    "ram_mb": 200,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "books",
       "protocol": "opds",
       "port": 5000
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Kavita, create the admin account, and add a library for /books."
     }
   ],
   "check": {
@@ -25,5 +46,13 @@
     "contains": [
       "Kavita"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "books_dir",
+      "label": "Your books, comics and manga folder",
+      "type": "path",
+      "default": "{media_dir}/books"
+    }
+  ]
 }

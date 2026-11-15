@@ -13,3 +13,8 @@ secrets/
 dist/
 __pycache__/
 *.pyc
+# Machine-specific HEMB files: never commit these
+hemb.json
+ha-token
+secrets/
+state/

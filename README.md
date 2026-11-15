@@ -9,9 +9,12 @@ calendars, backups: each is good on its own. Getting them to work *together* is 
 the whole job of HEMB.
 
 ```
-hemb setup         start here: asks if this is a fresh home, things already running, or a reinstall
-                   of an existing mesh; scans the network and writes the config
-hemb scan          find what's already running (Home Assistant, the Echo, speech services, Jellyfin...)
+hemb setup         start here: asks what the situation is (fresh install, existing setup, reinstall of a
+                   mesh, something else), what the network looks like and which networks to look on,
+                   and what devices are in the home. It never scans a network it wasn't told about.
+hemb scan          find what's already running on the networks you listed
+hemb add <id>      add a program and answer its install options (folders, graphics, VPN, accounts)
+hemb options <id>  see or change them later:  hemb options plex gpu=intel-amd
 hemb plan          the routes between them (who talks to whom, in which protocol)
 sudo hemb apply    install what's marked for this machine, wire every route
 hemb check         test every route; names the broken link and where to fix it
@@ -57,8 +60,10 @@ integrations. The only API HEMB talks to directly is Home Assistant's setup flow
 | Backup | Backrest (restic), Duplicati |
 | System | Glances |
 
-Every one can be **found** on the network by `hemb scan` and checked by `hemb check`; the voice pieces, Jellyfin,
-Music Assistant, Mealie, Radicale, Syncthing, Backrest and Glances can also be **installed**. How each one speaks
+Every one can be **found** on the network by `hemb scan` and checked by `hemb check`. These can also be
+**installed**, most popular first: Jellyfin, Plex, Immich, Sonarr, Radarr, Prowlarr, qBittorrent (optionally behind
+a WireGuard VPN), Seerr, Navidrome, Audiobookshelf, Bazarr, Lidarr, SABnzbd, Tautulli, Kavita, Calibre-Web, Tdarr,
+plus the voice pieces, Music Assistant, Mealie, Radicale, Syncthing, Backrest and Glances. How each one speaks
 (ports, APIs, logins): [docs/protocols.md](docs/protocols.md).
 
 Adding one: [docs/writing-components.md](docs/writing-components.md).

@@ -4,11 +4,32 @@
   "category": "books",
   "what": "Web reader and library for an existing Calibre e-book collection",
   "homepage": "https://github.com/janeczku/calibre-web",
+  "requires": {
+    "ram_mb": 200,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "books",
       "protocol": "opds",
       "port": 8083
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Calibre-Web, log in as admin / admin123 and change that password right away. Set the Calibre database location to /books."
     }
   ],
   "check": {
@@ -26,5 +47,13 @@
       "Calibre-Web",
       "calibre-web"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "calibre_library",
+      "label": "Your Calibre library folder (the one with metadata.db)",
+      "type": "path",
+      "default": "{media_dir}/calibre"
+    }
+  ]
 }

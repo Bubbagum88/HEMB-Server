@@ -4,12 +4,45 @@
   "category": "music",
   "what": "Music server with the Subsonic API, so dozens of phone and desktop apps can play your library",
   "homepage": "https://www.navidrome.org",
+  "requires": {
+    "ram_mb": 150,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "music-library",
       "protocol": "subsonic",
       "port": 4533,
       "path": "/rest/ping"
+    }
+  ],
+  "install": [
+    {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/navidrome"
+      ]
+    },
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/rest/ping",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Navidrome and create the admin account. It scans {music_dir} by itself. Phone apps (Symfonium, Substreamer, DSub) connect to http://{host}:{port}."
     }
   ],
   "check": {
@@ -27,5 +60,13 @@
       "navidrome"
     ]
   },
-  "notes": "Subsonic API under /rest (token = md5(password + salt)); native API under /api."
+  "notes": "Subsonic API under /rest (token = md5(password + salt)); native API under /api.",
+  "options": [
+    {
+      "name": "music_dir",
+      "label": "Your music folder",
+      "type": "path",
+      "default": "{media_dir}/music"
+    }
+  ]
 }

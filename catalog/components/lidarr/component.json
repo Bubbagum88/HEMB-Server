@@ -4,6 +4,10 @@
   "category": "automation",
   "what": "Finds, downloads and sorts music",
   "homepage": "https://lidarr.audio",
+  "requires": {
+    "ram_mb": 250,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "music-manager",
@@ -91,6 +95,23 @@
       ]
     }
   ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/ping",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Lidarr, set a login (Settings > General > Authentication), then Settings > Media Management > Root Folders: add /data/media/music."
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
@@ -106,5 +127,5 @@
       "Lidarr"
     ]
   },
-  "notes": "API /api/v1 with X-Api-Key."
+  "notes": "API /api/v1 with X-Api-Key. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
 }

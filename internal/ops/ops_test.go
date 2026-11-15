@@ -155,3 +155,25 @@ func find(rep Report, kind string) RouteStatus {
 	}
 	return RouteStatus{}
 }
+
+func TestGeneratedSecretsAreMadeOnceAndKept(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := cat.Get("immich")
+	cfg := config.Default().WithPath(t.TempDir() + "/hemb.json")
+	if msgs := ensureSecrets(cfg, c); len(msgs) != 1 {
+		t.Fatalf("want one new secret, got %v", msgs)
+	}
+	first, ok := cfg.Secret("immich", "db_password")
+	if !ok || len(first) != 32 {
+		t.Fatalf("secret %q", first)
+	}
+	if msgs := ensureSecrets(cfg, c); len(msgs) != 0 {
+		t.Errorf("second run changed something: %v", msgs)
+	}
+	if again, _ := cfg.Secret("immich", "db_password"); again != first {
+		t.Error("a database password must never change once made")
+	}
+}

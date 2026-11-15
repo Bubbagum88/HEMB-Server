@@ -31,6 +31,23 @@ needs nobody can meet), and CI runs it on every push.
    - `wyoming`, `mqtt`, `esphome`: the protocol answering is the proof; `contains` narrows it (Wyoming service names).
    - `excludes` rules out a look-alike (Emby excludes "Jellyfin").
    Ports, endpoints and auth for common programs are researched in [protocols.md](protocols.md).
+10. **options** (installable components): the choices made when installing, asked by `hemb setup`/`hemb add`
+    and changed later with `hemb options <id> name=value`. Each has a `name` (becomes `{name}` in the compose
+    file), a `label` (the question), a `type` and usually a `default` (may use `{media_dir}` and friends):
+    - `path`, `text`, `number`, `bool`, `choice` (with `choices`).
+    - `overlay`: value → an extra compose file layered on with `docker compose -f a -f b`. Use it for anything
+      that adds or changes services: hardware transcoding (`compose.gpu-intel-amd.yaml`), a VPN container, an
+      optional service like Immich's machine learning. To remove a key from the base file, use `!reset`.
+    - `secret` with `env`: never in a template, `hemb.json` or the repo. It's kept in `secrets/<id>.<name>` beside
+      the config and handed to Compose in a `.env` file (mode 0600); the compose file reads `${ENV}`.
+      `"generate": true` makes a random one on first install (database passwords) and never changes it.
+    - `when: "vpn=true"` asks it only when another option has that value; `advanced` skips it during setup.
+11. **Folder layout**: download clients and the *arr apps mount `{library_root}:/data`, so the library is
+    `/data/media` and downloads `/data/downloads` inside every container (moves become instant renames).
+    Folders a container writes as a fixed user get a `run` step first: `install -d -o {puid} -g {pgid} <dir>`.
+
+`go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
+when Docker is available (it is in CI).
 
 ## Rules
 

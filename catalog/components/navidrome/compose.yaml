@@ -1,0 +1,12 @@
+services:
+  navidrome:
+    image: deluan/navidrome:latest
+    user: "{puid}:{pgid}"
+    environment:
+      TZ: {tz}
+    ports:
+      - "{port}:4533"
+    volumes:
+      - {data_dir}/navidrome:/data
+      - {music_dir}:/music:ro
+    restart: unless-stopped

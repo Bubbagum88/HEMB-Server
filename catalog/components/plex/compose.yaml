@@ -1,0 +1,14 @@
+services:
+  plex:
+    image: plexinc/pms-docker:latest
+    network_mode: host
+    environment:
+      TZ: {tz}
+      PLEX_UID: "{puid}"
+      PLEX_GID: "{pgid}"
+      PLEX_CLAIM: ${PLEX_CLAIM:-}
+    volumes:
+      - {data_dir}/plex/config:/config
+      - {data_dir}/plex/transcode:/transcode
+      - {media_dir}:/data/media:ro
+    restart: unless-stopped

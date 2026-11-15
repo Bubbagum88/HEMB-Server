@@ -4,6 +4,10 @@
   "category": "automation",
   "what": "Downloads subtitles for what Sonarr and Radarr manage",
   "homepage": "https://www.bazarr.media",
+  "requires": {
+    "ram_mb": 250,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "subtitles",
@@ -39,6 +43,23 @@
       ]
     }
   ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Bazarr, set a login (Settings > General > Authentication), then Settings > Sonarr and Settings > Radarr: connect them, then pick subtitle languages and providers."
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
@@ -53,5 +74,6 @@
     "contains": [
       "Bazarr"
     ]
-  }
+  },
+  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
 }

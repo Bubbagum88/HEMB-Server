@@ -4,11 +4,32 @@
   "category": "downloads",
   "what": "Usenet downloader",
   "homepage": "https://sabnzbd.org",
+  "requires": {
+    "ram_mb": 250,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "download-client",
       "protocol": "sabnzbd",
       "port": 8080
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open SABnzbd and run its wizard with your Usenet provider's server details. Under Config > Folders, set completed downloads to /data/downloads/usenet."
     }
   ],
   "check": {
@@ -26,5 +47,5 @@
       "SABnzbd"
     ]
   },
-  "notes": "API at /api?mode=...; the version call needs no key."
+  "notes": "API at /api?mode=...; the version call needs no key. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. SABnzbd and qBittorrent both default to port 8080: when both are installed, move one with \"ports\"."
 }

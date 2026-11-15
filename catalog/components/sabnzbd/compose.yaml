@@ -1,0 +1,13 @@
+services:
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8080"
+    volumes:
+      - {data_dir}/sabnzbd:/config
+      - {library_root}:/data
+    restart: unless-stopped

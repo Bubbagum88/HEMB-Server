@@ -1,0 +1,13 @@
+services:
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:9696"
+    volumes:
+      - {data_dir}/prowlarr:/config
+      - {library_root}:/data
+    restart: unless-stopped

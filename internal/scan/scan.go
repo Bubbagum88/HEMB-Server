@@ -50,6 +50,47 @@ type Result struct {
 	Live   int      `json:"live"` // machines that answered
 }
 
+// Seen is a network this machine has an address on: only ever offered as a suggestion, never scanned
+// unless the person picks it.
+type Seen struct {
+	Prefix netip.Prefix
+	Iface  string
+	Addr   string
+}
+
+// Visible lists the private networks this machine is on, with the adapter name.
+func Visible() []Seen {
+	var out []Seen
+	seen := map[netip.Prefix]bool{}
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip, ok := netip.AddrFromSlice(ipn.IP.To4())
+			if !ok || !ip.IsPrivate() {
+				continue
+			}
+			ones, _ := ipn.Mask.Size()
+			if ones < 22 {
+				ones = 24 // a /16 home is rare; offer the /24 around this machine and let them widen it
+			}
+			p := netip.PrefixFrom(ip, ones).Masked()
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, Seen{Prefix: p, Iface: ifc.Name, Addr: ip.String()})
+			}
+		}
+	}
+	return out
+}
+
 // Networks returns the home networks this machine is on (each as a /24 around its address), and its
 // own addresses. Loopback, link-local and public addresses are skipped.
 func Networks() (nets []netip.Prefix, own map[string]bool) {

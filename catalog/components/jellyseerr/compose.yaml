@@ -1,0 +1,12 @@
+services:
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    init: true
+    environment:
+      LOG_LEVEL: info
+      TZ: {tz}
+    ports:
+      - "{port}:5055"
+    volumes:
+      - {data_dir}/jellyseerr:/app/config
+    restart: unless-stopped

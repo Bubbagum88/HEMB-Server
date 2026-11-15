@@ -4,11 +4,31 @@
   "category": "downloads",
   "what": "Torrent client with a web interface",
   "homepage": "https://www.qbittorrent.org",
+  "requires": {
+    "ram_mb": 300,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "download-client",
       "protocol": "qbittorrent",
       "port": 8080
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "tcp",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open qBittorrent. User: admin. The first password is temporary and printed in its log: sudo docker compose -p hemb-qbittorrent logs qbittorrent | grep -i password. Change it under Tools > Options > Web UI, and set the default save path to /data/downloads."
     }
   ],
   "check": {
@@ -26,5 +46,38 @@
       "qBittorrent"
     ]
   },
-  "notes": "Web API /api/v2 with a cookie login; Referer must match the host."
+  "notes": "Web API /api/v2 with a cookie login; Referer must match the host. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "options": [
+    {
+      "name": "vpn",
+      "label": "Send all torrent traffic through a VPN",
+      "type": "bool",
+      "default": "false",
+      "help": "Uses Gluetun with WireGuard; if the VPN drops, qBittorrent loses its connection instead of leaking.",
+      "overlay": {
+        "true": "compose.vpn.yaml"
+      }
+    },
+    {
+      "name": "vpn_provider",
+      "label": "VPN provider (as Gluetun names it: mullvad, protonvpn, airvpn, ivpn, ...)",
+      "type": "text",
+      "default": "mullvad",
+      "when": "vpn=true"
+    },
+    {
+      "name": "vpn_addresses",
+      "label": "WireGuard address from your provider's config file (Address = ...)",
+      "type": "text",
+      "default": "10.64.0.2/32",
+      "when": "vpn=true"
+    },
+    {
+      "name": "wireguard_key",
+      "label": "WireGuard private key from your provider's config file",
+      "type": "secret",
+      "env": "WIREGUARD_PRIVATE_KEY",
+      "when": "vpn=true"
+    }
+  ]
 }

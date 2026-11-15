@@ -1,0 +1,8 @@
+services:
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    volumes:
+      - {data_dir}/immich/model-cache:/cache
+    env_file:
+      - .env
+    restart: unless-stopped

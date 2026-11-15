@@ -4,6 +4,10 @@
   "category": "automation",
   "what": "Finds, downloads, renames and sorts movies",
   "homepage": "https://radarr.video",
+  "requires": {
+    "ram_mb": 250,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "movie-manager",
@@ -91,6 +95,23 @@
       ]
     }
   ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/ping",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Radarr, set a login (Settings > General > Authentication), then Settings > Media Management > Root Folders: add /data/media/movies. Then Settings > Download Clients."
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
@@ -106,5 +127,5 @@
       "Radarr"
     ]
   },
-  "notes": "API /api/v3 with X-Api-Key. Its rename feature is what HEMB's migrate will use for movies."
+  "notes": "API /api/v3 with X-Api-Key. Its rename feature is what HEMB's migrate will use for movies. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
 }

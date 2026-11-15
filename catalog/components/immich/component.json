@@ -4,12 +4,37 @@
   "category": "photos",
   "what": "Photo and video backup from phones, with face and search features (self-hosted Google Photos)",
   "homepage": "https://immich.app",
+  "requires": {
+    "ram_mb": 2500,
+    "docker": true,
+    "arch": [
+      "amd64",
+      "arm64"
+    ]
+  },
   "provides": [
     {
       "kind": "photos",
       "protocol": "http",
       "port": 2283,
       "path": "/api/server/ping"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/api/server/ping",
+      "timeout": 600
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Immich and create the admin account, then install the Immich app on your phones and turn on backup. Server address for the app: http://{host}:{port}"
     }
   ],
   "check": {
@@ -27,5 +52,32 @@
       "pong"
     ]
   },
-  "notes": "API key in the x-api-key header. /api/server-info/* paths were removed in 1.118."
+  "notes": "API key in the x-api-key header. /api/server-info/* paths were removed in 1.118. Four containers: server, machine learning, Valkey and Postgres with VectorChord. Keep the database folder ({data_dir}/immich/postgres) on a local disk, not a network share. Old CPUs: confirm on a Core 2 before relying on it.",
+  "options": [
+    {
+      "name": "photos_dir",
+      "label": "Where uploaded photos and videos are kept",
+      "type": "path",
+      "default": "{media_dir}/photos/immich",
+      "help": "On the big disk. Immich organizes this folder itself; point it at an empty one."
+    },
+    {
+      "name": "machine_learning",
+      "label": "Face recognition and smart search",
+      "type": "bool",
+      "default": "true",
+      "help": "Needs about 2 GB more memory. Turn off on small machines (then also switch it off under Administration > Settings > Machine Learning).",
+      "overlay": {
+        "true": "compose.ml.yaml"
+      }
+    },
+    {
+      "name": "db_password",
+      "label": "Immich database password",
+      "type": "secret",
+      "env": "DB_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    }
+  ]
 }

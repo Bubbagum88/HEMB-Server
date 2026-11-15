@@ -18,6 +18,19 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/jellyfin/config",
+        "{data_dir}/jellyfin/cache"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -30,7 +43,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:8096/",
-      "text": "Open Jellyfin, create your admin account, and add libraries for {media_dir}/movies, tv, music and photos."
+      "text": "Open Jellyfin, create your admin account, and add libraries for {media_dir}/movies, tv, music and photos (Jellyfin sees them under /media)."
     }
   ],
   "check": {
@@ -48,5 +61,23 @@
       "Jellyfin"
     ]
   },
-  "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md)."
+  "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md).",
+  "options": [
+    {
+      "name": "gpu",
+      "label": "Graphics hardware for converting video while it plays",
+      "type": "choice",
+      "choices": [
+        "none",
+        "intel-amd",
+        "nvidia"
+      ],
+      "default": "none",
+      "help": "intel-amd passes /dev/dri (Intel Quick Sync, AMD); nvidia needs the NVIDIA container toolkit on the host. Then turn it on in the program's own transcoding settings.",
+      "overlay": {
+        "intel-amd": "compose.gpu-intel-amd.yaml",
+        "nvidia": "compose.gpu-nvidia.yaml"
+      }
+    }
+  ]
 }

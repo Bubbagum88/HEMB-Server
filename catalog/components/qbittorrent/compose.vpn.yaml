@@ -1,0 +1,23 @@
+services:
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: {vpn_provider}
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY}
+      WIREGUARD_ADDRESSES: {vpn_addresses}
+      TZ: {tz}
+    ports:
+      - "{port}:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    restart: unless-stopped
+  qbittorrent:
+    network_mode: "service:gluetun"
+    ports: !reset []
+    depends_on:
+      - gluetun

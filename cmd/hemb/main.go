@@ -54,6 +54,10 @@ func main() {
 	switch cmd {
 	case "setup", "init":
 		err = cmdSetup(path)
+	case "add":
+		err = cmdAdd(path, args)
+	case "options":
+		err = cmdOptions(path, args)
 	case "scan":
 		err = cmdScan(path, args)
 	case "plan":
@@ -88,6 +92,8 @@ func usage(w io.Writer) {
 
   hemb setup           start here: fresh home, things already running, or a reinstall of a mesh
   hemb scan            find what's already running on the home network  [--write] [192.168.1.0/24]
+  hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address>
+  hemb options <id>    show a program's install options; change one: hemb options <id> name=value
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run]
@@ -307,10 +313,8 @@ func cmdCatalog() error {
 			prov = append(prov, e.Kind+"/"+e.Protocol)
 		}
 		how := "connects to it"
-		for _, s := range c.Install {
-			if s.Verb == "install" {
-				how = "can install"
-			}
+		if canInstall(c) {
+			how = "can install"
 		}
 		fmt.Printf("  %-22s %-40s [%s] %s\n", c.ID, short(c.What, 40), how, strings.Join(prov, " "))
 	}

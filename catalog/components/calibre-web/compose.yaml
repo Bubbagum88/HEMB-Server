@@ -1,0 +1,13 @@
+services:
+  calibre-web:
+    image: lscr.io/linuxserver/calibre-web:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8083"
+    volumes:
+      - {data_dir}/calibre-web:/config
+      - {calibre_library}:/books
+    restart: unless-stopped

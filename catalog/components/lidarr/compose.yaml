@@ -1,0 +1,13 @@
+services:
+  lidarr:
+    image: lscr.io/linuxserver/lidarr:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8686"
+    volumes:
+      - {data_dir}/lidarr:/config
+      - {library_root}:/data
+    restart: unless-stopped

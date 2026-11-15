@@ -1,0 +1,13 @@
+services:
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:7878"
+    volumes:
+      - {data_dir}/radarr:/config
+      - {library_root}:/data
+    restart: unless-stopped

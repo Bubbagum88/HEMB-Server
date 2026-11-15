@@ -5,6 +5,7 @@ package engine
 import (
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,6 +71,7 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 		p.Nodes = append(p.Nodes, &Node{Instance: in, Component: c, Host: host})
 	}
 	p.Warnings = append(p.Warnings, fit(p.Nodes, sys)...)
+	p.Warnings = append(p.Warnings, clashes(p.Nodes, cfg)...)
 	for _, n := range p.Nodes {
 		for _, need := range n.Component.Needs {
 			r := Route{Consumer: n, Need: need}
@@ -119,6 +121,36 @@ func endpoint(c catalog.Component, kind, protocol string) (catalog.Endpoint, boo
 	return catalog.Endpoint{}, false
 }
 
+// clashes warns about two programs HEMB installs on this machine wanting the same port, and about a
+// download folder that isn't beside the library (moves would become slow copies).
+func clashes(nodes []*Node, cfg config.Config) []string {
+	var w []string
+	owner := map[int]string{}
+	arr := false
+	for _, n := range nodes {
+		if !n.Instance.Install {
+			continue
+		}
+		arr = arr || n.Component.Category == "downloads" || n.Component.Category == "automation"
+		seen := map[int]bool{}
+		for _, e := range n.Component.Provides {
+			if e.Port == 0 || seen[e.Port] {
+				continue
+			}
+			seen[e.Port] = true
+			if other, ok := owner[e.Port]; ok {
+				w = append(w, fmt.Sprintf("%s and %s both want port %d on this machine: move one with \"ports\": {\"%s\": <free port>} in its config entry", other, n.Component.Name, e.Port, e.Kind))
+				continue
+			}
+			owner[e.Port] = n.Component.Name
+		}
+	}
+	if arr && cfg.DownloadsDir != "" && filepath.Dir(filepath.Clean(cfg.DownloadsDir)) != filepath.Dir(filepath.Clean(cfg.MediaDir)) {
+		w = append(w, fmt.Sprintf("downloads_dir (%s) and media_dir (%s) should share a parent folder on the same disk, so finished downloads move into the library instantly instead of being copied", cfg.DownloadsDir, cfg.MediaDir))
+	}
+	return w
+}
+
 // fit warns about components this machine can't run well.
 func fit(nodes []*Node, sys sysinfo.Info) []string {
 	var w []string
@@ -149,6 +181,7 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 		"server_name": c.ServerName, "server_ip": c.ServerIP, "tz": c.TZ,
 		"puid": strconv.Itoa(c.PUID), "pgid": strconv.Itoa(c.PGID),
 		"data_dir": c.DataDir, "media_dir": c.MediaDir, "stack_dir": c.StackDir,
+		"downloads_dir": c.DownloadsDir, "library_root": filepath.Dir(c.MediaDir),
 		"ha_url": c.HA.URL, "ha_host": hostOf(c.HA.URL),
 	}
 	for k, val := range c.Vars {
@@ -158,6 +191,16 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 		v["id"], v["host"] = n.Component.ID, n.Host
 		if len(n.Component.Provides) > 0 && n.Component.Provides[0].Port > 0 {
 			v["port"] = strconv.Itoa(n.Component.Provides[0].Port)
+		}
+		// Option values: the instance's answer, else the default (which may itself use {vars}).
+		for _, o := range n.Component.Options {
+			if o.Type == "secret" {
+				if val, ok := c.Secret(n.Component.ID, o.Name); ok {
+					v[SecretKey(o.Env)] = val
+				}
+				continue
+			}
+			v[o.Name] = Expand(o.Default, v)
 		}
 		for k, val := range n.Instance.Vars {
 			v[k] = val
@@ -172,6 +215,10 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 	}
 	return v
 }
+
+// SecretKey is where a secret's value sits in the vars map: under a name no template can spell, so a
+// secret only ever reaches the .env file the install verb writes, never an expanded file.
+func SecretKey(env string) string { return "\x00env:" + env }
 
 // Expand replaces {name} with vars[name]; unknown names stay as they are (so they're visible).
 func Expand(s string, vars map[string]string) string {

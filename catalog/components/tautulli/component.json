@@ -4,6 +4,10 @@
   "category": "automation",
   "what": "Watch statistics, history and notifications for Plex",
   "homepage": "https://tautulli.com",
+  "requires": {
+    "ram_mb": 150,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "stats",
@@ -24,6 +28,23 @@
           "text": "In Tautulli: Settings > Plex Media Server, {provider.host}:{provider.port}"
         }
       ]
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Tautulli and sign in with your Plex account in its setup wizard."
     }
   ],
   "check": {

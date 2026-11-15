@@ -4,11 +4,32 @@
   "category": "books",
   "what": "Audiobook and podcast server with phone apps that remember your place",
   "homepage": "https://www.audiobookshelf.org",
+  "requires": {
+    "ram_mb": 200,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "audiobooks",
       "protocol": "http",
       "port": 13378
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/ping",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Audiobookshelf, create the root user, and add libraries for /audiobooks and /podcasts."
     }
   ],
   "check": {
@@ -26,5 +47,19 @@
       "audiobookshelf"
     ]
   },
-  "notes": "Docker publishes container port 80 as 13378. Native installs listen on localhost until HOST=0.0.0.0. API: Bearer token."
+  "notes": "Docker publishes container port 80 as 13378. Native installs listen on localhost until HOST=0.0.0.0. API: Bearer token.",
+  "options": [
+    {
+      "name": "audiobooks_dir",
+      "label": "Your audiobooks folder",
+      "type": "path",
+      "default": "{media_dir}/audiobooks"
+    },
+    {
+      "name": "podcasts_dir",
+      "label": "Where podcasts are downloaded",
+      "type": "path",
+      "default": "{media_dir}/podcasts"
+    }
+  ]
 }

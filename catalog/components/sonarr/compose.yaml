@@ -1,0 +1,13 @@
+services:
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8989"
+    volumes:
+      - {data_dir}/sonarr:/config
+      - {library_root}:/data
+    restart: unless-stopped

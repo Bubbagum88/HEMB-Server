@@ -20,8 +20,9 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
-// hemb setup: the same questions the web setup asks, in the terminal. It starts with the home it's
-// walking into: nothing yet, things already running, or a reinstall of an existing mesh.
+// hemb setup: the same questions the web setup asks, in the terminal. HEMB assumes nothing about the
+// home: it asks what kind of situation this is, what the network looks like and which networks it may
+// look on, and what devices are there. Only then does it look, and only where it was told to.
 func cmdSetup(path string) error {
 	in := bufio.NewReader(os.Stdin)
 	cat, err := catalog.Load()
@@ -35,29 +36,180 @@ func cmdSetup(path string) error {
 	if haveHere {
 		fmt.Printf("There's already a config here with %d component(s).\n\n", len(here.Components))
 	}
-	fmt.Println("Is anything already set up on your network? (Home Assistant, a voice bridge, an Echo, Jellyfin...)")
-	fmt.Println("  1) No, this is a fresh start")
-	fmt.Println("  2) Yes, some things are already running")
-	fmt.Println("  3) Yes, and this is a reinstall of a HEMB setup (an existing mesh)")
-	switch ask(in, "> ", "1", "2", "3") {
+	home := config.Home{}
+	if haveHere && here.Home != nil {
+		home = *here.Home
+	}
+
+	fmt.Println("What's the situation?")
+	fmt.Println("  1) A fresh install: nothing is set up yet")
+	fmt.Println("  2) An existing setup: some programs or devices are already running")
+	fmt.Println("  3) A reinstall: rebuilding a HEMB setup (a mesh) that existed before")
+	fmt.Println("  4) Something else")
+	switch ask(in, "> ", "1", "2", "3", "4") {
 	case "1":
-		return setupFresh(in, path, cat, haveHere)
+		home.Kind = "fresh"
 	case "2":
+		home.Kind = "existing"
+	case "3":
+		home.Kind = "reinstall"
+	default:
+		home.Kind = "other"
+		home.Note = prompt(in, "Tell me about it in a few words: ")
+	}
+
+	askNetwork(in, &home)
+	askDevices(in, &home)
+
+	var nets []netip.Prefix
+	for _, n := range home.Networks {
+		if p, err := netip.ParsePrefix(n); err == nil {
+			nets = append(nets, p)
+		}
+	}
+	look := home.Kind == "existing" || home.Kind == "reinstall"
+	if home.Kind == "other" {
+		look = ask(in, "\nShould I look for programs that are already running? [y/n] ", "y", "n") == "y"
+	}
+	if look && len(nets) == 0 {
+		fmt.Println("\nNo networks to look on, so I won't scan. Add what's running by hand: hemb add <id> <address>")
+		look = false
+	}
+
+	switch {
+	case home.Kind == "fresh":
+		return setupFresh(in, path, cat, haveHere, home)
+	case home.Kind == "reinstall":
+		return setupReinstall(in, path, cat, here, haveHere, home, nets)
+	default:
 		base := config.Default().WithPath(path)
 		if haveHere {
 			base = here
 		}
-		res, err := scanNetworkAsk(in, cat)
+		base.Home = &home
+		if !look {
+			return saveHome(in, path, base)
+		}
+		res, err := scanNetwork(cat, nets)
 		if err != nil {
 			return err
 		}
 		return review(in, path, base, res)
-	default:
-		return setupReinstall(in, path, cat, here, haveHere)
 	}
 }
 
-func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here config.Config, haveHere bool) error {
+// askNetwork asks what the network looks like and which networks HEMB may look on. The networks this
+// machine is on are offered as suggestions only.
+func askNetwork(in *bufio.Reader, home *config.Home) {
+	fmt.Println("\nWhat does the network look like?")
+	fmt.Println("  1) One network: everything is on the same router (mesh Wi-Fi counts as one)")
+	fmt.Println("  2) Several networks: separate ones for guests, smart devices (IoT), VLANs, or a second router")
+	fmt.Println("  3) Not sure")
+	switch ask(in, "> ", "1", "2", "3") {
+	case "1":
+		home.Layout = "one network"
+	case "2":
+		home.Layout = "several networks"
+	default:
+		home.Layout = "not sure"
+	}
+
+	seen := scan.Visible()
+	fmt.Println("\nWhich networks may I look on for programs and devices?")
+	if len(seen) > 0 {
+		fmt.Println("This machine is connected to (suggestions, nothing is scanned unless you pick it):")
+		for i, s := range seen {
+			fmt.Printf("  %d) %s  (this machine is %s on %s)\n", i+1, s.Prefix, s.Addr, s.Iface)
+		}
+	} else {
+		fmt.Println("I can't see which networks this machine is on.")
+	}
+	if home.Layout != "one network" {
+		fmt.Println("Smart devices on a separate network can only be found if that network is listed and this machine can reach it.")
+	}
+	fmt.Println("Type numbers from the list and/or networks like 192.168.1.0/24, separated by spaces. Enter for none.")
+	for {
+		home.Networks = nil
+		ok := true
+		for _, f := range strings.Fields(strings.ReplaceAll(prompt(in, "> "), ",", " ")) {
+			if n, err := strconv.Atoi(f); err == nil && n >= 1 && n <= len(seen) {
+				home.Networks = append(home.Networks, seen[n-1].Prefix.String())
+				continue
+			}
+			p, err := netip.ParsePrefix(f)
+			if err != nil {
+				if a, err2 := netip.ParseAddr(f); err2 == nil && a.Is4() {
+					p, err = netip.PrefixFrom(a, 24).Masked(), nil
+					fmt.Printf("  %s: using the network around it, %s\n", f, p)
+				}
+			}
+			if err != nil {
+				fmt.Printf("  %q isn't a list number or a network like 192.168.1.0/24\n", f)
+				ok = false
+				break
+			}
+			if _, err := scan.Hosts(p); err != nil {
+				fmt.Println(" ", err)
+				ok = false
+				break
+			}
+			home.Networks = append(home.Networks, p.Masked().String())
+		}
+		if ok {
+			return
+		}
+	}
+}
+
+var deviceKinds = []string{
+	"Home Assistant (a box, a VM, or a Raspberry Pi)",
+	"A NAS or file server",
+	"A home server or old PC running programs",
+	"Smart speakers (Echo, Google/Nest, Sonos, HomePod)",
+	"TVs and streaming sticks (Roku, Fire TV, Chromecast, Apple TV, smart TVs)",
+	"Game consoles",
+	"Phones and tablets",
+	"PCs and laptops",
+	"Smart home devices (lights, plugs, sensors, cameras)",
+}
+
+// askDevices records what's in the home, in the person's terms.
+func askDevices(in *bufio.Reader, home *config.Home) {
+	fmt.Println("\nWhat devices are in the home? (numbers separated by spaces; Enter for none)")
+	for i, d := range deviceKinds {
+		fmt.Printf("  %d) %s\n", i+1, d)
+	}
+	fmt.Printf("  %d) Something else (you'll type it)\n", len(deviceKinds)+1)
+	home.Devices = nil
+	for _, f := range strings.Fields(strings.ReplaceAll(prompt(in, "> "), ",", " ")) {
+		n, err := strconv.Atoi(f)
+		switch {
+		case err == nil && n >= 1 && n <= len(deviceKinds):
+			home.Devices = append(home.Devices, deviceKinds[n-1])
+		case err == nil && n == len(deviceKinds)+1:
+			if o := prompt(in, "What else? "); o != "" {
+				home.Devices = append(home.Devices, o)
+			}
+		default:
+			fmt.Printf("  skipping %q\n", f)
+		}
+	}
+}
+
+// saveHome saves the answers when there's nothing to scan.
+func saveHome(in *bufio.Reader, path string, c config.Config) error {
+	if ask(in, fmt.Sprintf("\nSave these answers to %s? [Y/n] ", path), "", "y", "n") == "n" {
+		fmt.Println("Not saved.")
+		return nil
+	}
+	if err := c.Save(path); err != nil {
+		return err
+	}
+	fmt.Println("Saved. Next: hemb add <id> for each program (hemb catalog lists them), then hemb check.")
+	return nil
+}
+
+func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here config.Config, haveHere bool, home config.Home, nets []netip.Prefix) error {
 	fmt.Println("\nWhere is the old mesh's config?")
 	opts := []string{"1", "2", "3"}
 	if haveHere {
@@ -87,9 +239,15 @@ func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here co
 		base = config.Default().WithPath(path)
 	}
 
-	res, err := scanNetworkAsk(in, cat)
-	if err != nil {
-		return err
+	var res scan.Result
+	if len(nets) > 0 {
+		r, err := scanNetwork(cat, nets)
+		if err != nil {
+			return err
+		}
+		res = r
+	} else {
+		fmt.Println("\nNo networks to look on: nothing will be marked as found or missing, and no other HEMB can be found.")
 	}
 	if choice == "1" {
 		switch len(res.Meshes) {
@@ -111,6 +269,7 @@ func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here co
 			base = res.Meshes[n-1].Config.WithPath(path)
 		}
 	}
+	base.Home = &home
 	return review(in, path, base, res)
 }
 
@@ -190,7 +349,7 @@ func nextSteps(c config.Config, changes []scan.Change) {
 	fmt.Println("  - hemb serve   the web page (map, checks, settings links)")
 }
 
-func setupFresh(in *bufio.Reader, path string, cat *catalog.Catalog, haveHere bool) error {
+func setupFresh(in *bufio.Reader, path string, cat *catalog.Catalog, haveHere bool, home config.Home) error {
 	if haveHere && ask(in, fmt.Sprintf("\nStart over and replace %s? [y/N] ", path), "", "y", "n") != "y" {
 		fmt.Println("Kept the existing config.")
 		return nil
@@ -218,13 +377,14 @@ func setupFresh(in *bufio.Reader, path string, cat *catalog.Catalog, haveHere bo
 	}
 	c := config.Default().WithPath(path)
 	c.ServerName = sysinfo.Read().Hostname
+	c.Home = &home
 	for _, p := range picks {
-		canInstall := false
-		for _, s := range p.Install {
-			canInstall = canInstall || s.Verb == "install"
-		}
-		if canInstall {
-			c.Components = append(c.Components, config.Instance{ID: p.ID, Install: true})
+		if canInstall(p) {
+			inst := config.Instance{ID: p.ID, Install: true}
+			if err := askOptions(in, c, cat, &inst, false); err != nil {
+				return err
+			}
+			c.Components = append(c.Components, inst)
 			continue
 		}
 		host := prompt(in, fmt.Sprintf("Address of %s (HEMB doesn't install it; Enter if it isn't set up yet): ", p.Name))
@@ -267,6 +427,26 @@ func cmdScan(path string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(nets) == 0 {
+		if cfg, err := config.Load(path); err == nil && cfg.Home != nil {
+			for _, n := range cfg.Home.Networks {
+				if p, err := netip.ParsePrefix(n); err == nil {
+					nets = append(nets, p)
+				}
+			}
+		}
+	}
+	if len(nets) == 0 {
+		var sugg []string
+		for _, s := range scan.Visible() {
+			sugg = append(sugg, s.Prefix.String())
+		}
+		msg := "which network should I look on? HEMB doesn't guess: hemb scan 192.168.1.0/24, or list your networks with hemb setup"
+		if len(sugg) > 0 {
+			msg += " (this machine is on " + strings.Join(sugg, ", ") + ")"
+		}
+		return errors.New(msg)
+	}
 	res, err := scanNetwork(cat, nets)
 	if err != nil {
 		return err
@@ -298,28 +478,10 @@ func cmdScan(path string, args []string) error {
 	return nil
 }
 
-// scanNetworkAsk scans the networks this machine is on, or asks for one when it can't tell.
-func scanNetworkAsk(in *bufio.Reader, cat *catalog.Catalog) (scan.Result, error) {
-	if auto, _ := scan.Networks(); len(auto) > 0 {
-		return scanNetwork(cat, nil)
-	}
-	fmt.Println("\nI can't tell which home network this machine is on.")
-	for {
-		p, err := netip.ParsePrefix(prompt(in, "Your network (like 192.168.1.0/24): "))
-		if err == nil {
-			return scanNetwork(cat, []netip.Prefix{p})
-		}
-		fmt.Println("  that isn't a network address; it looks like 192.168.1.0/24")
-	}
-}
-
 func scanNetwork(cat *catalog.Catalog, nets []netip.Prefix) (scan.Result, error) {
-	auto, own := scan.Networks()
+	_, own := scan.Networks()
 	if len(nets) == 0 {
-		nets = auto
-	}
-	if len(nets) == 0 {
-		return scan.Result{}, fmt.Errorf("this machine isn't on a home network HEMB can see (give one: hemb scan 192.168.1.0/24)")
+		return scan.Result{}, fmt.Errorf("no network to look on: give one (hemb scan 192.168.1.0/24) or list them with hemb setup")
 	}
 	var names []string
 	for _, n := range nets {
