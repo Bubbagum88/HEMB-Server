@@ -1,0 +1,94 @@
+# Awexa: the running Echo setup (maintenance notes)
+
+How the home's voice assistant is put together today, how to restart and recover it, what has been fixed, and what's
+still open. HEMB itself is developed separately; this page is for keeping the current setup working.
+
+## The pieces
+
+```
+Echo Dot (rooted, ESPHome satellite)
+   │ ESPHome API (6053)
+   ▼
+Home Assistant OS ── VM "haos" in libvirt on the N5050 laptop (Arch), NAT address 192.168.122.93
+   │ Wyoming (TCP 10300)                    │ conversation agent
+   ▼                                        ▼
+echo-stt bridge on the laptop          Anthropic (Haiku), with "Assist" as its only tool set
+ (systemd: echo-stt-bridge)            Awexa package: 42 local commands answered without the AI
+ speech-to-text: Parakeet 110M
+ voices: Piper (US voice library + character voices), Kokoro optional
+```
+
+| Piece | Where | Settings | Logs |
+|---|---|---|---|
+| Speech bridge | laptop, `/opt/echo-stt` | `/etc/echo-stt.conf` (voices, speed, pitch), `/etc/echo-stt-fixes.txt` (mishearing fixes) | `journalctl -u echo-stt-bridge -f` |
+| Home Assistant | libvirt VM `haos` | HA web page | Settings > System > Logs |
+| Awexa commands | HA `config/packages/awexa.yaml` ([home-assistant/](../home-assistant)) | the package file | HA logs |
+| The Echo | on the network | its own web page; its device page in HA | HA's ESPHome logs |
+
+## Start order and power cuts
+
+After the laptop boots, everything comes back by itself, in this order:
+1. `libvirtd` starts (enabled), then the `haos` VM (autostart on); the speech bridge starts on its own (enabled).
+2. Home Assistant boots (a few minutes; longer after a hard power cut, while it checks its disk).
+3. The Echo reconnects.
+
+**The weak link is the laptop:** it has **no working battery** (Linux sees only `AC`), so a brownout cuts it off like a
+pulled plug, and it needs the power button to come back. Fix: a battery for the Inspiron N5050 (it then rides through
+brownouts by itself) or a small UPS for the laptop and router. With a battery in, also set:
+- UPower to power off at critical battery (`/etc/UPower/UPower.conf`: `CriticalPowerAction=PowerOff`);
+- `libvirt-guests` to shut the VM down cleanly first (`ON_SHUTDOWN=shutdown` in `/etc/conf.d/libvirt-guests`, then
+  `sudo systemctl enable libvirt-guests`).
+
+Check the recovery settings any time:
+```bash
+systemctl is-enabled echo-stt-bridge libvirtd          # enabled, enabled (virtqemud stays disabled: libvirtd is used)
+sudo virsh dominfo haos | grep -E "State|Autostart"     # running, enable
+ls /sys/class/power_supply/                              # BAT0 appears once a working battery is in
+```
+
+## Restarting
+
+Order matters: the bridge first, then Home Assistant, so HA reconnects to a bridge that's already up.
+
+- Everything, with waits: [`home-assistant/restart-awexa.sh`](../home-assistant/restart-awexa.sh) (needs an HA token in
+  `~/.config/awexa/ha-token`; starts the VM if it's off).
+- Bridge only: `sudo systemctl restart echo-stt-bridge`
+- Home Assistant only: Settings > the menu at the top right > Restart Home Assistant.
+- The VM, if HA is frozen: `sudo virsh reboot haos` (or `sudo virsh destroy haos && sudo virsh start haos` as a last resort).
+- The Echo: Restart on its device page in HA, or unplug it for 10 seconds.
+- From the Windows PC: `ssh -t isaac@192.168.1.222 "sudo systemctl restart echo-stt-bridge"`
+
+## Updating the speech bridge
+
+Builds come from GitHub Actions (artifact `echo-stt-N`). On the laptop:
+```bash
+tar xzf echo-stt-N.tar.gz && cd echo-stt
+sudo TTS_ENGINES=piper ./install.sh
+```
+The installer resets voice settings to normal (pitch 0, speed 1.0, no lisp), clears the bridge's voice cache and
+replaces the service file. After any voice change, also clear Home Assistant's own TTS cache (Settings > Tools >
+Actions: `tts.clear_cache`), or HA keeps playing the old recordings.
+
+## Fixed problems (so they aren't chased twice)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "Error getting LLM API ['assist', 'homeassistant'] ... Unauthorized" | the agent's "Home Assistant" tool set is admin-only; voice satellites aren't admins | agent settings: tick only **Assist** |
+| "Error preparing LLM API" | Awexa scripts were exposed to the AI | don't expose the Awexa/HEMB scripts; they run locally |
+| Developer tools missing | HA moved it into Settings (2026.2), renamed **Tools** (2026.8) | Settings > Tools |
+| Speech sounded broken on long vowels ("I", "ow") | multi-character Piper phonemes were dropped on import | bridge v38: mapped to private characters (`joined.json`) |
+| Voice had a lisp ("herro") | the lisp option was on | removed; installer forces normal settings |
+| `install: cannot create ... File exists` | old service file in place | installer v37 removes it first |
+| "I can't play that" when asking for music | no music source or player provider in HA | install Music Assistant and add a music library (below) |
+
+## Still open
+
+- Battery or UPS for the laptop (see Start order and power cuts).
+- Music by voice: install Music Assistant, add the music library (Jellyfin on the rebuilt D830 once it's up), and use
+  the Echo as a player.
+- Exposed entities: keep the Echo's light ring and media player exposed; un-expose Assistant, Identify, Bluetooth
+  pairing and Google Translate.
+- Paste the plain-English Awexa instructions ([home-assistant/README.md](../home-assistant/README.md)) into the agent.
+- Confirm the bridge on the laptop is v38 or newer (`journalctl -u echo-stt-bridge | head`).
+- Idea: tap the Echo's raw microphone array with an own audio front-end (beamforming, echo cancellation, noise
+  suppression), possibly in Rust.

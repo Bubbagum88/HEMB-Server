@@ -12,6 +12,9 @@ homeassistant:
 | `packages/awexa.yaml` | The Awexa command pack: greetings, jokes, timers, light-ring shows, moon phases and more (42 automations, all answered locally). |
 | `ring/` | Echo light-ring designs (`.ringpack`) and the scripts that make them. |
 | `set-echo.sh` | Point the packages at a different Echo: `./set-echo.sh echo_dot_3_ab12cd`. |
+| `restart-awexa.sh` | Restart the speech bridge, then Home Assistant, and wait until both answer (run on the laptop). |
+
+Running the current setup (start order, power cuts, restarts, fixed problems, open items): [docs/awexa-setup.md](../docs/awexa-setup.md).
 
 ## Awexa's AI instructions
 

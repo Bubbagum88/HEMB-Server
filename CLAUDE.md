@@ -13,6 +13,14 @@ Assistant's integrations, and keeps checking the connections. It never re-implem
 Read [docs/design.md](docs/design.md) first, then [docs/writing-components.md](docs/writing-components.md).
 Status: proof of concept; nothing is released yet.
 
+## Two kinds of work in this repo
+
+- **HEMB development** (the Go engine and catalog): developed in its own workspace.
+- **Maintaining the running Echo / Home Assistant setup** ("Awexa"): `voice/` (the speech bridge),
+  `home-assistant/` (package, ring designs, scripts) and [docs/awexa-setup.md](docs/awexa-setup.md), the runbook.
+  When something is fixed or learned about the live setup, record it there (symptom, cause, fix) so it isn't
+  troubleshot twice.
+
 ## Build and test
 
 ```bash
