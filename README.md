@@ -1,6 +1,6 @@
 # HEMB Server
 
-**Home Entertainment, Media and Backup.** HEMB doesn't replace any of your home software. It sets it up,
+**Home Entertainment, Media and Backup** (working name; a rename is planned). **Status: proof of concept.** HEMB doesn't replace any of your home software. It sets it up,
 **connects it together**, keeps checking that the connections work, and when one breaks, it tells you
 *which link* and opens *that program's own settings page*.
 
@@ -20,6 +20,36 @@ sudo hemb apply    install what's marked for this machine, wire every route
 hemb check         test every route; names the broken link and where to fix it
 hemb serve         the web page: map, checks, settings links  (http://<server>:8780)
 ```
+
+## Setup asks, it doesn't assume
+
+`hemb setup` starts with questions, and saves the answers in the config:
+
+1. **The situation:** a fresh install, an existing setup, a reinstall of a HEMB setup (a "mesh") that existed before,
+   or something else (in your words).
+2. **The network:** one network or several (guest, smart-device, VLANs), and **which networks HEMB may look on**.
+   The networks the machine is connected to are shown as suggestions only; nothing is scanned unless you pick it.
+3. **The devices in the home:** Home Assistant, NAS, home server, smart speakers, TVs, consoles, phones, PCs, smart
+   home gear, or anything else.
+
+Then, for an existing setup or a reinstall, it scans only the networks you listed, recognizes what's running by
+asking each program who it is (not by port number), and shows what it found, what moved, what's missing and what
+needs reinstalling. For a reinstall it can take the old config from a backup file or from another HEMB still running.
+
+## Install options and secrets
+
+Each program HEMB installs comes with its own questions: folders, graphics hardware for video conversion, a VPN for
+the download client, logins. Answer them in `hemb setup` or `hemb add <id>`, change them with
+`hemb options <id> name=value`.
+
+- **Secrets never touch the repo, the config or the compose files.** Claim tokens, VPN keys and login passwords are
+  kept in a `secrets/` folder beside the config (owner-only), and handed to Docker Compose in a `.env` file (mode 0600).
+  Database passwords and signing keys are generated once and never changed.
+- A program that needs a password you choose waits as a **"needs you"** step until it's set; it never starts with an
+  empty or default password.
+- Download clients and the *arr apps share one folder layout (`/data/media`, `/data/downloads`), so finished
+  downloads move into the library instantly. HEMB warns when two programs on one machine want the same port.
+- Every install, with every option, is validated by `docker compose config` in the tests.
 
 ## How it works
 
@@ -78,19 +108,35 @@ Adding one: [docs/writing-components.md](docs/writing-components.md).
 
 | Folder | What |
 |---|---|
-| [`cmd/hemb`](cmd/hemb), [`internal/`](internal) | the engine (Go, standard library only): plan, verbs, probes, Home Assistant client, web page |
+| [`cmd/hemb`](cmd/hemb), [`internal/`](internal) | the engine (Go, standard library only): setup, scan, plan, verbs, probes, Home Assistant client, web page |
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
-| [`docs/`](docs) | design, writing components, preparing videos for old hardware |
+| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [writing components](docs/writing-components.md), [preparing videos for old hardware](docs/video-prep.md) |
 
-Builds for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit come from every push.
+Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
+Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web
+page. Releases are made from GitHub's Releases page.
 
-**Status:** proof of concept. The engine, catalog, checks and web page work and are tested (including against a fake
-Home Assistant and a fake Wyoming service); real-world testing on the home setup comes next.
+## Status and what's next
+
+Proof of concept. Working and tested: setup questions, network scan and identification, the route engine, checks,
+install options and secrets, 45 installs validated against Docker Compose, the web page. Not yet tested on the real
+home setup.
+
+Next:
+- **Real-world test** on the home network (Home Assistant VM, Echo speech bridge, the Echo) and a fresh install on
+  the rebuilt media server.
+- **Web setup wizard** asking the same questions as `hemb setup`, then serving as the dashboard.
+- **Recovery after a power cut:** check that every piece comes back by itself: services enabled at boot, VMs set to
+  autostart, and a warning for a server with no battery or UPS.
+- **Discovery beyond port scans** (mDNS, SSDP) so speakers, TVs and Cast devices show up as players.
+- **Migrate:** move a library between platforms (Plex → Jellyfin, an old server → a new one), rename to the target's
+  conventions, rewrite every stored path, and carry watch history across. Design in [docs/design.md](docs/design.md).
 
 ## Security
 
-Passwords and tokens never go in this repository; they live on the machine under `/etc/hemb/` (the Home Assistant
-token in `/etc/hemb/ha-token`, root-only). The web page is read-and-check only, for the home network; reach it from
-outside through a VPN such as Tailscale, never by opening a router port.
+Passwords, tokens and keys never go in this repository. On a machine they live beside HEMB's config: `/etc/hemb/` on a
+Linux server (root-only), `%APPDATA%\hemb\` on Windows, `~/.config/hemb/` otherwise; the Home Assistant token in
+`ha-token`, everything else in `secrets/`. The web page is for the home network only; reach it from outside through a
+VPN such as Tailscale, never by opening a router port.
