@@ -18,3 +18,6 @@ hemb.json
 ha-token
 secrets/
 state/
+
+# Home Assistant contacts (names and phones) stay on the HA machine
+home-assistant/awexa_contacts.yaml

@@ -1,0 +1,78 @@
+# Awexa's memory: things you ask her to remember ("remember the spare key is in the blue pot"), kept inside
+# Home Assistant itself, no add-ons. Survives restarts (trigger-based template sensors restore themselves).
+#
+# Setup:
+#   1. Copy into config/packages/ and restart Home Assistant.
+#   2. Settings > Voice assistants > Expose: expose the scripts "Remember something" and "Forget something".
+#   3. Add the memory lines from home-assistant/README.md to the AI agent's instructions.
+# See what's remembered: the "Awexa memory" sensor's "facts" attribute (Settings > Tools > States).
+
+template:
+  - trigger:
+      - trigger: event
+        event_type: awexa_memory
+    sensor:
+      - name: Awexa memory
+        unique_id: awexa_memory
+        icon: mdi:head-lightbulb
+        # The state is when it last changed; the facts are in the attribute.
+        state: "{{ now().strftime('%Y-%m-%d %H:%M') }}"
+        attributes:
+          facts: >-
+            {% set old = (this.attributes.facts if this is defined and this.attributes is defined and this.attributes.facts is defined else []) | list %}
+            {% set fact = (trigger.event.data.fact | default('', true) | string | trim)[:200] %}
+            {% set what = trigger.event.data.action | default('add', true) %}
+            {% if what == 'clear' %}
+              {{ [] }}
+            {% elif what == 'forget' and fact %}
+              {% set ns = namespace(keep=[]) %}
+              {% for f in old %}{% if fact | lower not in f | lower %}{% set ns.keep = ns.keep + [f] %}{% endif %}{% endfor %}
+              {{ ns.keep }}
+            {% elif fact %}
+              {% set ns = namespace(keep=[]) %}
+              {% for f in old %}{% if f | lower != fact | lower %}{% set ns.keep = ns.keep + [f] %}{% endif %}{% endfor %}
+              {{ (ns.keep + [fact])[-40:] }}
+            {% else %}
+              {{ old }}
+            {% endif %}
+
+script:
+  awexa_remember:
+    alias: Remember something
+    description: >-
+      Save a fact about this home or the people in it so it can be recalled later. Use it whenever the person asks
+      you to remember, note or keep track of something.
+    icon: mdi:brain
+    mode: queued
+    fields:
+      fact:
+        name: Fact
+        description: The fact to remember, as one short sentence, for example "The spare key is in the blue pot by the door".
+        required: true
+        selector:
+          text:
+    sequence:
+      - event: awexa_memory
+        event_data:
+          action: add
+          fact: "{{ fact }}"
+
+  awexa_forget:
+    alias: Forget something
+    description: >-
+      Remove a remembered fact. Use it when the person asks you to forget something or says a remembered fact is no
+      longer true. Give a few words that appear in the fact.
+    icon: mdi:brain
+    mode: queued
+    fields:
+      fact:
+        name: Words in the fact
+        description: A few words from the fact to forget, for example "spare key".
+        required: true
+        selector:
+          text:
+    sequence:
+      - event: awexa_memory
+        event_data:
+          action: forget
+          fact: "{{ fact }}"

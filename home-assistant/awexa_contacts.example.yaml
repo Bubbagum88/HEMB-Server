@@ -1,0 +1,9 @@
+# Copy to config/awexa_contacts.yaml on the Home Assistant machine and fill in. Keep it out of the repo.
+# Key: the first name as you'd say it, lowercase. notify: the phone's action from the Companion app
+# (Settings > Tools > Actions, search "mobile_app"). os: android or ios.
+yourname:
+  notify: notify.mobile_app_your_phone
+  os: android
+someone:
+  notify: notify.mobile_app_their_iphone
+  os: ios

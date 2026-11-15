@@ -74,12 +74,24 @@ Actions: `tts.clear_cache`), or HA keeps playing the old recordings.
 | Symptom | Cause | Fix |
 |---|---|---|
 | "Error getting LLM API ['assist', 'homeassistant'] ... Unauthorized" | the agent's "Home Assistant" tool set is admin-only; voice satellites aren't admins | agent settings: tick only **Assist** |
-| "Error preparing LLM API" | Awexa scripts were exposed to the AI | don't expose the Awexa/HEMB scripts; they run locally |
+| "Error preparing LLM API" | Awexa command scripts were exposed to the AI | don't expose the command scripts (they run locally); expose only the tool scripts written for the AI (memory, phones), which have field descriptions |
 | Developer tools missing | HA moved it into Settings (2026.2), renamed **Tools** (2026.8) | Settings > Tools |
 | Speech sounded broken on long vowels ("I", "ow") | multi-character Piper phonemes were dropped on import | bridge v38: mapped to private characters (`joined.json`) |
 | Voice had a lisp ("herro") | the lisp option was on | removed; installer forces normal settings |
 | `install: cannot create ... File exists` | old service file in place | installer v37 removes it first |
 | "I can't play that" when asking for music | no music source or player provider in HA | install Music Assistant and add a music library (below) |
+
+## What the assistant can do beyond the house
+
+| Ability | How | Setup |
+|---|---|---|
+| Look things up | the Anthropic agent's built-in web search | agent options: Web search on, Include home location on, max searches 1–2 |
+| Local results | Home Assistant's home location | Settings > System > General: set the address/location |
+| Memory of the home | `awexa_memory.yaml`: a sensor holding remembered facts, two tool scripts, a line in the instructions | [home-assistant/README.md](../home-assistant/README.md) |
+| Where is someone | person entities (Companion app trackers) exposed to the AI | expose `person.*` |
+| Find a phone | `awexa_phones.yaml`: Android alarm-stream speech + ringing notification; iPhone critical alert | Companion app on each phone, `config/awexa_contacts.yaml` |
+| Message a phone | `awexa_phones.yaml`: a notification to that phone | same |
+| Phone calls | not possible from the Echo (no phone line); would need a VoIP/SIP service | not set up |
 
 ## Still open
 
@@ -88,6 +100,8 @@ Actions: `tts.clear_cache`), or HA keeps playing the old recordings.
   the Echo as a player.
 - Exposed entities: keep the Echo's light ring and media player exposed; un-expose Assistant, Identify, Bluetooth
   pairing and Google Translate.
+- Install the memory and phone packages, the Companion app on each phone, and `config/awexa_contacts.yaml`; turn on
+  web search with home location; expose the four tool scripts and the people.
 - Paste the plain-English Awexa instructions ([home-assistant/README.md](../home-assistant/README.md)) into the agent.
 - Confirm the bridge on the laptop is v38 or newer (`journalctl -u echo-stt-bridge | head`).
 - Idea: tap the Echo's raw microphone array with an own audio front-end (beamforming, echo cancellation, noise

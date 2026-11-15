@@ -1,0 +1,112 @@
+# Finding and messaging the family's phones by voice ("find Isaac's phone", "tell Mom dinner's ready"), through
+# the Home Assistant Companion app on each phone. The Echo can't place real phone calls: it has no phone line.
+#
+# Setup:
+#   1. Install the Home Assistant Companion app on each phone and sign in; each phone then gets a
+#      notify.mobile_app_<phone> action and a device tracker.
+#   2. Copy awexa_contacts.example.yaml to config/awexa_contacts.yaml (next to configuration.yaml, NOT in packages/)
+#      and fill in each person. It stays on the Home Assistant machine; it's never committed to the repo.
+#   3. Copy this file into config/packages/ and restart Home Assistant.
+#   4. Settings > Voice assistants > Expose: expose "Find a phone", "Message a phone", and each person (person.*),
+#      so Awexa can also answer "where is ...".
+
+script:
+  awexa_find_phone:
+    alias: Find a phone
+    description: >-
+      Make a family member's phone ring loudly so it can be found, even when it's on silent or do-not-disturb. Use it
+      when someone asks to find, ring or locate their phone (or someone else's).
+    icon: mdi:cellphone-sound
+    mode: parallel
+    fields:
+      who:
+        name: Whose phone
+        description: The first name of the person whose phone to ring.
+        required: true
+        selector:
+          text:
+    variables:
+      contacts: !include ../awexa_contacts.yaml
+      key: "{{ who | lower | trim }}"
+      phone: "{{ contacts.get(key) }}"
+    sequence:
+      - if: "{{ phone is none }}"
+        then:
+          - variables:
+              result: {ok: false, said: "No phone is set up for {{ who }}."}
+          - stop: unknown person
+            response_variable: result
+      - if: "{{ phone.os | default('android') == 'ios' }}"
+        then:
+          # iPhone: a critical alert plays a sound even on silent (allow Critical Alerts for the app once).
+          - action: "{{ phone.notify }}"
+            data:
+              title: Awexa is looking for this phone
+              message: Someone asked to find it.
+              data:
+                push:
+                  sound:
+                    name: default
+                    critical: 1
+                    volume: 1.0
+        else:
+          # Android: speak on the alarm stream at full volume (works on silent and do-not-disturb), then leave a
+          # high-priority notification that rings on the alarm channel until it's dismissed.
+          - action: "{{ phone.notify }}"
+            data:
+              message: TTS
+              data:
+                media_stream: alarm_stream_max
+                tts_text: "Here I am! Awexa is looking for this phone."
+          - action: "{{ phone.notify }}"
+            data:
+              title: Awexa is looking for this phone
+              message: Someone asked to find it. Swipe away to stop.
+              data:
+                ttl: 0
+                priority: high
+                channel: alarm_stream
+                tag: awexa-find-phone
+      - variables:
+          result: {ok: true, said: "Ringing {{ who }}'s phone now."}
+      - stop: done
+        response_variable: result
+
+  awexa_message_phone:
+    alias: Message a phone
+    description: >-
+      Send a short message to a family member's phone as a notification. Use it when someone asks to tell, message
+      or let someone know something.
+    icon: mdi:message-text
+    mode: parallel
+    fields:
+      who:
+        name: Who
+        description: The first name of the person to message.
+        required: true
+        selector:
+          text:
+      message:
+        name: Message
+        description: The message, in a short sentence, written as it should appear on their phone.
+        required: true
+        selector:
+          text:
+    variables:
+      contacts: !include ../awexa_contacts.yaml
+      phone: "{{ contacts.get(who | lower | trim) }}"
+    sequence:
+      - if: "{{ phone is none }}"
+        then:
+          - variables:
+              result: {ok: false, said: "No phone is set up for {{ who }}."}
+          - stop: unknown person
+            response_variable: result
+      - action: "{{ phone.notify }}"
+        data:
+          title: Message from home
+          message: "{{ message }}"
+      - variables:
+          result: {ok: true, said: "Sent to {{ who }}."}
+      - stop: done
+        response_variable: result
