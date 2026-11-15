@@ -1,0 +1,9 @@
+services:
+  owncast:
+    image: owncast/owncast:latest
+    ports:
+      - "{port}:8080"
+      - "1935:1935"
+    volumes:
+      - {data_dir}/owncast:/app/data
+    restart: unless-stopped

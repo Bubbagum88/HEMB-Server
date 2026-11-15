@@ -4,11 +4,32 @@
   "category": "home",
   "what": "Recipe manager, meal planner and shopping list",
   "homepage": "https://tandoor.dev",
+  "requires": {
+    "ram_mb": 500,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "recipes",
       "protocol": "tandoor",
       "port": 8080
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 600
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Tandoor and create the first (admin) user."
     }
   ],
   "check": {
@@ -25,5 +46,23 @@
     "contains": [
       "Tandoor"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "db_password",
+      "label": "Tandoor database password",
+      "type": "secret",
+      "env": "DB_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    },
+    {
+      "name": "secret_key",
+      "label": "Tandoor signing key",
+      "type": "secret",
+      "env": "SECRET_KEY",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    }
+  ]
 }

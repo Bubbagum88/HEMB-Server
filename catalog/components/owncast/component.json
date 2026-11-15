@@ -4,12 +4,33 @@
   "category": "media",
   "what": "Your own live-streaming server (self-hosted Twitch)",
   "homepage": "https://owncast.online",
+  "requires": {
+    "ram_mb": 300,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "live-stream",
       "protocol": "http",
       "port": 8080,
       "path": "/api/status"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/admin",
+      "text": "Open the admin page and log in as admin / abc123. Change the admin password and the stream key (both default to abc123) under Server Setup. OBS streams to rtmp://{host}:1935/live."
     }
   ],
   "check": {
@@ -26,5 +47,6 @@
     "contains": [
       "Owncast"
     ]
-  }
+  },
+  "notes": "Owncast uses port 8080 like qBittorrent and SABnzbd: move one with \"ports\" when both are installed."
 }

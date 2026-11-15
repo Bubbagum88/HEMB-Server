@@ -4,11 +4,31 @@
   "category": "tv",
   "what": "TV tuner server and DVR for antenna, cable, satellite and IPTV",
   "homepage": "https://tvheadend.org",
+  "requires": {
+    "ram_mb": 300,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "live-tv",
       "protocol": "htsp",
       "port": 9981
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "tcp",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Tvheadend's setup wizard: pick your tuner or IPTV network, scan for channels, and map them. Recordings go to /recordings."
     }
   ],
   "check": {
@@ -26,5 +46,23 @@
       "tvheadend"
     ]
   },
-  "notes": "Web UI and JSON API on 9981, HTSP (Kodi) on 9982. Jellyfin/Plex use it through an M3U or HDHomeRun bridge."
+  "notes": "Web UI and JSON API on 9981, HTSP (Kodi) on 9982. Jellyfin/Plex use it through an M3U or HDHomeRun bridge.",
+  "options": [
+    {
+      "name": "recordings_dir",
+      "label": "Where TV recordings are saved",
+      "type": "path",
+      "default": "{media_dir}/recordings"
+    },
+    {
+      "name": "tuner",
+      "label": "A TV tuner card or USB stick is plugged into this machine",
+      "type": "bool",
+      "default": "false",
+      "help": "Passes /dev/dvb into the container. Leave off for IPTV only.",
+      "overlay": {
+        "true": "compose.tuner.yaml"
+      }
+    }
+  ]
 }

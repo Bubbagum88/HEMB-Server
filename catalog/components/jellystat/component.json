@@ -4,6 +4,10 @@
   "category": "automation",
   "what": "Watch statistics and history for Jellyfin",
   "homepage": "https://github.com/CyferShepard/Jellystat",
+  "requires": {
+    "ram_mb": 400,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "stats",
@@ -26,6 +30,23 @@
       ]
     }
   ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Jellystat, create its login, then give it your Jellyfin address and an API key (Jellyfin: Dashboard > API Keys > +)."
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
@@ -40,5 +61,23 @@
     "contains": [
       "Jellystat"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "db_password",
+      "label": "Jellystat database password",
+      "type": "secret",
+      "env": "DB_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    },
+    {
+      "name": "jwt_secret",
+      "label": "Jellystat login signing key",
+      "type": "secret",
+      "env": "JWT_SECRET",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    }
+  ]
 }

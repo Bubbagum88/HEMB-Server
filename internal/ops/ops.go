@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +44,12 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			for _, msg := range ensureSecrets(p.Cfg, n.Component) {
 				emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
 			}
+		}
+		if missing := missingSecrets(p.Cfg, n.Component); len(missing) > 0 {
+			emit(StepResult{n.Component.ID, "install", verbs.Outcome{Status: verbs.Manual,
+				Detail: "waiting for: " + strings.Join(missing, ", "),
+				Text:   "Set it, then run apply again: hemb options " + n.Component.ID + " " + missing[0] + "=..."}})
+			continue
 		}
 		vars := p.Vars(n, nil, nil)
 		for i, s := range n.Component.Install {
@@ -185,6 +192,19 @@ func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.
 		}
 	}
 	return rs
+}
+
+// missingSecrets lists required secrets the person hasn't set yet.
+func missingSecrets(cfg config.Config, c catalog.Component) []string {
+	var out []string
+	for _, o := range c.Options {
+		if o.Type == "secret" && o.Required {
+			if _, ok := cfg.Secret(c.ID, o.Name); !ok {
+				out = append(out, o.Name)
+			}
+		}
+	}
+	return out
 }
 
 // ensureSecrets makes the secrets a component generates for itself (database passwords) the first time

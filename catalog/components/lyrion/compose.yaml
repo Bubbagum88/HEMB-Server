@@ -1,0 +1,14 @@
+services:
+  lyrion:
+    image: lmscommunity/lyrionmusicserver:stable
+    network_mode: host
+    environment:
+      HTTP_PORT: "9000"
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    volumes:
+      - {data_dir}/lyrion:/config
+      - {music_dir}:/music:ro
+      - {data_dir}/lyrion/playlists:/playlist
+    restart: unless-stopped

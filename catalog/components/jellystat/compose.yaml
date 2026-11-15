@@ -1,0 +1,25 @@
+services:
+  jellystat-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - {data_dir}/jellystat/postgres:/var/lib/postgresql/data
+    restart: unless-stopped
+  jellystat:
+    image: cyfershepard/jellystat:latest
+    depends_on:
+      - jellystat-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_IP: jellystat-db
+      POSTGRES_PORT: "5432"
+      JWT_SECRET: ${JWT_SECRET}
+      TZ: {tz}
+    ports:
+      - "{port}:3000"
+    volumes:
+      - {data_dir}/jellystat/backup-data:/app/backend/backup-data
+    restart: unless-stopped

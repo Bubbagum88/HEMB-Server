@@ -2,7 +2,7 @@
   "id": "readarr",
   "name": "Readarr",
   "category": "automation",
-  "what": "Finds, downloads and sorts books and audiobooks",
+  "what": "Finds, downloads and sorts books and audiobooks (retired by its developers in June 2025)",
   "homepage": "https://readarr.com",
   "provides": [
     {
@@ -106,5 +106,5 @@
       "Readarr"
     ]
   },
-  "notes": "API /api/v1 with X-Api-Key."
+  "notes": "API /api/v1 with X-Api-Key. Readarr was retired on June 27, 2025 and its repository archived; HEMB still finds and checks an existing install but won't install it. Alternatives people use: LazyLibrarian, or Audiobookshelf/Kavita with manual downloads."
 }

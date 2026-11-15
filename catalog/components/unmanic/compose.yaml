@@ -1,0 +1,13 @@
+services:
+  unmanic:
+    image: josh5/unmanic:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+    ports:
+      - "{port}:8888"
+    volumes:
+      - {data_dir}/unmanic:/config
+      - {media_dir}:/library
+      - {data_dir}/unmanic/cache:/tmp/unmanic
+    restart: unless-stopped

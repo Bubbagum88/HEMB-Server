@@ -4,12 +4,32 @@
   "category": "downloads",
   "what": "Light torrent client",
   "homepage": "https://transmissionbt.com",
+  "requires": {
+    "ram_mb": 150,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "download-client",
       "protocol": "transmission",
       "port": 9091,
       "path": "/transmission/rpc"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "tcp",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/transmission/web/",
+      "text": "Open Transmission and set the download folder to /data/downloads (Edit preferences > Torrents)."
     }
   ],
   "check": {
@@ -27,5 +47,5 @@
       "X-Transmission-Session-Id"
     ]
   },
-  "notes": "RPC at /transmission/rpc answers 409 with a session id first (CSRF guard); HEMB uses that answer to recognize it."
+  "notes": "RPC at /transmission/rpc answers 409 with a session id first (CSRF guard); HEMB uses that answer to recognize it. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
 }

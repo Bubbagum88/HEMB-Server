@@ -4,11 +4,32 @@
   "category": "photos",
   "what": "Photo library with automatic tagging, places and faces",
   "homepage": "https://www.photoprism.app",
+  "requires": {
+    "ram_mb": 2000,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "photos",
       "protocol": "http",
       "port": 2342
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 600
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open PhotoPrism, log in as admin with the password you set, and start indexing under Library > Index."
     }
   ],
   "check": {
@@ -25,5 +46,38 @@
     "contains": [
       "PhotoPrism"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "photos_dir",
+      "label": "Your photos and videos folder (PhotoPrism reads it; it doesn't move files)",
+      "type": "path",
+      "default": "{media_dir}/photos"
+    },
+    {
+      "name": "admin_password",
+      "label": "PhotoPrism admin password (8 characters or more)",
+      "type": "secret",
+      "env": "ADMIN_PASSWORD",
+      "help": "You log in with this. Saved only in HEMB's secrets folder.",
+      "required": true
+    },
+    {
+      "name": "db_password",
+      "label": "PhotoPrism database password",
+      "type": "secret",
+      "env": "DB_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    },
+    {
+      "name": "db_root_password",
+      "label": "PhotoPrism database root password",
+      "type": "secret",
+      "env": "DB_ROOT_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    }
+  ],
+  "notes": "Two containers: PhotoPrism and MariaDB. Indexing a big library takes hours on a slow CPU."
 }

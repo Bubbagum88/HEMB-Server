@@ -1,0 +1,14 @@
+services:
+  tvheadend:
+    image: lscr.io/linuxserver/tvheadend:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:9981"
+      - "9982:9982"
+    volumes:
+      - {data_dir}/tvheadend:/config
+      - {recordings_dir}:/recordings
+    restart: unless-stopped

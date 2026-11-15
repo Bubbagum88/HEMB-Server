@@ -4,11 +4,31 @@
   "category": "media",
   "what": "Full-featured UPnP/DLNA media server",
   "homepage": "https://gerbera.io",
+  "requires": {
+    "ram_mb": 150,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "dlna-server",
       "protocol": "dlna",
       "port": 49152
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "tcp",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Gerbera's page; TVs and consoles on the network should now list it as a media server. Content is read from /mnt/content."
     }
   ],
   "check": {
@@ -25,5 +45,6 @@
     "contains": [
       "Gerbera"
     ]
-  }
+  },
+  "notes": "Runs on the host network so TVs can find it (DLNA announces itself by multicast)."
 }

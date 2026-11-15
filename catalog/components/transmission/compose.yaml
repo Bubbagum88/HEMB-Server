@@ -1,0 +1,15 @@
+services:
+  transmission:
+    image: lscr.io/linuxserver/transmission:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:9091"
+      - "51413:51413"
+      - "51413:51413/udp"
+    volumes:
+      - {data_dir}/transmission:/config
+      - {library_root}:/data
+    restart: unless-stopped

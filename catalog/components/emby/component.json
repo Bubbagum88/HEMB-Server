@@ -4,12 +4,33 @@
   "category": "media",
   "what": "Media server for movies, TV, music and photos (Jellyfin's commercial ancestor)",
   "homepage": "https://emby.media",
+  "requires": {
+    "ram_mb": 500,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "media-library",
       "protocol": "emby",
       "port": 8096,
       "path": "/System/Info/Public"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/System/Info/Public",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Emby, create your account, and add libraries from /data/media (movies, tv, music)."
     }
   ],
   "check": {
@@ -30,5 +51,23 @@
       "Jellyfin"
     ]
   },
-  "notes": "Uses Jellyfin's default port (8096); HEMB tells them apart by the product name. Home Assistant: emby integration."
+  "notes": "Uses Jellyfin's default port (8096); HEMB tells them apart by the product name. Home Assistant: emby integration. Emby and Jellyfin both use port 8096: when both are installed, move one with \"ports\".",
+  "options": [
+    {
+      "name": "gpu",
+      "label": "Graphics hardware for converting video while it plays",
+      "type": "choice",
+      "choices": [
+        "none",
+        "intel-amd",
+        "nvidia"
+      ],
+      "default": "none",
+      "help": "intel-amd passes /dev/dri (Intel Quick Sync, AMD); nvidia needs the NVIDIA container toolkit on the host. Then turn it on in the program's own transcoding settings. Hardware conversion in Emby needs Emby Premiere.",
+      "overlay": {
+        "intel-amd": "compose.gpu-intel-amd.yaml",
+        "nvidia": "compose.gpu-nvidia.yaml"
+      }
+    }
+  ]
 }

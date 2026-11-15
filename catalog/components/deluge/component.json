@@ -4,11 +4,32 @@
   "category": "downloads",
   "what": "Torrent client with a web interface",
   "homepage": "https://deluge-torrent.org",
+  "requires": {
+    "ram_mb": 200,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "download-client",
       "protocol": "deluge",
       "port": 8112
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Deluge; the first password is deluge, so change it (Preferences > Interface). Under Preferences > Network set the incoming port to {torrent_port}, and under Downloads save to /data/downloads."
     }
   ],
   "check": {
@@ -25,5 +46,15 @@
     "contains": [
       "Deluge"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "torrent_port",
+      "label": "Port for incoming torrent connections",
+      "type": "number",
+      "default": "6882",
+      "help": "qBittorrent uses 6881; keep them different if both are installed."
+    }
+  ],
+  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
 }

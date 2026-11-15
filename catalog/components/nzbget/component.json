@@ -4,11 +4,32 @@
   "category": "downloads",
   "what": "Fast, light Usenet downloader",
   "homepage": "https://nzbget.com",
+  "requires": {
+    "ram_mb": 150,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "download-client",
       "protocol": "nzbget",
       "port": 6789
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open NZBGet, add your Usenet server under Settings > News-Servers, and set MainDir to /data/downloads/usenet."
     }
   ],
   "check": {
@@ -26,5 +47,21 @@
       "NZBGet"
     ]
   },
-  "notes": "JSON-RPC at /jsonrpc with basic auth."
+  "notes": "JSON-RPC at /jsonrpc with basic auth. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "options": [
+    {
+      "name": "nzbget_user",
+      "label": "NZBGet login name",
+      "type": "text",
+      "default": "nzbget"
+    },
+    {
+      "name": "nzbget_pass",
+      "label": "NZBGet login password",
+      "type": "secret",
+      "env": "NZBGET_PASS",
+      "help": "You log in with this. Saved only in HEMB's secrets folder.",
+      "required": true
+    }
+  ]
 }

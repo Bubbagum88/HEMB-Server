@@ -4,11 +4,32 @@
   "category": "home",
   "what": "Groceries, pantry stock, chores and meal plans",
   "homepage": "https://grocy.info",
+  "requires": {
+    "ram_mb": 150,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "pantry",
       "protocol": "http",
       "port": 9283
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Grocy and log in as admin / admin, then change the password right away (top right > user settings)."
     }
   ],
   "check": {

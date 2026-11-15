@@ -1,0 +1,13 @@
+services:
+  emby:
+    image: emby/embyserver:latest
+    environment:
+      UID: "{puid}"
+      GID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8096"
+    volumes:
+      - {data_dir}/emby:/config
+      - {media_dir}:/data/media:ro
+    restart: unless-stopped

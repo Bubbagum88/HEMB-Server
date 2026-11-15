@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tandoor
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: tandoor
+    volumes:
+      - {data_dir}/tandoor/postgres:/var/lib/postgresql/data
+    restart: unless-stopped
+  web:
+    image: vabene1111/recipes:latest
+    depends_on:
+      - db
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      TANDOOR_PORT: "8080"
+      ALLOWED_HOSTS: "*"
+      TZ: {tz}
+      DB_ENGINE: django.db.backends.postgresql
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: tandoor
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: tandoor
+    ports:
+      - "{port}:8080"
+    volumes:
+      - {data_dir}/tandoor/staticfiles:/opt/recipes/staticfiles
+      - {data_dir}/tandoor/mediafiles:/opt/recipes/mediafiles
+    restart: unless-stopped

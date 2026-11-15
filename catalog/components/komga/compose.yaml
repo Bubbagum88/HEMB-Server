@@ -1,0 +1,12 @@
+services:
+  komga:
+    image: gotson/komga:latest
+    user: "{puid}:{pgid}"
+    environment:
+      TZ: {tz}
+    ports:
+      - "{port}:25600"
+    volumes:
+      - {data_dir}/komga:/config
+      - {comics_dir}:/data
+    restart: unless-stopped

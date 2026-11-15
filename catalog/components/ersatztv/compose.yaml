@@ -1,0 +1,13 @@
+services:
+  ersatztv:
+    image: ghcr.io/ersatztv/ersatztv:latest
+    environment:
+      TZ: {tz}
+    ports:
+      - "{port}:8409"
+    volumes:
+      - {data_dir}/ersatztv:/config
+      - {media_dir}:/media:ro
+    tmpfs:
+      - /transcode
+    restart: unless-stopped

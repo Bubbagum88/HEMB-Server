@@ -104,6 +104,7 @@ type Option struct {
 	Generate bool              `json:"generate,omitempty"` // secret: HEMB makes a random one if none is set (database passwords)
 	Advanced bool              `json:"advanced,omitempty"` // not asked during setup; default used
 	When     string            `json:"when,omitempty"`     // only asked when another option has a value: "vpn=true"
+	Required bool              `json:"required,omitempty"` // secret: install waits ("needs you") until it's set
 }
 
 // OptionTypes are the kinds of answer an option takes.
@@ -302,6 +303,8 @@ func (cat *Catalog) Validate() []error {
 				bad(c, "%s: bool default must be true or false", where)
 			case o.Type == "secret" && !envName.MatchString(o.Env):
 				bad(c, "%s: a secret needs env (an UPPER_CASE variable name)", where)
+			case o.Required && (o.Type != "secret" || o.Generate):
+				bad(c, "%s: required is for secrets the person sets", where)
 			case o.Type == "secret" && o.Default != "":
 				bad(c, "%s: a secret can't have a default (it would be in the repo)", where)
 			}

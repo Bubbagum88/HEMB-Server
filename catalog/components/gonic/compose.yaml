@@ -1,0 +1,14 @@
+services:
+  gonic:
+    image: sentriz/gonic:latest
+    environment:
+      TZ: {tz}
+    ports:
+      - "{port}:80"
+    volumes:
+      - {data_dir}/gonic/data:/data
+      - {data_dir}/gonic/cache:/cache
+      - {data_dir}/gonic/playlists:/playlists
+      - {music_dir}:/music:ro
+      - {podcasts_dir}:/podcasts
+    restart: unless-stopped

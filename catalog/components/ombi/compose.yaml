@@ -1,0 +1,12 @@
+services:
+  ombi:
+    image: lscr.io/linuxserver/ombi:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:3579"
+    volumes:
+      - {data_dir}/ombi:/config
+    restart: unless-stopped

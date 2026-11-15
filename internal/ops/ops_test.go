@@ -177,3 +177,19 @@ func TestGeneratedSecretsAreMadeOnceAndKept(t *testing.T) {
 		t.Error("a database password must never change once made")
 	}
 }
+
+func TestRequiredSecretHoldsTheInstall(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := cat.Get("photoprism")
+	cfg := config.Default().WithPath(t.TempDir() + "/hemb.json")
+	if m := missingSecrets(cfg, c); len(m) != 1 || m[0] != "admin_password" {
+		t.Fatalf("want admin_password missing, got %v", m)
+	}
+	_ = cfg.SetSecret("photoprism", "admin_password", "long enough")
+	if m := missingSecrets(cfg, c); len(m) != 0 {
+		t.Fatalf("still missing %v", m)
+	}
+}

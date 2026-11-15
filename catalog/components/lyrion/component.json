@@ -4,6 +4,10 @@
   "category": "music",
   "what": "Squeezebox music server (formerly Logitech Media Server) for multi-room players",
   "homepage": "https://lyrion.org",
+  "requires": {
+    "ram_mb": 400,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "music-library",
@@ -14,6 +18,23 @@
       "kind": "player-hub",
       "protocol": "slimproto",
       "port": 3483
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:9000/",
+      "text": "Open Lyrion's setup wizard: music folder /music, playlists /playlist. Then add players (Squeezebox, squeezelite, piCorePlayer)."
     }
   ],
   "check": {
@@ -32,5 +53,13 @@
       "Logitech Media Server"
     ]
   },
-  "notes": "JSON-RPC at /jsonrpc.js on 9000, CLI on 9090, players on 3483. Ports must stay 1:1 in Docker. Home Assistant: squeezebox."
+  "notes": "JSON-RPC at /jsonrpc.js on 9000, CLI on 9090, players on 3483. Ports must stay 1:1 in Docker. Home Assistant: squeezebox. Runs on the host network: players find it on port 3483, and 9000/9090/3483 can't be moved.",
+  "options": [
+    {
+      "name": "music_dir",
+      "label": "Your music folder",
+      "type": "path",
+      "default": "{media_dir}/music"
+    }
+  ]
 }

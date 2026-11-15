@@ -1,0 +1,8 @@
+services:
+  gerbera:
+    image: gerbera/gerbera:latest
+    network_mode: host
+    volumes:
+      - {data_dir}/gerbera:/var/run/gerbera
+      - {media_dir}:/mnt/content:ro
+    restart: unless-stopped

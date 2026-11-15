@@ -4,12 +4,33 @@
   "category": "music",
   "what": "Lightweight Subsonic-compatible music server",
   "homepage": "https://github.com/sentriz/gonic",
+  "requires": {
+    "ram_mb": 100,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "music-library",
       "protocol": "subsonic",
       "port": 4747,
       "path": "/rest/ping"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/rest/ping",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open gonic and log in as admin / admin, then change that password right away. Subsonic apps connect to http://{host}:{port}."
     }
   ],
   "check": {
@@ -26,5 +47,19 @@
     "contains": [
       "gonic"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "music_dir",
+      "label": "Your music folder",
+      "type": "path",
+      "default": "{media_dir}/music"
+    },
+    {
+      "name": "podcasts_dir",
+      "label": "Where podcasts are downloaded",
+      "type": "path",
+      "default": "{media_dir}/podcasts"
+    }
+  ]
 }

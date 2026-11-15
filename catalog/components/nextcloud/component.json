@@ -4,6 +4,10 @@
   "category": "files",
   "what": "Files, photos, calendar and contacts in one self-hosted cloud",
   "homepage": "https://nextcloud.com",
+  "requires": {
+    "ram_mb": 1000,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "files",
@@ -16,6 +20,23 @@
       "protocol": "caldav",
       "port": 80,
       "path": "/remote.php/dav"
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/status.php",
+      "timeout": 900
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Nextcloud and log in as {admin_user}. Phones: install the Nextcloud app and point it at http://{host}:{port}."
     }
   ],
   "check": {
@@ -32,5 +53,37 @@
     "contains": [
       "Nextcloud"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "admin_user",
+      "label": "Nextcloud admin login name",
+      "type": "text",
+      "default": "admin"
+    },
+    {
+      "name": "admin_password",
+      "label": "Nextcloud admin password",
+      "type": "secret",
+      "env": "ADMIN_PASSWORD",
+      "help": "You log in with this.",
+      "required": true
+    },
+    {
+      "name": "files_dir",
+      "label": "Where Nextcloud keeps everyone's files",
+      "type": "path",
+      "default": "{data_dir}/nextcloud/data",
+      "help": "On the big disk. Nextcloud owns this folder; don't point it at an existing library."
+    },
+    {
+      "name": "db_password",
+      "label": "Nextcloud database password",
+      "type": "secret",
+      "env": "DB_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    }
+  ],
+  "notes": "Three containers: Nextcloud, Postgres and Redis. Nextcloud provides port 80 by default: move it with \"ports\" if something else on the machine uses 80."
 }

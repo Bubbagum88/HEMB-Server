@@ -4,11 +4,32 @@
   "category": "automation",
   "what": "Simple automatic library transcoder",
   "homepage": "https://unmanic.app",
+  "requires": {
+    "ram_mb": 400,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "transcoder",
       "protocol": "http",
       "port": 8888
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Unmanic, set the library to /library, and pick plugins (for example: convert to H.264/AAC for old players). Try it on a test folder first: it replaces files."
     }
   ],
   "check": {
@@ -25,5 +46,23 @@
     "contains": [
       "Unmanic"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "gpu",
+      "label": "Graphics hardware for converting video while it plays",
+      "type": "choice",
+      "choices": [
+        "none",
+        "intel-amd",
+        "nvidia"
+      ],
+      "default": "none",
+      "help": "intel-amd passes /dev/dri (Intel Quick Sync, AMD); nvidia needs the NVIDIA container toolkit on the host. Then turn it on in the program's own transcoding settings.",
+      "overlay": {
+        "intel-amd": "compose.gpu-intel-amd.yaml",
+        "nvidia": "compose.gpu-nvidia.yaml"
+      }
+    }
+  ]
 }

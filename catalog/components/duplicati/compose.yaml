@@ -1,0 +1,16 @@
+services:
+  duplicati:
+    image: lscr.io/linuxserver/duplicati:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_KEY}
+      DUPLICATI__WEBSERVICE_PASSWORD: ${WEB_PASSWORD}
+    ports:
+      - "{port}:8200"
+    volumes:
+      - {data_dir}/duplicati:/config
+      - {backup_source}:/source:ro
+      - {data_dir}/duplicati/backups:/backups
+    restart: unless-stopped

@@ -4,11 +4,32 @@
   "category": "automation",
   "what": "Media requests for Plex, Emby and Jellyfin households",
   "homepage": "https://ombi.io",
+  "requires": {
+    "ram_mb": 300,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "requests",
       "protocol": "http",
       "port": 3579
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Ombi's wizard and connect your media server, then Sonarr and Radarr."
     }
   ],
   "check": {

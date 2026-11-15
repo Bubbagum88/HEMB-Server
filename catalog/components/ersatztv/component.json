@@ -4,6 +4,10 @@
   "category": "tv",
   "what": "Turns your library into scheduled 24/7 live TV channels",
   "homepage": "https://ersatztv.org",
+  "requires": {
+    "ram_mb": 500,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "live-tv",
@@ -40,6 +44,23 @@
       ]
     }
   ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open ErsatzTV, add a media source (Jellyfin, Plex, or local folders under /media), then build channels. In Jellyfin: Live TV > add tuner M3U http://{host}:{port}/iptv/channels.m3u and guide http://{host}:{port}/iptv/xmltv.xml."
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
@@ -55,5 +76,23 @@
       "ErsatzTV"
     ]
   },
-  "notes": "Channels at /iptv/channels.m3u and guide at /iptv/xmltv.xml; also emulates an HDHomeRun tuner."
+  "notes": "Channels at /iptv/channels.m3u and guide at /iptv/xmltv.xml; also emulates an HDHomeRun tuner.",
+  "options": [
+    {
+      "name": "gpu",
+      "label": "Graphics hardware for converting video while it plays",
+      "type": "choice",
+      "choices": [
+        "none",
+        "intel-amd",
+        "nvidia"
+      ],
+      "default": "none",
+      "help": "intel-amd passes /dev/dri (Intel Quick Sync, AMD); nvidia needs the NVIDIA container toolkit on the host. Then turn it on in the program's own transcoding settings.",
+      "overlay": {
+        "intel-amd": "compose.gpu-intel-amd.yaml",
+        "nvidia": "compose.gpu-nvidia.yaml"
+      }
+    }
+  ]
 }

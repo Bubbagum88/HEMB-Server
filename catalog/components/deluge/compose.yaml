@@ -1,0 +1,15 @@
+services:
+  deluge:
+    image: lscr.io/linuxserver/deluge:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+    ports:
+      - "{port}:8112"
+      - "{torrent_port}:{torrent_port}"
+      - "{torrent_port}:{torrent_port}/udp"
+    volumes:
+      - {data_dir}/deluge:/config
+      - {library_root}:/data
+    restart: unless-stopped

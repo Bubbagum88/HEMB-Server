@@ -4,11 +4,32 @@
   "category": "backup",
   "what": "Encrypted backups to cloud storage or another disk, with a web interface",
   "homepage": "https://duplicati.com",
+  "requires": {
+    "ram_mb": 400,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "backups",
       "protocol": "http",
       "port": 8200
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Duplicati, log in with the password you set, and add a backup of /source to a cloud service or another disk."
     }
   ],
   "check": {
@@ -25,5 +46,30 @@
     "contains": [
       "Duplicati"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "backup_source",
+      "label": "What to back up",
+      "type": "path",
+      "default": "{media_dir}"
+    },
+    {
+      "name": "web_password",
+      "label": "Duplicati login password",
+      "type": "secret",
+      "env": "WEB_PASSWORD",
+      "help": "You log in with this.",
+      "required": true
+    },
+    {
+      "name": "settings_key",
+      "label": "Duplicati settings encryption key",
+      "type": "secret",
+      "env": "SETTINGS_KEY",
+      "generate": true,
+      "help": "HEMB makes a random one; you never need to type it."
+    }
+  ],
+  "notes": "Same default port as MiniDLNA (8200)."
 }

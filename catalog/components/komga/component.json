@@ -4,11 +4,44 @@
   "category": "books",
   "what": "Comics and manga server with OPDS and Tachiyomi/Mihon support",
   "homepage": "https://komga.org",
+  "requires": {
+    "ram_mb": 500,
+    "docker": true
+  },
   "provides": [
     {
       "kind": "books",
       "protocol": "opds",
       "port": 25600
+    }
+  ],
+  "install": [
+    {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/komga"
+      ]
+    },
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/",
+      "timeout": 300
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Open Komga, create the admin account, and add a library for /data."
     }
   ],
   "check": {
@@ -25,5 +58,13 @@
     "contains": [
       "Komga"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "comics_dir",
+      "label": "Your comics and manga folder",
+      "type": "path",
+      "default": "{media_dir}/comics"
+    }
+  ]
 }

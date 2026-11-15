@@ -60,10 +60,16 @@ integrations. The only API HEMB talks to directly is Home Assistant's setup flow
 | Backup | Backrest (restic), Duplicati |
 | System | Glances |
 
-Every one can be **found** on the network by `hemb scan` and checked by `hemb check`. These can also be
-**installed**, most popular first: Jellyfin, Plex, Immich, Sonarr, Radarr, Prowlarr, qBittorrent (optionally behind
-a WireGuard VPN), Seerr, Navidrome, Audiobookshelf, Bazarr, Lidarr, SABnzbd, Tautulli, Kavita, Calibre-Web, Tdarr,
-plus the voice pieces, Music Assistant, Mealie, Radicale, Syncthing, Backrest and Glances. How each one speaks
+Every one can be **found** on the network by `hemb scan` and checked by `hemb check`. **45 can be installed** with
+their options, most popular first: Jellyfin, Plex, Immich, Sonarr, Radarr, Prowlarr, qBittorrent (optionally behind a
+WireGuard VPN), Seerr, Navidrome, Audiobookshelf, Bazarr, Lidarr, SABnzbd, Tautulli, Kavita, Calibre-Web, Tdarr; then
+Emby, Nextcloud, PhotoPrism, Transmission, Deluge, NZBGet, Komga, Lyrion, Jellystat, Tandoor, ErsatzTV, Tvheadend,
+Unmanic, Ombi, gonic, Owncast, Duplicati, Grocy, Gerbera; plus the voice pieces, Music Assistant, Mealie, Radicale,
+Syncthing, Backrest and Glances. Connect-only (HEMB finds and checks them but doesn't install them): Home Assistant,
+Mosquitto (a Home Assistant add-on), the Echo and its bridge, Kodi (a player app), Snapcast, Mopidy, MPD, OwnTone and
+MiniDLNA (no official container image), Tunarr, and Readarr (retired in 2025).
+
+How each one speaks
 (ports, APIs, logins): [docs/protocols.md](docs/protocols.md).
 
 Adding one: [docs/writing-components.md](docs/writing-components.md).

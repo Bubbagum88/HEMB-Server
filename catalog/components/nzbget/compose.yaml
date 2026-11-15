@@ -1,0 +1,15 @@
+services:
+  nzbget:
+    image: lscr.io/linuxserver/nzbget:latest
+    environment:
+      PUID: "{puid}"
+      PGID: "{pgid}"
+      TZ: {tz}
+      NZBGET_USER: {nzbget_user}
+      NZBGET_PASS: ${NZBGET_PASS}
+    ports:
+      - "{port}:6789"
+    volumes:
+      - {data_dir}/nzbget:/config
+      - {library_root}:/data
+    restart: unless-stopped
