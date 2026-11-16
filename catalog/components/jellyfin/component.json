@@ -79,5 +79,27 @@
         "nvidia": "compose.gpu-nvidia.yaml"
       }
     }
+  ],
+  "help": [
+    {
+      "topic": "media-folders",
+      "where": "Dashboard > Libraries > Add Media Library",
+      "steps": [
+        "Pick a content type (Movies, Shows, Music), then add a folder: browse into the media folder HEMB mounted and choose the folder for that type.",
+        "Jellyfin scans it right away; new files are picked up on its scheduled scan."
+      ]
+    },
+    {
+      "topic": "hardware-transcoding",
+      "option": "gpu",
+      "where": "Step 1: the graphics device HEMB passes to Jellyfin"
+    },
+    {
+      "topic": "hardware-transcoding",
+      "where": "Step 2: Dashboard > Playback > Transcoding > Hardware acceleration",
+      "steps": [
+        "Pick Intel QuickSync (QSV) or VA-API for Intel and AMD, NVENC for NVIDIA, then Save."
+      ]
+    }
   ]
 }

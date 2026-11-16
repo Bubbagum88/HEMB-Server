@@ -40,5 +40,32 @@
       "verb": "manual",
       "text": "Install it with the bridge's own installer: download the latest echo-stt build from this repo's Actions, then on the machine run: sudo TTS_ENGINES=piper ./install.sh (see voice/README.md)."
     }
+  ],
+  "help": [
+    {
+      "topic": "assistant-voice",
+      "where": "/etc/echo-stt.conf on {host}",
+      "steps": [
+        "Set TTS_VOICE (the default voice), TTS_SPEED (1.0 is normal, higher is faster) or TTS_PITCH (semitones; 0 is normal).",
+        "Restart it: sudo systemctl restart echo-stt-bridge",
+        "Clear Home Assistant's speech cache (Settings > Tools > Actions: tts.clear_cache) so old recordings aren't replayed.",
+        "Running the bridge's installer again puts speed and pitch back to normal."
+      ]
+    },
+    {
+      "topic": "speech-accuracy",
+      "where": "/etc/echo-stt-fixes.txt on {host}",
+      "steps": [
+        "Add a line per mishearing: wrong => right.",
+        "For a bigger model, set ENGINE=parakeet in /etc/echo-stt.conf (about 1 GB of memory, slower) and restart the bridge."
+      ]
+    },
+    {
+      "topic": "speech-engines",
+      "where": "The Echo speech bridge does both speech-to-text and voices, on {host} port 10300",
+      "steps": [
+        "Logs: journalctl -u echo-stt-bridge -f"
+      ]
+    }
   ]
 }

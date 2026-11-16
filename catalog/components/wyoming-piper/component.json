@@ -31,7 +31,7 @@
     "probe": "wyoming"
   },
   "settings": {
-    "note": "Voice and speed are picked in Home Assistant: Settings > Voice assistants"
+    "note": "Default voice is a HEMB option (hemb options wyoming-piper, or the Help tab); each assistant's voice is picked in Home Assistant: Settings > Voice assistants"
   },
   "identify": {
     "probe": "wyoming",
@@ -41,5 +41,32 @@
     "excludes": [
       "speech-to-text"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "voice",
+      "label": "Default voice",
+      "type": "text",
+      "default": "en_US-hfc_female-medium",
+      "help": "Piper voice name: language_REGION-name-quality, like en_US-lessac-medium or en_GB-alan-medium. Home Assistant can still pick any other Piper voice per assistant."
+    }
+  ],
+  "help": [
+    {
+      "topic": "assistant-voice",
+      "option": "voice",
+      "where": "Piper's default voice (Home Assistant can pick another per assistant)",
+      "steps": [
+        "Hear the voices at https://rhasspy.github.io/piper-samples/ and copy a name such as en_US-lessac-medium.",
+        "Piper downloads a new voice the first time it's used."
+      ]
+    },
+    {
+      "topic": "speech-engines",
+      "where": "Piper speaks for the assistant (text-to-speech), on {host} port 10200",
+      "steps": [
+        "To use it, pick Piper under Text-to-speech in the assistant's settings in Home Assistant."
+      ]
+    }
+  ]
 }

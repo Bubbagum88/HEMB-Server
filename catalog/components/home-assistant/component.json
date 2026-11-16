@@ -520,5 +520,70 @@
       "Home Assistant"
     ]
   },
-  "notes": "Usually already running (Home Assistant OS in a VM or on its own box); HEMB connects to it rather than installing it. Give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link."
+  "notes": "Usually already running (Home Assistant OS in a VM or on its own box); HEMB connects to it rather than installing it. Give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link.",
+  "help": [
+    {
+      "topic": "assistant-voice",
+      "where": "Settings > Voice assistants > your assistant > Text-to-speech",
+      "url": "{ha_url}/config/voice-assistants/assistants",
+      "steps": [
+        "Open the assistant your speakers use.",
+        "Under Text-to-speech, pick the language and voice; Try voice plays a sample.",
+        "Select Update.",
+        "If the old voice still plays, clear Home Assistant's speech cache: Settings > Tools > Actions, run tts.clear_cache."
+      ]
+    },
+    {
+      "topic": "speech-engines",
+      "where": "Settings > Voice assistants > your assistant",
+      "url": "{ha_url}/config/voice-assistants/assistants",
+      "steps": [
+        "Under Speech-to-text and Text-to-speech, pick the engine each one uses.",
+        "An engine shows up there once Home Assistant has its Wyoming integration (Settings > Devices & services). HEMB adds it for you when it has a Home Assistant token."
+      ]
+    },
+    {
+      "topic": "speech-accuracy",
+      "where": "Settings > Voice assistants > your assistant > Speech-to-text",
+      "url": "{ha_url}/config/voice-assistants/assistants",
+      "steps": [
+        "Check the speech-to-text language matches how you speak."
+      ]
+    },
+    {
+      "topic": "speech-accuracy",
+      "where": "Settings > Voice assistants > Expose",
+      "url": "{ha_url}/config/voice-assistants/expose",
+      "steps": [
+        "Give devices short names or aliases that don't sound alike (\"lamp\" and \"lamp two\" get mixed up).",
+        "Expose only what the assistant needs: fewer names means fewer wrong matches."
+      ]
+    },
+    {
+      "topic": "wake-word",
+      "where": "Settings > Voice assistants > your assistant > Streaming wake word",
+      "url": "{ha_url}/config/voice-assistants/assistants",
+      "steps": [
+        "With a wake word engine added, pick the engine and the word here.",
+        "Speakers that listen for the wake word themselves (most ESPHome speakers) set it on their own device page instead: Settings > Devices & services > the speaker."
+      ]
+    },
+    {
+      "topic": "assistant-abilities",
+      "where": "Settings > Voice assistants > Expose",
+      "url": "{ha_url}/config/voice-assistants/expose",
+      "steps": [
+        "Tick the devices and scripts the assistant may see and control; untick the rest."
+      ]
+    },
+    {
+      "topic": "assistant-abilities",
+      "where": "Settings > Voice assistants > your assistant > Conversation agent",
+      "url": "{ha_url}/config/voice-assistants/assistants",
+      "steps": [
+        "Pick Home Assistant for local commands only, or an AI agent for open questions.",
+        "For an AI agent, open its options and give it only the Assist tool set: voice speakers aren't admins, and the admin-only set fails for them."
+      ]
+    }
+  ]
 }

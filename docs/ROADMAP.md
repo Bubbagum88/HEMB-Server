@@ -44,6 +44,19 @@ done for any item:
 Releases are published by a person from GitHub's Releases page ([releasing.md](releasing.md)); nothing is tagged
 without asking first.
 
+### Running alongside: help and control from HEMB
+
+A "how do I…" help for each home ([help.md](help.md)) grows with the milestones rather than in a sprint of its own:
+
+- **Now:** the Help tab and `hemb howto`: help topics in the catalog, answered by the programs in the home with their
+  real addresses; Piper's voice, Whisper's model and language, and the graphics device become options HEMB can
+  change and apply from the page.
+- **S2:** help entries for "connect to existing" apps and each app's first-run steps; the catalog refresh job also
+  checks help links.
+- **S5:** read the current settings from the programs (Home Assistant's voice assistants through its API) so help
+  names what each assistant actually uses, per machine.
+- **S8:** change voice assistant settings through Home Assistant's own API from the Help tab, after a confirmation.
+
 ---
 
 ## M1: One machine, done well (v0.1.0)

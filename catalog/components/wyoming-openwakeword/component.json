@@ -38,5 +38,15 @@
     "contains": [
       "wake words"
     ]
-  }
+  },
+  "help": [
+    {
+      "topic": "wake-word",
+      "where": "openWakeWord listens on {host} port 10400",
+      "steps": [
+        "Pick it and a word under Streaming wake word in the assistant's settings in Home Assistant.",
+        "Custom words are .tflite files from the community collection; they need a custom model folder (not set up by HEMB yet)."
+      ]
+    }
+  ]
 }

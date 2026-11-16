@@ -32,12 +32,56 @@
     "probe": "wyoming"
   },
   "settings": {
-    "note": "Model and language are set in its compose file ({stack_dir}/wyoming-whisper/compose.yaml)"
+    "note": "Model and language are HEMB options: hemb options wyoming-whisper (or the Help tab), then apply"
   },
   "identify": {
     "probe": "wyoming",
     "contains": [
       "whisper"
     ]
-  }
+  },
+  "options": [
+    {
+      "name": "model",
+      "label": "Speech model",
+      "type": "choice",
+      "choices": [
+        "tiny-int8",
+        "base-int8",
+        "small-int8",
+        "medium-int8"
+      ],
+      "default": "tiny-int8",
+      "help": "Bigger understands more but is slower and needs more memory: tiny-int8 suits old machines; small-int8 is a good middle on a modern CPU."
+    },
+    {
+      "name": "language",
+      "label": "Language you speak (two letters, like en, de, es)",
+      "type": "text",
+      "default": "en",
+      "advanced": true
+    }
+  ],
+  "help": [
+    {
+      "topic": "speech-accuracy",
+      "option": "model",
+      "where": "Whisper's speech model",
+      "steps": [
+        "Try one size up and say a few commands; go back if replies get slow."
+      ]
+    },
+    {
+      "topic": "speech-accuracy",
+      "option": "language",
+      "where": "The language Whisper listens for"
+    },
+    {
+      "topic": "speech-engines",
+      "where": "Whisper turns speech into text, on {host} port 10300",
+      "steps": [
+        "To use it, pick it under Speech-to-text in the assistant's settings in Home Assistant."
+      ]
+    }
+  ]
 }

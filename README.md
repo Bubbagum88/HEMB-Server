@@ -42,6 +42,9 @@ memory cost, folders, backups, Home Assistant, passwords, review), then installs
 as `sudo hemb apply` and shows each one as it runs. Nothing changes on the machine until you press Install. After
 that the page is the **dashboard**: backups, apps, storage, the machine, steps that need you, the connections between
 apps, and an Install button for anything else in the catalog. "Change setup" reopens the wizard with your answers.
+The **Help** tab answers "how do I…" questions (change the assistant's voice, swap the speech engines, add a media
+library) for the apps actually in your home, with links to the right settings page and a "Change it here" button for
+settings HEMB controls; `hemb howto <words>` gives the same answers in a terminal ([docs/help.md](docs/help.md)).
 
 The page can change the machine, so it is locked down:
 
@@ -148,7 +151,7 @@ Adding one: [docs/writing-components.md](docs/writing-components.md).
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
-| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [writing components](docs/writing-components.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md) |
+| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md) |
 
 Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
 Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web
