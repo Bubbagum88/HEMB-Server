@@ -45,10 +45,11 @@ type Plan struct {
 	Routes   []Route
 	Warnings []string
 	Unknown  []string // component ids in the config that aren't in the catalog
+	Sys      sysinfo.Info
 }
 
 func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
-	p := &Plan{Cfg: cfg}
+	p := &Plan{Cfg: cfg, Sys: sys}
 	for _, in := range cfg.Components {
 		c, ok := cat.Get(in.ID)
 		if !ok {
@@ -167,11 +168,52 @@ func fit(nodes []*Node, sys sysinfo.Info) []string {
 		if len(req.Arch) > 0 && !contains(req.Arch, sys.Arch) {
 			w = append(w, fmt.Sprintf("%s has no build for %s (only %s)", n.Component.Name, sys.Arch, strings.Join(req.Arch, ", ")))
 		}
+		if sys.Probed {
+			w = append(w, GraphicsProblems(n, sys)...)
+		}
 	}
 	if sys.RAMMB > 0 && ram > sys.RAMMB {
 		w = append(w, fmt.Sprintf("the components installed here typically need about %d MB; this machine has %d MB", ram, sys.RAMMB))
 	}
 	return w
+}
+
+// GraphicsProblems says what's missing on this machine for the graphics choice a component was given
+// (its "gpu" option): /dev/dri for intel-amd, the NVIDIA driver and Container Toolkit for nvidia.
+func GraphicsProblems(n *Node, sys sysinfo.Info) []string {
+	g := sys.Graphics
+	switch OptionValue(n, "gpu") {
+	case "intel-amd":
+		if !g.DRI {
+			return []string{fmt.Sprintf("%s is set to use Intel/AMD graphics, but this machine has no /dev/dri (in a VM or LXC, pass the graphics device through first; otherwise set gpu=none)", n.Component.Name)}
+		}
+		if len(g.RenderNodes) == 0 {
+			return []string{fmt.Sprintf("%s is set to use Intel/AMD graphics, but /dev/dri has no render node (renderD128): the graphics driver isn't loaded", n.Component.Name)}
+		}
+	case "nvidia":
+		var w []string
+		if !g.NVIDIA {
+			w = append(w, fmt.Sprintf("%s is set to use NVIDIA graphics, but the NVIDIA driver isn't loaded on this machine", n.Component.Name))
+		}
+		if !g.NVIDIAToolkit {
+			w = append(w, fmt.Sprintf("%s is set to use NVIDIA graphics, but the NVIDIA Container Toolkit isn't installed: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html", n.Component.Name))
+		}
+		return w
+	}
+	return nil
+}
+
+// OptionValue is a component's answer for one option: the instance's own value, else the option's default.
+func OptionValue(n *Node, name string) string {
+	if v, ok := n.Instance.Vars[name]; ok {
+		return v
+	}
+	for _, o := range n.Component.Options {
+		if o.Name == name {
+			return o.Default
+		}
+	}
+	return ""
 }
 
 // Vars are the values {placeholders} in steps expand to, for one node (and its route's provider, if any).
@@ -183,6 +225,7 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 		"data_dir": c.DataDir, "media_dir": c.MediaDir, "stack_dir": c.StackDir,
 		"downloads_dir": c.DownloadsDir, "library_root": filepath.Dir(c.MediaDir),
 		"ha_url": c.HA.URL, "ha_host": hostOf(c.HA.URL),
+		"render_gid": renderGID(p.Sys),
 	}
 	for k, val := range c.Vars {
 		v[k] = val
@@ -252,6 +295,16 @@ func Expand(s string, vars map[string]string) string {
 		}
 		s = s[i+j+1:]
 	}
+}
+
+// renderGID is the group that may use the graphics render node on this machine, as read from the host. When
+// it can't be read, 44 (the video group on Debian and Ubuntu) keeps the compose file valid; the plan has
+// already warned that graphics won't work.
+func renderGID(sys sysinfo.Info) string {
+	if sys.Graphics.RenderGID > 0 {
+		return strconv.Itoa(sys.Graphics.RenderGID)
+	}
+	return "44"
 }
 
 func hostOf(u string) string {

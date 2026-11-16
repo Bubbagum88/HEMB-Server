@@ -21,10 +21,12 @@ type Info struct {
 	Flags    map[string]bool
 	Laptop   bool
 	Debian   bool // apt-based (Debian, Ubuntu, OpenMediaVault, Raspberry Pi OS)
+	Graphics Graphics
+	Probed   bool // read from a real machine (false: a zero Info, as in tests and "hemb options")
 }
 
 func Read() Info {
-	i := Info{Arch: runtime.GOARCH, Flags: map[string]bool{}}
+	i := Info{Arch: runtime.GOARCH, Flags: map[string]bool{}, Probed: true}
 	i.Hostname, _ = os.Hostname()
 	i.OS = osRelease("PRETTY_NAME")
 	if b, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
@@ -66,6 +68,12 @@ func Read() Info {
 	}
 	_, err := os.Stat("/usr/bin/apt-get")
 	i.Debian = err == nil
+	if runtime.GOOS == "linux" {
+		i.Graphics = readGraphics("/")
+		i.Graphics.NVIDIAToolkit = nvidiaToolkit()
+	} else {
+		i.Graphics.RenderGID = -1
+	}
 	return i
 }
 

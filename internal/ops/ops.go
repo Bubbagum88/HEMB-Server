@@ -123,6 +123,7 @@ type Report struct {
 	Time     time.Time     `json:"time"`
 	Nodes    []NodeStatus  `json:"nodes"`
 	Routes   []RouteStatus `json:"routes"`
+	Host     []HostCheck   `json:"host"` // this machine: Docker, free space, graphics
 	Warnings []string      `json:"warnings"`
 	Unknown  []string      `json:"unknown"`
 }
@@ -155,6 +156,11 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 			rep.Routes[i] = checkRoute(ctx, p, r, rt)
 		}(i, rt)
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		rep.Host = hostChecks(ctx, p)
+	}()
 	wg.Wait()
 	return rep
 }

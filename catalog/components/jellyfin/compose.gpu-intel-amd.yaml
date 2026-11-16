@@ -2,3 +2,7 @@ services:
   jellyfin:
     devices:
       - /dev/dri:/dev/dri
+    # Jellyfin runs as the media user, so it needs the group that owns the render node. HEMB reads that
+    # group's number from this machine (it differs between distributions, VMs and LXCs).
+    group_add:
+      - "{render_gid}"
