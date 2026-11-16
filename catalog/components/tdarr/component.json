@@ -29,7 +29,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Tdarr, add a library for /media with a transcode cache of /temp, and pick a flow (for example: convert to H.264/AAC for old players)."
+      "text": "Open Tdarr, add a library for /data/media (your {media_dir}) with a transcode cache of /temp, and pick a flow (for example: convert to H.264/AAC for old players)."
     }
   ],
   "check": {

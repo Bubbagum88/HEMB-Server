@@ -105,12 +105,19 @@ anything in the config's `vars` (global or per component). Unknown names stay vi
 
 `home` holds what setup was told: the situation (fresh, existing, reinstall, other), the network layout, the
 networks HEMB may scan, and the devices present. HEMB never scans a network that isn't listed there or named on the
-command line. `downloads_dir` sits beside `media_dir` so their parent can be mounted as `/data` everywhere.
+command line. `downloads_dir` sits beside `media_dir` so their parent can be mounted as `/data` everywhere, and the library
+is `/data/media` in every program HEMB installs; `hemb check` tests that a download hardlinks into the library.
 Install options answered for a component go in its `vars`; secrets never do (they live in `secrets/` beside the
 config, mode 0600, and reach Docker Compose through a `.env` file).
 
 `install: true` means "HEMB installs it on this machine". Everything else already exists somewhere; HEMB connects
 to it. `ports` moves an endpoint when the default is taken.
+
+**Existing Compose stacks on this machine** are found from the labels Docker Compose puts on every container
+(`com.docker.compose.project`, `.service`, `.project.working_dir`), and matched to the catalog by image. `hemb
+stacks` lists them; `hemb stacks --adopt` asks about each program it recognizes and adds the ones the person
+accepts with `stack` set (and `ports` when the stack published another port). An entry with `stack` is never
+installed or changed by HEMB, only connected to and checked. Stacks named `hemb-<id>` are HEMB's own.
 
 ## Next steps (proof of concept)
 

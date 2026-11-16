@@ -29,7 +29,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Unmanic, set the library to /library, and pick plugins (for example: convert to H.264/AAC for old players). Try it on a test folder first: it replaces files."
+      "text": "Open Unmanic, set the library to /data/media (your {media_dir}), and pick plugins (for example: convert to H.264/AAC for old players). Try it on a test folder first: it replaces files."
     }
   ],
   "check": {

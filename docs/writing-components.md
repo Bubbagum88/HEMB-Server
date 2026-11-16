@@ -44,8 +44,13 @@ needs nobody can meet), and CI runs it on every push.
     - `when: "vpn=true"` asks it only when another option has that value; `advanced` skips it during setup.
     - `required` on a secret the person sets (a login password): `apply` waits with a "needs you" step until it's set.
 11. **Folder layout**: download clients and the *arr apps mount `{library_root}:/data`, so the library is
-    `/data/media` and downloads `/data/downloads` inside every container (moves become instant renames).
+    `/data/media` and downloads `/data/downloads` inside every container (moves become instant renames and
+    hardlinks work). Programs that only read the library mount `{media_dir}:/data/media:ro`, so one path means
+    the same file everywhere (Sonarr asks Jellyfin to rescan `/data/media/tv/Show` and Jellyfin finds it).
+    Anything that writes into the library runs as the media user (`PUID`/`PGID`, `user: "{puid}:{pgid}"`, or
+    the image's own setting), so the other programs can rename and delete its files.
     Folders a container writes as a fixed user get a `run` step first: `install -d -o {puid} -g {pgid} <dir>`.
+    `go test ./catalog` enforces all of this (`catalog/layout_test.go`, with the few exceptions and why).
 12. **Starting configs and checks**: a program that reads a config file at first start can get one from a `template`
     step with `"once": true` (written only when the file doesn't exist, so the program's own changes are kept;
     Backrest's `config.json` is the example). A `run` step with `text` is a check the person can fix (`mountpoint`
@@ -53,6 +58,12 @@ needs nobody can meet), and CI runs it on every push.
     `"when": "option=value"` (or `option!=value`) runs a step only for some answers.
     A secret a program needs in a file of its own goes through a one-off container in the compose file that reads it
     from the environment and exits before the program starts (Radicale's login file), never through a template.
+13. **Graphics**: a `gpu` choice option (`none`, `intel-amd`, `nvidia`) with an overlay per choice. The
+    intel-amd overlay passes `/dev/dri` and, when the program runs as the media user, adds `{render_gid}`: the
+    group that owns the render node, read from the machine at plan time (`group_add` for images that take
+    `user:`, or the image's own setting, like Emby's `GIDLIST`). Never hard-code the number: it differs between
+    distributions, VMs and LXCs. The plan warns when the machine lacks `/dev/dri`, the NVIDIA driver or the
+    NVIDIA Container Toolkit for the choice made.
 
 13. **help**: where this program keeps the settings people ask about ("change the voice", "add a library"), each
     entry tied to a topic in `catalog/help/topics.json`, with the page to open and the steps in the program's own
@@ -61,9 +72,14 @@ needs nobody can meet), and CI runs it on every push.
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).
 
+Images and homepages move. Every Monday the catalog refresh workflow runs `go run ./cmd/catalog-check`, which
+asks each registry for every image's manifest and each homepage for its page, and opens an issue ("Catalog refresh:
+an image or homepage moved") when one is gone. Run it yourself after changing an image name.
+
 ## Rules
 
 - Official images and sources only; no mirrors.
-- Compose files use `{data_dir}/<id>` for the program's data and `{media_dir}` (read-only where possible) for media.
+- Compose files use `{data_dir}/<id>` for the program's data and `{media_dir}` at `/data/media` (read-only where
+  possible) for media.
 - `manual` text says exactly what to click, in that program's own words.
 - No secrets in the manifest; ask for them through config `vars` (the web setup will prompt).

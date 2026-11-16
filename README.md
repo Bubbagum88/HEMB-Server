@@ -15,9 +15,16 @@ hemb setup         start here: asks what the situation is (fresh install, existi
 hemb scan          find what's already running on the networks you listed
 hemb add <id>      add a program and answer its install options (folders, graphics, VPN, accounts)
 hemb options <id>  see or change them later:  hemb options plex gpu=intel-amd
+hemb stacks        Docker Compose projects already on this machine and the programs HEMB knows in them;
+                   --adopt connects HEMB to them, one yes at a time, without changing them
 hemb plan          the routes between them (who talks to whom, in which protocol)
+hemb howto <words> where to change things in your apps, for this home:  hemb howto change the voice
 sudo hemb apply    install what's marked for this machine, wire every route
-hemb check         test every route; names the broken link and where to fix it
+hemb check         test this machine (Docker and Compose v2, free space, graphics, downloads that hardlink
+                   into the library), every program and
+                   every route; names the broken link and where to fix it
+hemb machine       what this machine is: CPU, Docker (rootful or rootless), graphics and the render
+                   group's number, free space where your folders go
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```
@@ -151,7 +158,7 @@ Adding one: [docs/writing-components.md](docs/writing-components.md).
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
-| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md) |
+| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [research notes](docs/research/README.md) |
 
 Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
 Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web

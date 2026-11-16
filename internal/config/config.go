@@ -54,6 +54,7 @@ type Instance struct {
 	ID      string            `json:"id"`
 	Host    string            `json:"host,omitempty"`    // empty or "local": this machine
 	Install bool              `json:"install,omitempty"` // HEMB installs it here (otherwise it already exists)
+	Stack   string            `json:"stack,omitempty"`   // the Compose project it runs in, found by hemb stacks: HEMB connects to it and never changes that stack
 	Use     map[string]string `json:"use,omitempty"`     // pick a provider for a need: {"tts": "piper"}
 	Ports   map[string]int    `json:"ports,omitempty"`   // move an endpoint: {"stt": 10301}
 	Vars    map[string]string `json:"vars,omitempty"`
@@ -116,6 +117,9 @@ func (c Config) Validate() error {
 			errs = append(errs, "component "+in.ID+" listed twice")
 		}
 		seen[in.ID] = true
+		if in.Stack != "" && in.Install {
+			errs = append(errs, "component "+in.ID+": it runs in the Compose project "+in.Stack+", which HEMB doesn't change: remove install or stack")
+		}
 		if in.Install && !in.Local() {
 			errs = append(errs, "component "+in.ID+": install is only for this machine (remove host or install)")
 		}

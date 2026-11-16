@@ -17,6 +17,19 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/kavita",
+        "{books_dir}"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },

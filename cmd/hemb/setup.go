@@ -206,6 +206,9 @@ func saveHome(in *bufio.Reader, path string, c config.Config) error {
 		return err
 	}
 	fmt.Println("Saved. Next: hemb add <id> for each program (hemb catalog lists them), then hemb check.")
+	if c.Home != nil && c.Home.Kind == "existing" {
+		fmt.Println("Programs already running here in Docker Compose: hemb stacks --adopt connects HEMB to them without changing them.")
+	}
 	return nil
 }
 

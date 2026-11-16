@@ -1,6 +1,7 @@
 services:
   gonic:
     image: sentriz/gonic:latest
+    user: "{puid}:{pgid}"
     environment:
       TZ: {tz}
     ports:

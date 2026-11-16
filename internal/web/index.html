@@ -231,12 +231,14 @@ function render(st) {
     '<div class="empty">Everything HEMB can install is already here.</div>';
 
   if (!rep) return;
-  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter((n) => n.checked && !n.result.ok).length;
+  const hostBad = (rep.host || []).filter((h) => !h.ok);
+  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter((n) => n.checked && !n.result.ok).length + hostBad.length;
   const ov = $("overall");
   ov.className = "pill " + (broken ? "bad" : needs.length ? "warn" : "ok");
   ov.textContent = broken ? broken + " need attention" : needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " need you" : "✓ All good";
 
-  const w = (rep.warnings || []).concat((rep.unknown || []).map((u) => "Not in the catalog: " + u));
+  const w = hostBad.map((h) => "This machine: " + h.name + ": " + h.detail + (h.fix ? " (fix: " + h.fix + ")" : ""))
+    .concat(rep.warnings || [], (rep.unknown || []).map((u) => "Not in the catalog: " + u));
   $("warnings").hidden = !w.length;
   $("warnings").innerHTML = w.map((x) => '<div class="warnbox">' + esc(x) + "</div>").join("");
 

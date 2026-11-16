@@ -7,7 +7,7 @@ Every sprint has a goal, a short list of items and a "done when" line that can b
 promises: when a sprint slips, the next one moves, and the sprint log at the bottom says why.
 
 Inputs: the [design](design.md), the "Next" list in the [README](../README.md), the open items in the
-[Awexa runbook](awexa-setup.md), and the 2026-11-16 research on how people run home servers (most run Docker; 80%
+[Awexa runbook](awexa-setup.md), and the 2026-11-16 [research on how people run home servers](research/deployment-setups-2026-11-16.md) (most run Docker; 80%
 use two or more machines; Proxmox 45%, Home Assistant OS 29%, TrueNAS 19%, Unraid and Synology about 10% each). That
 research gives the platform order used below: one Linux Docker machine done well first, then several machines with
 Home Assistant OS as something HEMB connects to, then Proxmox, then the NAS systems, then Windows and Mac, native
@@ -91,7 +91,7 @@ Goal: HEMB fits into a machine that already runs things, and the real-world test
   a Home Assistant add-on). This is the base for multi-machine, Home Assistant OS, Proxmox and migrate later.
 - **Network mode per component:** host networking for programs that need discovery (Music Assistant, DLNA, Wyoming
   satellites), bridge for the rest.
-- **Field-test kit:** `docs/field-test.md`, a checklist for the home network (Home Assistant VM, Echo speech bridge,
+- **Field-test kit:** [`docs/field-test.md`](field-test.md), a checklist for the home network (Home Assistant VM, Echo speech bridge,
   the Echo) and for the fresh install on the rebuilt media server, with what to record when something fails.
 - **Catalog refresh job:** a scheduled workflow that checks every image and URL in the catalog and opens an issue
   when one moves.

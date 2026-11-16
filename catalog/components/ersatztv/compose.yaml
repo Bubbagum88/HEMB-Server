@@ -7,7 +7,7 @@ services:
       - "{port}:8409"
     volumes:
       - {data_dir}/ersatztv:/config
-      - {media_dir}:/media:ro
+      - {media_dir}:/data/media:ro
     tmpfs:
       - /transcode
     restart: unless-stopped

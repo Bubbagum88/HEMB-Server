@@ -133,7 +133,7 @@ func diskUsage(mediaDir, dataDir string) []Disk {
 		if p == "" {
 			continue
 		}
-		size, free, dev, ok := statDisk(p)
+		size, free, dev, ok := sysinfo.Disk(p)
 		if !ok || size == 0 || seen[dev] {
 			continue
 		}
@@ -144,19 +144,4 @@ func diskUsage(mediaDir, dataDir string) []Disk {
 }
 
 // existingParent: the folder itself, or the nearest parent that exists (setup may not have made it yet).
-func existingParent(p string) string {
-	for p != "" {
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			return p
-		}
-		i := strings.LastIndex(strings.TrimRight(p, "/"), "/")
-		if i <= 0 {
-			if _, err := os.Stat("/"); err == nil {
-				return "/"
-			}
-			return ""
-		}
-		p = p[:i]
-	}
-	return ""
-}
+var existingParent = sysinfo.ExistingParent

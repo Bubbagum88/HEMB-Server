@@ -23,12 +23,14 @@
     {
       "verb": "wait-for",
       "probe": "http",
-      "timeout": 120
+      "timeout": 120,
+      "path": "/api/4/status"
     }
   ],
   "check": {
     "verb": "test",
-    "probe": "http"
+    "probe": "http",
+    "path": "/api/4/status"
   },
   "settings": {
     "url": "http://{host}:61208/"

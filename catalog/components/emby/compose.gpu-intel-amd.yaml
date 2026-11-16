@@ -2,3 +2,7 @@ services:
   emby:
     devices:
       - /dev/dri:/dev/dri
+    environment:
+      # Emby's image takes extra groups in GIDLIST; the render node's group (read from this machine) lets it
+      # use the graphics hardware.
+      GIDLIST: "{pgid},{render_gid}"
