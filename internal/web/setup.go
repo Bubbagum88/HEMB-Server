@@ -459,7 +459,7 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		if target != "share" && target != "usb" && target != "sftp" {
 			target = "share"
 		}
-		var paths, inc []string
+		var paths, quoted, inc []string
 		for _, k := range []string{"photos", "homevideos", "music", "movies", "tv"} {
 			if containsStr(ans.Backups.Include, k) {
 				paths = append(paths, backupFolders[k])
@@ -467,13 +467,30 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			}
 		}
 		paths = append(paths, "/hemb-data") // app settings, recipes, calendars: always
+		for _, p := range paths {
+			quoted = append(quoted, strconv.Quote(p))
+		}
 		loc := strings.TrimSpace(ans.Backups.Location)
-		if strings.ContainsAny(loc, "\r\n{}") {
+		if strings.ContainsAny(loc, "\r\n{}\"") {
 			return cfg, errors.New("the backup location has characters HEMB can't use")
 		}
+		// backup_dir is the folder on this machine Backrest writes to (mounted as /backup in its container):
+		// the drive itself, or where the shared folder is mounted. Backrest's starting config points there.
+		dir := in.Vars["backup_dir"]
+		switch {
+		case target == "usb":
+			dir = filepath.Clean(loc)
+			if !strings.HasPrefix(loc, "/") || strings.Contains(loc, "..") || dir == "/" {
+				return cfg, errors.New("write the USB drive's folder as a full path, like /mnt/backup")
+			}
+		case dir == "":
+			dir = defaultShareMount
+		}
 		in.Vars["backup_target"], in.Vars["backup_location"], in.Vars["backup_include"] = target, loc, strings.Join(inc, ",")
+		in.Vars["backup_dir"] = dir
 		in.Vars["backup_paths"] = strings.Join(paths, ", ")
-		in.Vars["backup_to"] = describeTarget(target, loc)
+		in.Vars["backup_paths_json"] = strings.Join(quoted, ", ")
+		in.Vars["backup_to"] = describeTarget(target, loc, dir)
 		kept = append(kept, in)
 	}
 	if ans.HA.Enabled {
@@ -490,11 +507,14 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 	return cfg, cfg.Validate()
 }
 
-func describeTarget(target, loc string) string {
+// defaultShareMount is where the instructions ask for a shared folder to be mounted.
+const defaultShareMount = "/mnt/hemb-backup"
+
+func describeTarget(target, loc, dir string) string {
 	switch target {
 	case "usb":
 		if loc != "" {
-			return "the USB drive at " + loc + " (Backrest sees drives mounted under /mnt)"
+			return "the USB drive at " + loc
 		}
 		return "a USB drive plugged into this machine"
 	case "sftp":
@@ -504,9 +524,9 @@ func describeTarget(target, loc string) string {
 		return "another Linux machine over SFTP"
 	default:
 		if loc != "" {
-			return "the shared folder " + loc + " (mount it under /mnt on this machine first)"
+			return "the shared folder " + loc + " (mounted at " + dir + " on this machine)"
 		}
-		return "a shared folder on another computer (mount it under /mnt on this machine first)"
+		return "a shared folder on another computer (mounted at " + dir + " on this machine)"
 	}
 }
 

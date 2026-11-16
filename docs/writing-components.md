@@ -46,6 +46,13 @@ needs nobody can meet), and CI runs it on every push.
 11. **Folder layout**: download clients and the *arr apps mount `{library_root}:/data`, so the library is
     `/data/media` and downloads `/data/downloads` inside every container (moves become instant renames).
     Folders a container writes as a fixed user get a `run` step first: `install -d -o {puid} -g {pgid} <dir>`.
+12. **Starting configs and checks**: a program that reads a config file at first start can get one from a `template`
+    step with `"once": true` (written only when the file doesn't exist, so the program's own changes are kept;
+    Backrest's `config.json` is the example). A `run` step with `text` is a check the person can fix (`mountpoint`
+    before backing up to a drive): if it fails, it's a "needs you" step with that text and the later steps wait.
+    `"when": "option=value"` (or `option!=value`) runs a step only for some answers.
+    A secret a program needs in a file of its own goes through a one-off container in the compose file that reads it
+    from the environment and exits before the program starts (Radicale's login file), never through a template.
 
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).

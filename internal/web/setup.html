@@ -132,10 +132,8 @@ const NAMES = ["Welcome", "Purpose", "Apps", "Storage", "Backups", "Smart home",
 const SYSTEM_MB = 600;
 const PRESETS = [
   { id: "media", name: "Media server", what: "Movies, TV, music and home videos with Jellyfin", apps: ["jellyfin", "glances"] },
-  // Radicale (shared calendars) belongs in the family hub, but its manifest still needs its login in hemb.json
-  // and htpasswd on the host; it joins the preset once that's fixed. It is under "More apps" meanwhile.
-  { id: "family", name: "Family hub", what: "Media, recipes and phone photo backup", apps: ["jellyfin", "mealie", "syncthing", "glances"] },
-  { id: "everything", name: "Everything", what: "Family hub plus audiobooks and podcasts", apps: ["jellyfin", "mealie", "syncthing", "glances", "audiobookshelf"] },
+  { id: "family", name: "Family hub", what: "Media, recipes, shared calendars and phone photo backup", apps: ["jellyfin", "mealie", "radicale", "syncthing", "glances"] },
+  { id: "everything", name: "Everything", what: "Family hub plus audiobooks and podcasts", apps: ["jellyfin", "mealie", "radicale", "syncthing", "glances", "audiobookshelf"] },
   { id: "custom", name: "Custom", what: "Pick each app yourself", apps: null },
 ];
 const INCLUDES = [["photos", "Photos"], ["homevideos", "Home videos"], ["music", "Music"], ["movies", "Movies"], ["tv", "TV"]];
@@ -284,19 +282,19 @@ function vBackups() {
   const b = S.backups;
   let where = "";
   if (b.enabled && b.target === "share") {
-    where = '<div class="fields"><label class="f">Shared folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="//desktop/HEMB-Backup" spellcheck="false"></label>' +
+    where = '<div class="fields"><label class="f">Shared folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="//desktop/HEMB-Backup" spellcheck="false"><span class="h">Mount it at /mnt/hemb-backup on this machine (for example with a line in /etc/fstab). HEMB waits until it is mounted there.</span></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="test-share">Test connection</button></div></div>';
   } else if (b.enabled && b.target === "sftp") {
     where = '<div class="fields"><label class="f">Address<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="me@backup-box:/srv/backups/hemb" spellcheck="false"></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="test-sftp">Test connection</button></div></div>';
   } else if (b.enabled && b.target === "usb") {
     where = '<div class="fields"><label class="f">Drive folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="/mnt/backup" spellcheck="false">' +
-      '<span class="h">Plug the drive in and mount it under /mnt so Backrest can see it.</span></label>' +
+      '<span class="h">Plug the drive in and mount it (for example under /mnt). HEMB waits until it is mounted, so backups never land on this machine's own drive.</span></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="drives">Find drives</button></div></div>' +
       (S.drives ? (S.drives.length ? '<div class="chips">' + S.drives.map((d) => '<button type="button" class="chip" data-drive="' + esc(d) + '">' + esc(d) + "</button>").join("") + "</div>" : '<div class="muted">Nothing is mounted under /media or /mnt yet.</div>') : "");
   }
   const test = S.test && S.test.target === b.target ? (S.test.ok ? note("ok", "Connected · " + esc(S.test.detail)) : S.test.busy ? '<div class="muted">Testing…</div>' : note("bad", "Couldn't reach it: " + esc(S.test.detail))) : "";
-  return '<div class="step"><div><h1>Backups</h1><p class="lead">Every night a copy of what changed goes somewhere else, encrypted. HEMB installs Backrest for this; right after installing, one step connects it to the place you pick here.</p></div>' +
+  return '<div class="step"><div><h1>Backups</h1><p class="lead">Every night a copy of what changed goes somewhere else, encrypted. HEMB installs Backrest for this and sets it up to back up to the place you pick here.</p></div>' +
     '<label class="check"><input type="checkbox" data-toggle="backups"' + (b.enabled ? " checked" : "") + ">Back up this server</label>" +
     (!b.enabled ? note("warn", "Without backups, a failed drive loses everything on it.") :
     '<div class="cards">' + TARGETS.map((t) => '<button type="button" class="card small" data-target="' + t.id + '" aria-pressed="' + (b.target === t.id) + '"><span class="n">' + t.name + '</span><span class="w">' + t.what + "</span></button>").join("") + "</div>" +
@@ -329,7 +327,7 @@ function vPasswords() {
     if (info.backup_password_set) {
       parts.push(note("ok", "A backup password is already saved on this machine. Keep using it."));
     } else {
-      parts.push('<div class="pw"><div class="n">Backup password: save this now</div><div class="w">Your backups are encrypted with it. If this machine dies and the password is lost, the backups can never be opened. You\'ll enter it once in Backrest.</div>' +
+      parts.push('<div class="pw"><div class="n">Backup password: save this now</div><div class="w">Your backups are encrypted with it. If this machine dies and the password is lost, the backups can never be opened. HEMB gives it to Backrest for you (for a backup over SSH, you paste it into Backrest once).</div>' +
         '<div class="row"><code class="secret" id="pwText">' + (S.pwShow ? esc(S.backupPassword) : "••••-••••-••••-••••-••••") + "</code>" +
         '<button type="button" class="btn" data-action="pw-show">' + (S.pwShow ? "Hide" : "Show") + '</button><button type="button" class="btn" data-action="pw-copy">' + (S.pwCopied ? "Copied" : "Copy") + "</button></div>" +
         '<label class="check"><input type="checkbox" data-toggle="pwSaved"' + (S.pwSaved ? " checked" : "") + ">I saved it in my password manager</label></div>");

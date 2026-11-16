@@ -17,6 +17,22 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "when": "backup_target!=sftp",
+      "cmd": [
+        "mountpoint",
+        "{backup_dir}"
+      ],
+      "text": "Backups go to {backup_to}, but nothing is mounted at {backup_dir} yet, so HEMB waits rather than fill this machine's own drive. Plug in or mount it there (for a shared folder, for example with a line in /etc/fstab), then run apply again."
+    },
+    {
+      "verb": "template",
+      "when": "backup_target!=sftp",
+      "once": true,
+      "file": "config.json",
+      "dest": "{data_dir}/backrest/config/config.json"
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -27,8 +43,9 @@
     },
     {
       "verb": "manual",
+      "when": "backup_target=sftp",
       "url": "http://{host}:9898/",
-      "text": "Open Backrest: add a repository on {backup_to} (never this machine's own drive), with the backup password from setup (or a new one: save it in your password manager). Then add a plan that backs up {backup_paths} nightly at 3:30, keeps 7 daily, 4 weekly and 6 monthly copies, and runs a weekly check."
+      "text": "Backrest reaches {backup_to} with an SSH key: follow Backrest's SSH remote guide to make one in {data_dir}/backrest/ssh and add it to the other machine's authorized_keys. Then open Backrest, add a repository at sftp:{backup_location} with the backup password from setup, and add a plan that backs up {backup_paths} nightly at 3:30, keeps 7 daily, 4 weekly and 6 monthly copies, and runs a weekly check."
     }
   ],
   "check": {
@@ -45,22 +62,63 @@
       "Backrest"
     ]
   },
-  "notes": "Backrest can call a Home Assistant webhook after each backup (Settings > hooks) so Awexa can report failures.",
+  "notes": "For a drive or a mounted shared folder, HEMB writes Backrest's starting config (config.json, Backrest's own format) before the first start: a repository in {backup_dir}/{server_name} that Backrest initializes itself, and a nightly plan. It writes it only when Backrest has no config yet; after that the settings are Backrest's. The backup password is never in that file: the repository reads it from the container's environment (${BACKREST_REPO_PASSWORD}, from the .env file). Backrest asks for a login the first time its page opens. It can call a Home Assistant webhook after each backup (Settings > hooks) so Awexa can report failures.",
   "options": [
     {
-      "name": "backup_to",
-      "label": "Where backups go, in words (used in the instructions for connecting Backrest)",
+      "name": "backup_target",
+      "label": "Where backups go",
+      "type": "choice",
+      "choices": [
+        "usb",
+        "share",
+        "sftp"
+      ],
+      "default": "usb",
+      "help": "usb: a drive plugged into this machine. share: a shared folder on another computer, mounted on this machine. sftp: another Linux machine over SSH."
+    },
+    {
+      "name": "backup_dir",
+      "label": "Folder on this machine where the backup drive or shared folder is mounted (usb and share)",
+      "type": "path",
+      "default": "/mnt/hemb-backup",
+      "help": "It must be a mount point: HEMB won't start backups onto this machine's own drive."
+    },
+    {
+      "name": "backup_location",
+      "label": "SSH address of the other machine, like me@backup-box:/srv/backups/hemb",
       "type": "text",
-      "default": "another computer or drive",
+      "default": "",
+      "when": "backup_target=sftp"
+    },
+    {
+      "name": "repo_password",
+      "label": "Backup password (encrypts the backups; keep a copy in your password manager)",
+      "type": "secret",
+      "env": "BACKREST_REPO_PASSWORD",
+      "required": true,
+      "help": "If this machine dies and the password is lost, the backups can never be opened."
+    },
+    {
+      "name": "backup_to",
+      "label": "Where backups go, in words (used in the instructions)",
+      "type": "text",
+      "default": "the backup drive",
       "advanced": true
     },
     {
       "name": "backup_paths",
-      "label": "Folders to back up, as Backrest sees them",
+      "label": "Folders to back up, as Backrest sees them, in words",
       "type": "text",
       "default": "/media/photos, /media/home-videos, /media/music and /hemb-data",
       "advanced": true,
       "help": "/media is the media folder and /hemb-data the app settings folder, both read-only inside Backrest."
+    },
+    {
+      "name": "backup_paths_json",
+      "label": "The same folders as a JSON list, for Backrest's config",
+      "type": "text",
+      "default": "\"/media/photos\", \"/media/home-videos\", \"/media/music\", \"/hemb-data\"",
+      "advanced": true
     }
   ]
 }

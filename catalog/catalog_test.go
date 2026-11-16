@@ -35,3 +35,14 @@ func TestProviders(t *testing.T) {
 		t.Fatalf("tts/wyoming providers: %v", got)
 	}
 }
+
+func TestStepWhen(t *testing.T) {
+	vars := map[string]string{"backup_target": "usb"}
+	cases := map[string]bool{"": true, "backup_target=usb": true, "backup_target=sftp": false,
+		"backup_target!=sftp": true, "backup_target!=usb": false}
+	for when, want := range cases {
+		if got := (Step{When: when}).Applies(vars); got != want {
+			t.Errorf("when %q with %v: got %v, want %v", when, vars, got, want)
+		}
+	}
+}

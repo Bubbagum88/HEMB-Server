@@ -81,8 +81,22 @@ the config, like `ha-token`.
 |---|---|---|---|---|---|
 | **Mealie** | 9000 (UI and API on one port since v1; older installs had 3000 + 9000) | REST `/api` (OpenAPI at `/docs`) | `Authorization: Bearer <long-lived token>` (Profile → API Tokens) | `GET /api/app/about` → `version` *(confirm it needs no login)* | `mealie` |
 | **Tandoor** | 8080 | REST `/api` | token | *(to research)* | none |
-| **Radicale** | 5232 | CalDAV/CardDAV | htpasswd basic auth | `GET /.web/` page says Radicale | `caldav` |
+| **Radicale** | 5232 | CalDAV/CardDAV | htpasswd basic auth (bcrypt file; HEMB writes it from a one-off `httpd:2.4-alpine` container) | `GET /.web/` page says Radicale | `caldav` |
 | **Baïkal** | 80 | CalDAV/CardDAV | digest/basic | *(to research)* | `caldav` |
+
+### Backups
+
+| Program | Ports | API | Auth | No-login identify / check | HA integration |
+|---|---|---|---|---|---|
+| **Backrest** | 9898 | Connect RPC (`POST /v1.Backrest/<Method>`, JSON); config in `config.json` (`BACKREST_CONFIG`), format in `proto/v1/config.proto` | none until a user is made (the page asks on first visit), then a login | `GET /` page says Backrest | none (hooks can call an HA webhook) |
+
+Backrest facts HEMB relies on (checked against release 1.14.1, Nov 2026): it reads `config.json` at start; `version`
+4 or later is accepted (older formats migrate up); a repository needs `guid` or `autoInitialize: true`, and
+auto-initialize runs at start and **stops Backrest from starting if it fails** (so HEMB writes the config only once the
+drive is mounted); repository `env` entries expand `${VAR}` from Backrest's own environment, so
+`RESTIC_PASSWORD=${BACKREST_REPO_PASSWORD}` keeps the password out of the file. Don't set `RESTIC_PASSWORD` itself in
+the container: in recent releases a repository password plus that variable stops Backrest at start (issue 1139). The
+`latest` image is Alpine with `openssh` and `rclone`; SSH keys go in `/root/.ssh`.
 
 ### Voice (already in the catalog)
 

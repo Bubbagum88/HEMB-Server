@@ -220,7 +220,8 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 // secret only ever reaches the .env file the install verb writes, never an expanded file.
 func SecretKey(env string) string { return "\x00env:" + env }
 
-// Expand replaces {name} with vars[name]; unknown names stay as they are (so they're visible).
+// Expand replaces {name} with vars[name]; unknown names stay as they are (so they're visible). It works inside
+// JSON and YAML: {"a": {host}} expands the {host}.
 func Expand(s string, vars map[string]string) string {
 	if !strings.Contains(s, "{") {
 		return s
@@ -236,6 +237,11 @@ func Expand(s string, vars map[string]string) string {
 		if j < 0 {
 			b.WriteString(s)
 			return b.String()
+		}
+		// a name never holds a brace: in nested text (a JSON template) the name starts at the last { before the }
+		if k := strings.LastIndexByte(s[i:i+j], '{'); k > 0 {
+			b.WriteString(s[:i+k])
+			s, i, j = s[i+k:], 0, j-k
 		}
 		key := s[i+1 : i+j]
 		if val, ok := vars[key]; ok && !strings.ContainsAny(key, " \n\t\"") {

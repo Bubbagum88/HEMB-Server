@@ -53,9 +53,12 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		}
 		vars := p.Vars(n, nil, nil)
 		for i, s := range n.Component.Install {
+			if !s.Applies(vars) {
+				continue
+			}
 			o := r.Run(ctx, n.Component, s, vars)
 			emit(StepResult{n.Component.ID, fmt.Sprintf("install step %d (%s)", i+1, s.Verb), o})
-			if o.Status == verbs.Failed {
+			if o.Status == verbs.Failed || o.Waits {
 				break // later steps depend on earlier ones
 			}
 		}
@@ -69,9 +72,12 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		ep := rt.Endpoint
 		vars := p.Vars(rt.Consumer, rt.Provider, &ep)
 		for _, s := range rt.Need.Link {
+			if !s.Applies(vars) {
+				continue
+			}
 			o := r.Run(ctx, rt.Consumer.Component, s, vars)
 			emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), o})
-			if o.Status == verbs.Failed {
+			if o.Status == verbs.Failed || o.Waits {
 				break
 			}
 		}

@@ -1,8 +1,25 @@
 services:
+  # Writes Radicale's login file (a bcrypt hash) from the password in .env, then exits. It changes the file only
+  # when the login doesn't match, so the password never sits in hemb.json and the host needs no htpasswd.
+  radicale-login:
+    image: httpd:2.4-alpine
+    environment:
+      CALENDAR_USER: "{calendar_user}"
+      CALENDAR_PASSWORD: ${CALENDAR_PASSWORD}
+    entrypoint:
+      - sh
+      - -c
+      - printf '%s\n' "$$CALENDAR_PASSWORD" | htpasswd -iv /config/users "$$CALENDAR_USER" 2>/dev/null || printf '%s\n' "$$CALENDAR_PASSWORD" | htpasswd -iBc /config/users "$$CALENDAR_USER"
+    volumes:
+      - {data_dir}/config/radicale:/config
+    restart: "no"
   radicale:
     image: tomsquest/docker-radicale
     ports: ["5232:5232"]
     volumes:
       - {data_dir}/config/radicale:/config:ro
       - {data_dir}/radicale:/data
+    depends_on:
+      radicale-login:
+        condition: service_completed_successfully
     restart: unless-stopped

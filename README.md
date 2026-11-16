@@ -163,10 +163,10 @@ home setup.
 Next:
 - **Real-world test** on the home network (Home Assistant VM, Echo speech bridge, the Echo) and a fresh install on
   the rebuilt media server.
-- **Web wizard, part two:** finding what already runs on the network (the scan questions `hemb setup` asks), and
-  setting up the backup location in Backrest automatically instead of as a step that needs you.
-- **Radicale's login** as a proper secret option (today it is read from the config's vars and needs `htpasswd` on the
-  host), so shared calendars can join the wizard's Family hub.
+- **Web wizard, part two:** finding what already runs on the network (the scan questions `hemb setup` asks).
+- **Backups to a shared folder or over SSH without a manual step:** Backrest is set up automatically for a USB drive
+  or a shared folder once it is mounted; HEMB could also mount the share (with its login kept as a secret) and make
+  the SSH key for an SFTP backup.
 - **Recovery after a power cut:** check that every piece comes back by itself: services enabled at boot, VMs set to
   autostart, and a warning for a server with no battery or UPS.
 - **Discovery beyond port scans** (mDNS, SSDP) so speakers, TVs and Cast devices show up as players.
