@@ -181,3 +181,38 @@ func mustCatalog(t *testing.T) *catalog.Catalog {
 	}
 	return cat
 }
+
+func TestGraphicsFromTheHost(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jf := config.Instance{ID: "jellyfin", Install: true, Vars: map[string]string{"gpu": "intel-amd"}}
+	withGPU := sysinfo.Info{Probed: true, Graphics: sysinfo.Graphics{DRI: true, RenderNodes: []string{"/dev/dri/renderD128"}, RenderGID: 993}}
+	p := Build(home(jf), cat, withGPU)
+	if w := strings.Join(p.Warnings, "\n"); strings.Contains(w, "graphics") {
+		t.Fatalf("unexpected graphics warning: %s", w)
+	}
+	if got := p.Vars(p.Nodes[0], nil, nil)["render_gid"]; got != "993" {
+		t.Fatalf("render_gid = %q, want the host's 993", got)
+	}
+
+	p = Build(home(jf), cat, sysinfo.Info{Probed: true, Graphics: sysinfo.Graphics{RenderGID: -1}})
+	if w := strings.Join(p.Warnings, "\n"); !strings.Contains(w, "no /dev/dri") {
+		t.Fatalf("want a no /dev/dri warning, got %q", w)
+	}
+	if got := p.Vars(p.Nodes[0], nil, nil)["render_gid"]; got != "44" {
+		t.Fatalf("render_gid fallback = %q", got)
+	}
+
+	jf.Vars["gpu"] = "nvidia"
+	p = Build(home(jf), cat, sysinfo.Info{Probed: true, Graphics: sysinfo.Graphics{NVIDIA: true}})
+	if w := strings.Join(p.Warnings, "\n"); !strings.Contains(w, "Container Toolkit") {
+		t.Fatalf("want a toolkit warning, got %q", w)
+	}
+
+	// a plan built without reading a machine (tests, hemb options) never warns about its graphics
+	if p := Build(home(jf), cat, sysinfo.Info{}); strings.Contains(strings.Join(p.Warnings, "\n"), "NVIDIA") {
+		t.Fatal("warned about graphics on an unread machine")
+	}
+}

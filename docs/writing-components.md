@@ -53,6 +53,12 @@ needs nobody can meet), and CI runs it on every push.
     `"when": "option=value"` (or `option!=value`) runs a step only for some answers.
     A secret a program needs in a file of its own goes through a one-off container in the compose file that reads it
     from the environment and exits before the program starts (Radicale's login file), never through a template.
+13. **Graphics**: a `gpu` choice option (`none`, `intel-amd`, `nvidia`) with an overlay per choice. The
+    intel-amd overlay passes `/dev/dri` and, when the program runs as the media user, adds `{render_gid}`: the
+    group that owns the render node, read from the machine at plan time (`group_add` for images that take
+    `user:`, or the image's own setting, like Emby's `GIDLIST`). Never hard-code the number: it differs between
+    distributions, VMs and LXCs. The plan warns when the machine lacks `/dev/dri`, the NVIDIA driver or the
+    NVIDIA Container Toolkit for the choice made.
 
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).

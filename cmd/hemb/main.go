@@ -74,8 +74,7 @@ func main() {
 	case "link":
 		err = cmdLink(path, args)
 	case "machine":
-		i := sysinfo.Read()
-		fmt.Printf("%s: %s, %d cores, %d MB RAM, %s, %s (x86-64-v2: %v)\n", i.Hostname, i.CPUModel, i.Cores, i.RAMMB, i.Arch, i.OS, i.X86V2())
+		cmdMachine(path)
 	case "version", "--version":
 		fmt.Println("hemb", version)
 	case "help", "-h", "--help":
@@ -88,6 +87,60 @@ func main() {
 		fmt.Fprintln(os.Stderr, "hemb:", err)
 		os.Exit(1)
 	}
+}
+
+// cmdMachine prints what this machine is and what HEMB read from it: Docker, graphics, free space where the
+// config puts things.
+func cmdMachine(path string) {
+	i := sysinfo.Read()
+	fmt.Printf("%s: %s, %d cores, %d MB RAM, %s, %s (x86-64-v2: %v)\n", i.Hostname, i.CPUModel, i.Cores, i.RAMMB, i.Arch, i.OS, i.X86V2())
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	d := sysinfo.ReadDocker(ctx)
+	switch {
+	case !d.Installed:
+		fmt.Println("Docker: not installed")
+	case !d.Reachable:
+		fmt.Printf("Docker: installed, not reachable (%s); Compose: %s\n", d.Problem, orNone(d.Compose))
+	default:
+		mode := "rootful"
+		if d.Rootless {
+			mode = "rootless"
+		}
+		fmt.Printf("Docker: %s (%s); Compose: %s\n", d.Version, mode, orNone(d.Compose))
+	}
+	g := i.Graphics
+	switch {
+	case len(g.RenderNodes) > 0:
+		fmt.Printf("Graphics: %s, group %d", strings.Join(g.RenderNodes, ", "), g.RenderGID)
+	case g.DRI:
+		fmt.Print("Graphics: /dev/dri without a render node")
+	default:
+		fmt.Print("Graphics: no /dev/dri")
+	}
+	if g.NVIDIA {
+		fmt.Printf("; NVIDIA driver loaded, Container Toolkit: %v", g.NVIDIAToolkit)
+	}
+	fmt.Println()
+	cfg, err := config.Load(path)
+	if err != nil {
+		cfg = config.Default()
+	}
+	for _, f := range []struct{ name, dir string }{{"app data", cfg.DataDir}, {"media", cfg.MediaDir}, {"downloads", cfg.DownloadsDir}} {
+		if f.dir == "" {
+			continue
+		}
+		if gb := sysinfo.FreeGB(f.dir); gb >= 0 {
+			fmt.Printf("Free for %s: %d GB (%s)\n", f.name, gb, f.dir)
+		}
+	}
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "missing"
+	}
+	return s
 }
 
 func usage(w io.Writer) {
@@ -174,6 +227,19 @@ func cmdCheck(path string, args []string) error {
 		return enc.Encode(rep)
 	}
 	bad := 0
+	if len(rep.Host) > 0 {
+		fmt.Println("This machine:")
+		for _, h := range rep.Host {
+			fmt.Printf("  %s %-22s %s\n", mark(h.OK), h.Name, h.Detail)
+			if !h.OK {
+				bad++
+				if h.Fix != "" {
+					fmt.Printf("      fix: %s\n", h.Fix)
+				}
+			}
+		}
+		fmt.Println()
+	}
 	fmt.Println("Components:")
 	for _, n := range rep.Nodes {
 		if !n.Checked {
