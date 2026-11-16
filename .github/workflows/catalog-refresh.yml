@@ -1,0 +1,50 @@
+name: catalog refresh
+
+# Once a week, asks every registry whether each image in the catalog still exists and every homepage whether it
+# still answers (go run ./cmd/catalog-check). When something moved, it opens an issue, or adds to the open one,
+# so a renamed image is fixed before an install fails on it. Rate limits and timeouts don't open issues.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - name: Check images and homepages
+        id: check
+        run: |
+          set +e
+          go run ./cmd/catalog-check > report.md
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open or update the issue
+        if: steps.check.outputs.status == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Catalog refresh: an image or homepage moved"
+          {
+            cat report.md
+            echo
+            echo "Found by the [catalog refresh run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+          } > body.md
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
+      - name: Fail when the check itself broke
+        if: steps.check.outputs.status != '0' && steps.check.outputs.status != '1'
+        run: exit 1

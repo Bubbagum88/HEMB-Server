@@ -57,6 +57,10 @@ needs nobody can meet), and CI runs it on every push.
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).
 
+Images and homepages move. Every Monday the catalog refresh workflow runs `go run ./cmd/catalog-check`, which
+asks each registry for every image's manifest and each homepage for its page, and opens an issue ("Catalog refresh:
+an image or homepage moved") when one is gone. Run it yourself after changing an image name.
+
 ## Rules
 
 - Official images and sources only; no mirrors.

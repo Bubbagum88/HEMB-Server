@@ -41,6 +41,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | Path | What |
 |---|---|
 | `cmd/hemb/` | commands: `setup`, `scan`, `add`, `options`, `plan`, `check`, `apply`, `serve`, `catalog` |
+| `cmd/catalog-check/` | weekly check that every catalog image and homepage still exists (catalog refresh workflow) |
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
 | `internal/engine` | builds the plan: matches needs to providers, vars (option defaults, secrets), warnings |
 | `internal/verbs` | the eight step verbs; `install` writes compose files, overlays and the `.env` for secrets |
