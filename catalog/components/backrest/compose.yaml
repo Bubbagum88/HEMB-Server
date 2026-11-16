@@ -8,11 +8,15 @@ services:
       BACKREST_DATA: /data
       BACKREST_CONFIG: /config/config.json
       XDG_CACHE_HOME: /cache
+      # read by the repository in config.json (env RESTIC_PASSWORD=${BACKREST_REPO_PASSWORD}), never written there
+      BACKREST_REPO_PASSWORD: ${BACKREST_REPO_PASSWORD}
     volumes:
       - {data_dir}/backrest/data:/data
       - {data_dir}/backrest/config:/config
       - {data_dir}/backrest/cache:/cache
+      - {data_dir}/backrest/ssh:/root/.ssh
       - {media_dir}:/media:ro
       - {data_dir}:/hemb-data:ro
+      - {backup_dir}:/backup
       - /mnt:/mnt
     restart: unless-stopped

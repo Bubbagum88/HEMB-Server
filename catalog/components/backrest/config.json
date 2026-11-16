@@ -1,0 +1,31 @@
+{
+  "modno": 1,
+  "version": 4,
+  "instance": "{server_name}",
+  "repos": [
+    {
+      "id": "hemb-backup",
+      "uri": "/backup/{server_name}",
+      "env": ["RESTIC_PASSWORD=${BACKREST_REPO_PASSWORD}"],
+      "autoInitialize": true,
+      "prunePolicy": {
+        "schedule": { "cron": "0 5 * * 0", "clock": "CLOCK_LOCAL" },
+        "maxUnusedPercent": 10
+      },
+      "checkPolicy": {
+        "schedule": { "cron": "0 6 * * 0", "clock": "CLOCK_LOCAL" },
+        "structureOnly": true
+      },
+      "commandPrefix": { "ioNice": "IO_BEST_EFFORT_LOW", "cpuNice": "CPU_LOW" }
+    }
+  ],
+  "plans": [
+    {
+      "id": "nightly",
+      "repo": "hemb-backup",
+      "paths": [{backup_paths_json}],
+      "schedule": { "cron": "30 3 * * *", "clock": "CLOCK_LOCAL" },
+      "retention": { "policyTimeBucketed": { "daily": 7, "weekly": 4, "monthly": 6 } }
+    }
+  ]
+}

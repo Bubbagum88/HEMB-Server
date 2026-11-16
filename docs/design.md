@@ -65,13 +65,16 @@ For each need of each component in the home, the engine finds the components in 
 | Verb | Fields | Notes |
 |---|---|---|
 | `install` | `file` | writes the component's compose file to `{stack_dir}/<id>/compose.yaml`, `docker compose up -d` |
-| `template` | `file`, `dest` | writes a config file, `{vars}` expanded |
-| `run` | `cmd` | a command (argument list, no shell) |
+| `template` | `file`, `dest`, `once` | writes a config file, `{vars}` expanded; `once`: only if it doesn't exist yet (a starting config the program then owns) |
+| `run` | `cmd`, `text` | a command (argument list, no shell); with `text` it's a check: if it fails, it becomes "needs you" with that text and the component's later steps wait |
 | `http` | `method`, `url`, `body`, `expect` | e.g. a REST settings call |
 | `ha-integration` | `domain`, `data` | Home Assistant's own setup flow; "already configured" = done; anything it asks that isn't in `data` → needs you |
 | `wait-for` | `probe`, `timeout` | until a probe passes |
 | `test` | `probe` | one probe |
 | `manual` | `text`, `url` | a "needs you" step |
+
+Any step can have `when`: it runs only when one of the component's options has a value (`"backup_target=usb"`) or
+hasn't (`"backup_target!=sftp"`).
 
 ### Probes
 

@@ -153,6 +153,12 @@ func TestApplyAnswers(t *testing.T) {
 	if p := ids["backrest"].Vars["backup_paths"]; p != "/media/photos, /media/music, /hemb-data" {
 		t.Errorf("backup paths %q", p)
 	}
+	if p := ids["backrest"].Vars["backup_paths_json"]; p != `"/media/photos", "/media/music", "/hemb-data"` {
+		t.Errorf("backup paths for Backrest's config %q", p)
+	}
+	if d := ids["backrest"].Vars["backup_dir"]; d != "/mnt/hemb-backup" {
+		t.Errorf("a shared folder goes in /mnt/hemb-backup, got %q", d)
+	}
 	if ids["home-assistant"].Host != "homeassistant.local" || ids["home-assistant"].Install {
 		t.Errorf("home assistant: %+v", ids["home-assistant"])
 	}
@@ -162,6 +168,22 @@ func TestApplyAnswers(t *testing.T) {
 	if got.Home == nil || got.Home.Kind != "fresh" {
 		t.Errorf("home %+v", got.Home)
 	}
+
+	ans.Backups.Target, ans.Backups.Location = "usb", "/media/usb-drive/"
+	usb, err := s.applyAnswers(cfg, ans, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range usb.Components {
+		if in.ID == "backrest" && (in.Vars["backup_dir"] != "/media/usb-drive" || in.Vars["backup_target"] != "usb") {
+			t.Errorf("usb backup: %v", in.Vars)
+		}
+	}
+	ans.Backups.Location = "usb-drive"
+	if _, err := s.applyAnswers(cfg, ans, ""); err == nil {
+		t.Error("a relative USB folder was accepted")
+	}
+	ans.Backups.Target = "share"
 
 	ans.DataDir = "relative/path"
 	if _, err := s.applyAnswers(cfg, ans, ""); err == nil {

@@ -33,8 +33,9 @@ const (
 type Outcome struct {
 	Status Status `json:"status"`
 	Detail string `json:"detail"`
-	URL    string `json:"url,omitempty"`  // settings page for a needs-you step
-	Text   string `json:"text,omitempty"` // what the person does
+	URL    string `json:"url,omitempty"`   // settings page for a needs-you step
+	Text   string `json:"text,omitempty"`  // what the person does
+	Waits  bool   `json:"waits,omitempty"` // the component's later steps wait until this is sorted
 }
 
 type Runner struct {
@@ -121,7 +122,15 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if !filepath.IsAbs(dest) {
 			return Outcome{Status: Failed, Detail: "template dest must be absolute: " + dest}
 		}
+		if s.Once {
+			if _, err := os.Stat(dest); err == nil {
+				return Outcome{Status: Done, Detail: "kept " + dest + " (it exists, and the program keeps its own settings there)"}
+			}
+		}
 		if r.DryRun {
+			if s.Once {
+				return plan("write " + dest + " if it doesn't exist yet")
+			}
 			return plan("write " + dest)
 		}
 		if err := writeIfChanged(dest, x(string(src)), 0o644); err != nil {
@@ -141,6 +150,10 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			return plan("run " + strings.Join(args, " "))
 		}
 		out, err := r.Exec(ctx, args[0], args[1:]...)
+		if err != nil && s.Text != "" {
+			// a check with instructions: the person sorts it out, and the later steps wait for them
+			return Outcome{Status: Manual, Detail: args[0] + ": " + lastLine(string(out)), URL: x(s.URL), Text: x(s.Text), Waits: true}
+		}
 		if err != nil {
 			return Outcome{Status: Failed, Detail: args[0] + ": " + lastLine(string(out))}
 		}

@@ -104,11 +104,13 @@ func TestHardwareFit(t *testing.T) {
 func TestExpand(t *testing.T) {
 	v := map[string]string{"host": "10.0.0.5", "provider.port": "10300"}
 	cases := map[string]string{
-		"{host}:{provider.port}": "10.0.0.5:10300",
-		"keep {unknown} as is":   "keep {unknown} as is",
-		`json {"a": 1} stays`:    `json {"a": 1} stays`,
-		"no braces":              "no braces",
-		"unclosed {host":         "unclosed {host",
+		"{host}:{provider.port}":                      "10.0.0.5:10300",
+		"keep {unknown} as is":                        "keep {unknown} as is",
+		`json {"a": 1} stays`:                         `json {"a": 1} stays`,
+		"no braces":                                   "no braces",
+		"unclosed {host":                              "unclosed {host",
+		"{\n \"h\": \"{host}\",\n \"p\": [{host}]\n}": "{\n \"h\": \"10.0.0.5\",\n \"p\": [10.0.0.5]\n}",
+		"${ENV} and {{host}}":                         "${ENV} and {10.0.0.5}",
 	}
 	for in, want := range cases {
 		if got := Expand(in, v); got != want {

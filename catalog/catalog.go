@@ -146,7 +146,21 @@ type Step struct {
 	Port    string            `json:"port,omitempty"`    // probe port (default {port})
 	Path    string            `json:"path,omitempty"`    // http probe path
 	Timeout int               `json:"timeout,omitempty"` // seconds
-	Text    string            `json:"text,omitempty"`    // manual: what the person does
+	Text    string            `json:"text,omitempty"`    // manual: what the person does; run: what to do when the command fails
+	When    string            `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp")
+	Once    bool              `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
+}
+
+// Applies says whether the step runs with these vars (its when condition, if any, holds).
+func (s Step) Applies(vars map[string]string) bool {
+	if s.When == "" {
+		return true
+	}
+	if on, val, ok := strings.Cut(s.When, "!="); ok {
+		return vars[on] != val
+	}
+	on, val, _ := strings.Cut(s.When, "=")
+	return vars[on] == val
 }
 
 type Settings struct {
@@ -260,6 +274,20 @@ func (cat *Catalog) Validate() []error {
 		}
 		if s.Verb == "ha-integration" && s.Domain == "" {
 			bad(c, "%s: ha-integration without domain", where)
+		}
+		if s.Once && s.Verb != "template" {
+			bad(c, "%s: once is for template steps", where)
+		}
+		if s.When != "" {
+			cond := strings.Replace(s.When, "!=", "=", 1)
+			on, val, ok := strings.Cut(cond, "=")
+			known := false
+			for _, o := range c.Options {
+				known = known || o.Name == on
+			}
+			if !ok || val == "" || !known {
+				bad(c, "%s: when must name one of the component's options and a value, like backup_target=usb", where)
+			}
 		}
 	}
 	for _, c := range cat.List {

@@ -22,18 +22,6 @@
       "dest": "{data_dir}/config/radicale/config"
     },
     {
-      "verb": "run",
-      "cmd": [
-        "htpasswd",
-        "-B",
-        "-b",
-        "-c",
-        "{data_dir}/config/radicale/users",
-        "{calendar_user}",
-        "{calendar_password}"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -57,5 +45,22 @@
       "Radicale"
     ]
   },
-  "notes": "Needs calendar_user and calendar_password in the config's vars (the web setup asks). Phones: iPhone adds a CalDAV account natively; Android uses the DAVx5 app."
+  "notes": "The login file is made inside Docker from the password in the .env file (a one-off radicale-login container with Apache's htpasswd, official httpd image), so the password never sits in hemb.json and the host needs no htpasswd. tomsquest/docker-radicale is a community image (whether Radicale publishes an official one is to confirm). Phones: iPhone adds a CalDAV account natively; Android uses the DAVx5 app.",
+  "options": [
+    {
+      "name": "calendar_user",
+      "label": "Calendar login name (everyone in the home can share it)",
+      "type": "text",
+      "default": "family",
+      "help": "Letters, digits, dots, dashes and underscores."
+    },
+    {
+      "name": "calendar_password",
+      "label": "Calendar password",
+      "type": "secret",
+      "env": "CALENDAR_PASSWORD",
+      "required": true,
+      "help": "Phones and computers use this with the login name to add the shared calendars."
+    }
+  ]
 }
