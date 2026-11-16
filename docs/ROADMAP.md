@@ -7,7 +7,7 @@ Every sprint has a goal, a short list of items and a "done when" line that can b
 promises: when a sprint slips, the next one moves, and the sprint log at the bottom says why.
 
 Inputs: the [design](design.md), the "Next" list in the [README](../README.md), the open items in the
-[Awexa runbook](awexa-setup.md), and the 2026-11-16 research on how people run home servers (most run Docker; 80%
+[Awexa runbook](awexa-setup.md), and the 2026-11-16 [research on how people run home servers](research/deployment-setups-2026-11-16.md) (most run Docker; 80%
 use two or more machines; Proxmox 45%, Home Assistant OS 29%, TrueNAS 19%, Unraid and Synology about 10% each). That
 research gives the platform order used below: one Linux Docker machine done well first, then several machines with
 Home Assistant OS as something HEMB connects to, then Proxmox, then the NAS systems, then Windows and Mac, native
