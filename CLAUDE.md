@@ -26,14 +26,15 @@ Status: proof of concept; nothing is released yet.
 ```bash
 gofmt -l .            # must print nothing
 go vet ./...
-go test ./...          # catalog validation, engine, probes, scan, verbs (runs docker compose config when Docker is present)
+go test ./...          # catalog, engine, probes, scan, verbs (docker compose config when Docker is present), setup questions, config, paths, web page
 go build ./cmd/hemb
 ```
 
 `go.mod` says Go 1.22 and CI builds with that: don't use newer standard-library APIs (for example `t.Context()`).
 No outside modules. CI (`.github/workflows/hemb.yml`) tests, then builds Linux amd64 (v1 and v3), arm64, armv7,
 Windows and macOS, and runs the old-CPU builds under qemu. Releases are published from GitHub's Releases page; the
-workflow attaches the builds (pushing tags from automation is blocked).
+workflow tries install.sh on the builds, then attaches them with `SHA256SUMS` (pushing tags from automation is
+blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 
 ## Layout
 

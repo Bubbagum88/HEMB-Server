@@ -22,6 +22,19 @@ hemb serve         the web page: setup wizard, then the dashboard  (http://<serv
 hemb link          the sign-in link for the web page
 ```
 
+## Installing
+
+On a Linux server (any 64-bit PC back to the Core 2 era, or a Raspberry Pi), once a release is published:
+
+```bash
+curl -fsSL https://github.com/Bubbagum88/HEMB-Server/releases/latest/download/install.sh | sudo bash
+```
+
+It picks the build for the CPU, checks it against the release's `SHA256SUMS`, installs `/usr/local/bin/hemb` and
+starts `hemb setup`. Running it again updates HEMB and keeps the settings. While the repository is private, that
+link needs a GitHub token: see [docs/releasing.md](docs/releasing.md#installing-from-a-private-repository). Windows
+and Mac: download `hemb-windows-amd64.exe` or `hemb-macos-arm64` from the Releases page.
+
 ## The web page
 
 `hemb serve` opens on a **setup wizard** the first time (what the machine is, a starting point, apps with their
@@ -139,7 +152,7 @@ Adding one: [docs/writing-components.md](docs/writing-components.md).
 
 Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
 Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web
-page. Releases are made from GitHub's Releases page.
+page. Releases are made from GitHub's Releases page ([docs/releasing.md](docs/releasing.md)).
 
 ## Status and what's next
 
