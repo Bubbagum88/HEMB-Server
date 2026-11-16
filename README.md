@@ -15,6 +15,8 @@ hemb setup         start here: asks what the situation is (fresh install, existi
 hemb scan          find what's already running on the networks you listed
 hemb add <id>      add a program and answer its install options (folders, graphics, VPN, accounts)
 hemb options <id>  see or change them later:  hemb options plex gpu=intel-amd
+hemb stacks        Docker Compose projects already on this machine and the programs HEMB knows in them;
+                   --adopt connects HEMB to them, one yes at a time, without changing them
 hemb plan          the routes between them (who talks to whom, in which protocol)
 sudo hemb apply    install what's marked for this machine, wire every route
 hemb check         test every route; names the broken link and where to fix it
