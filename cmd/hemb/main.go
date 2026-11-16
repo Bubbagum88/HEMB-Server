@@ -230,7 +230,7 @@ func cmdCheck(path string, args []string) error {
 	if len(rep.Host) > 0 {
 		fmt.Println("This machine:")
 		for _, h := range rep.Host {
-			fmt.Printf("  %s %-22s %s\n", mark(h.OK), h.Name, h.Detail)
+			fmt.Printf("  %s %s: %s\n", mark(h.OK), h.Name, h.Detail)
 			if !h.OK {
 				bad++
 				if h.Fix != "" {

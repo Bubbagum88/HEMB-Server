@@ -1,6 +1,7 @@
 services:
   kavita:
     image: jvmilazz0/kavita:latest
+    user: "{puid}:{pgid}"
     environment:
       TZ: {tz}
     ports:

@@ -20,5 +20,5 @@ services:
       - {data_dir}/tdarr/configs:/app/configs
       - {data_dir}/tdarr/logs:/app/logs
       - {data_dir}/tdarr/cache:/temp
-      - {media_dir}:/media
+      - {media_dir}:/data/media
     restart: unless-stopped

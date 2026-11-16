@@ -58,7 +58,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open ErsatzTV, add a media source (Jellyfin, Plex, or local folders under /media), then build channels. In Jellyfin: Live TV > add tuner M3U http://{host}:{port}/iptv/channels.m3u and guide http://{host}:{port}/iptv/xmltv.xml."
+      "text": "Open ErsatzTV, add a media source (Jellyfin, Plex, or local folders under /data/media), then build channels. In Jellyfin: Live TV > add tuner M3U http://{host}:{port}/iptv/channels.m3u and guide http://{host}:{port}/iptv/xmltv.xml."
     }
   ],
   "check": {

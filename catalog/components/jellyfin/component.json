@@ -43,7 +43,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:8096/",
-      "text": "Open Jellyfin, create your admin account, and add libraries for {media_dir}/movies, tv, music and photos (Jellyfin sees them under /media)."
+      "text": "Open Jellyfin, create your admin account, and add libraries for /data/media/movies, /data/media/tv, /data/media/music and /data/media/photos (your {media_dir}; every program HEMB installs sees it at /data/media, so Sonarr and Radarr can ask Jellyfin to rescan a folder by its path)."
     }
   ],
   "check": {
