@@ -1,13 +1,15 @@
 name: hemb
 
 # Tests HEMB (engine + catalog), builds it for every target, proves the builds start on old and ARM CPUs,
-# and attaches the builds when a release is published on GitHub's Releases page (tag v0.1.0, v0.2.0, ...).
+# tries install.sh on those builds, and attaches the builds when a release is published on GitHub's Releases page
+# (tag v0.1.0, v0.2.0, ...) or a v* tag is pushed. Steps for a release: docs/releasing.md.
 
 on:
   release:
     types: [published]          # making a release on GitHub's Releases page builds and attaches everything
   push:
     branches: [main]
+    tags: ["v*"]                # a pushed tag makes the release (path filters don't apply to tags)
     paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
   pull_request:
     paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
@@ -15,6 +17,11 @@ on:
 
 permissions:
   contents: write   # releases
+
+# making a release on the website both publishes it and creates its tag: one run at a time per tag, never cancelled
+concurrency:
+  group: hemb-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   test:
@@ -67,9 +74,35 @@ jobs:
           name: hemb-${{ matrix.name }}
           path: hemb-${{ matrix.name }}${{ matrix.ext }}
 
+  install:
+    # install.sh against this run's builds, as a release would serve them: fresh install, then an update
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - name: Install and update from a local copy of the release
+        run: |
+          cp install.sh dist/
+          (cd dist && sha256sum hemb-* install.sh > SHA256SUMS)
+          (cd dist && python3 -m http.server 8999 >/dev/null 2>&1 &)
+          for _ in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8999/SHA256SUMS && break; sleep 0.5; done
+          curl -fsSL http://127.0.0.1:8999/install.sh | sudo HEMB_BASE_URL=http://127.0.0.1:8999 HEMB_NO_SETUP=1 bash
+          /usr/local/bin/hemb version
+          curl -fsSL http://127.0.0.1:8999/install.sh | sudo HEMB_BASE_URL=http://127.0.0.1:8999 HEMB_NO_SETUP=1 bash
+          # a damaged download must be refused, and the installed copy left alone
+          cp /usr/local/bin/hemb before
+          sudo sed -i 's/^[0-9a-f]\{8\}/00000000/' dist/SHA256SUMS
+          if curl -fsSL http://127.0.0.1:8999/install.sh | sudo HEMB_BASE_URL=http://127.0.0.1:8999 HEMB_NO_SETUP=1 bash; then
+            echo "install.sh accepted a bad checksum"; exit 1
+          fi
+          cmp before /usr/local/bin/hemb
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, install]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -85,6 +118,10 @@ jobs:
           # works both ways: a release made on the website (attach files) or a pushed tag (make the release)
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "HEMB $tag" --generate-notes
           gh release upload "$tag" dist/* --clobber
-          gh release edit "$tag" --notes "$(gh release view "$tag" --json body -q .body)
+          body="$(gh release view "$tag" --json body -q .body)"
+          case "$body" in *"Install or update"*) ;; *)   # once, even when the release is built twice
+            gh release edit "$tag" --notes "$body
 
-          **Install or update on any machine:** \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sudo bash\`"
+          **Install or update on a Linux server:** \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh | sudo bash\`
+          Windows and Mac: download \`hemb-windows-amd64.exe\` or \`hemb-macos-arm64\` below. Check files against \`SHA256SUMS\`." ;;
+          esac
