@@ -114,6 +114,8 @@ to it. `ports` moves an endpoint when the default is taken.
 
 ## Next steps (proof of concept)
 
+Scheduled into milestones and sprints in [ROADMAP.md](ROADMAP.md).
+
 - The web wizard asking the network and scan questions too (today it covers a fresh install; `hemb setup` does the rest).
 - A catalog refresh: a scheduled job that checks every image and URL in the catalog and opens an issue when one moves.
 - Install steps (compose files) for the connect-only components most homes want: Navidrome, Immich, Audiobookshelf,
