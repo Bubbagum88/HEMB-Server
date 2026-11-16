@@ -26,7 +26,7 @@ Status: proof of concept; nothing is released yet.
 ```bash
 gofmt -l .            # must print nothing
 go vet ./...
-go test ./...          # catalog validation, engine, probes, scan, verbs (runs docker compose config when Docker is present)
+go test ./...          # catalog, engine, probes, scan, verbs (docker compose config when Docker is present), setup questions, config, paths, web page
 go build ./cmd/hemb
 ```
 
