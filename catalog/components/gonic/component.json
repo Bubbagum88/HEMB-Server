@@ -18,6 +18,21 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/gonic/data",
+        "{data_dir}/gonic/cache",
+        "{data_dir}/gonic/playlists",
+        "{podcasts_dir}"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },

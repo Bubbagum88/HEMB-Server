@@ -1,6 +1,7 @@
 services:
   audiobookshelf:
     image: ghcr.io/advplyr/audiobookshelf:latest
+    user: "{puid}:{pgid}"
     environment:
       TZ: {tz}
     ports:

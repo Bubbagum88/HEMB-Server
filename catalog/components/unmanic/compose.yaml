@@ -8,6 +8,6 @@ services:
       - "{port}:8888"
     volumes:
       - {data_dir}/unmanic:/config
-      - {media_dir}:/library
+      - {media_dir}:/data/media
       - {data_dir}/unmanic/cache:/tmp/unmanic
     restart: unless-stopped

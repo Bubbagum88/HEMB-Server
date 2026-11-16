@@ -17,7 +17,8 @@ hemb add <id>      add a program and answer its install options (folders, graphi
 hemb options <id>  see or change them later:  hemb options plex gpu=intel-amd
 hemb plan          the routes between them (who talks to whom, in which protocol)
 sudo hemb apply    install what's marked for this machine, wire every route
-hemb check         test this machine (Docker and Compose v2, free space, graphics), every program and
+hemb check         test this machine (Docker and Compose v2, free space, graphics, downloads that hardlink
+                   into the library), every program and
                    every route; names the broken link and where to fix it
 hemb machine       what this machine is: CPU, Docker (rootful or rootless), graphics and the render
                    group's number, free space where your folders go

@@ -1,6 +1,7 @@
 services:
   immich-server:
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    user: "{puid}:{pgid}" # Immich FAQ: "How can I run Immich as a non-root user?"
     volumes:
       - {photos_dir}:/data
       - /etc/localtime:/etc/localtime:ro

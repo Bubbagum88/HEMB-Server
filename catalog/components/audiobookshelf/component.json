@@ -17,6 +17,21 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/audiobookshelf/config",
+        "{data_dir}/audiobookshelf/metadata",
+        "{audiobooks_dir}",
+        "{podcasts_dir}"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },

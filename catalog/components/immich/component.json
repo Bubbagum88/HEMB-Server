@@ -22,6 +22,18 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{photos_dir}"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
