@@ -477,9 +477,12 @@ func TestDescribeTarget(t *testing.T) {
 		{"", "", "a shared folder on another computer"},
 	}
 	for _, c := range cases {
-		if got := describeTarget(c.target, c.loc); !strings.HasPrefix(got, c.want) {
+		if got := describeTarget(c.target, c.loc, defaultShareMount); !strings.HasPrefix(got, c.want) {
 			t.Errorf("describeTarget(%q, %q) = %q, want it to start %q", c.target, c.loc, got, c.want)
 		}
+	}
+	if got := describeTarget("share", "//pc/B", "/mnt/b"); !strings.Contains(got, "mounted at /mnt/b") {
+		t.Errorf("a shared folder's description should name where it's mounted: %q", got)
 	}
 }
 
