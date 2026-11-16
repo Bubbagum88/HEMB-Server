@@ -72,6 +72,12 @@ needs nobody can meet), and CI runs it on every push.
     "Sonarr: Settings > General > Security > API Key"}`. `format` builds the header's value when it isn't the bare
     key (`Bearer {key}`, Jellyfin's `MediaBrowser Token="{key}"`). `path` must need the key, so a 2xx proves it
     works. Verify the header and path in the program's API docs (protocols.md).
+16. **network**: leave it out for Docker's bridge (the default: only the listed ports are published, and
+    `ports` in the config can move them). Programs that find or announce devices by broadcast or multicast
+    (DLNA, Squeezebox players, Cast and AirPlay speakers, Plex's GDM) get `"network": {"mode": "host", "why":
+    "..."}` and `network_mode: host` in their compose file, with no `ports:`. `go test ./catalog` checks that the
+    manifest and the compose file agree. HEMB can't move a host-network program's port; a clash says to move the
+    other program.
 
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).

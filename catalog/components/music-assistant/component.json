@@ -136,5 +136,9 @@
     "contains": [
       "Music Assistant"
     ]
+  },
+  "network": {
+    "mode": "host",
+    "why": "it finds Cast, AirPlay, DLNA and Sonos speakers by mDNS and multicast (its documentation requires host networking)"
   }
 }

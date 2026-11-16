@@ -67,6 +67,10 @@
       "Jellyfin"
     ]
   },
+  "network": {
+    "mode": "host",
+    "why": "apps and TVs on the network find it by broadcast (client discovery on UDP 7359, and DLNA with its plugin)"
+  },
   "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md).",
   "options": [
     {

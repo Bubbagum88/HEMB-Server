@@ -143,7 +143,7 @@ func endpoint(c catalog.Component, kind, protocol string) (catalog.Endpoint, boo
 // download folder that isn't beside the library (moves would become slow copies).
 func clashes(nodes []*Node, cfg config.Config) []string {
 	var w []string
-	owner := map[int]string{}
+	owner := map[int]*Node{}
 	arr := false
 	for _, n := range nodes {
 		if !n.Instance.Install {
@@ -157,10 +157,14 @@ func clashes(nodes []*Node, cfg config.Config) []string {
 			}
 			seen[e.Port] = true
 			if other, ok := owner[e.Port]; ok {
-				w = append(w, fmt.Sprintf("%s and %s both want port %d on this machine: move one with \"ports\": {\"%s\": <free port>} in its config entry", other, n.Component.Name, e.Port, e.Kind))
+				move := fmt.Sprintf("move %s with \"ports\": {\"%s\": <free port>} in its config entry", n.Component.Name, e.Kind)
+				if n.Component.HostNetwork() {
+					move = fmt.Sprintf("%s runs on the host's network, so HEMB can't move its port: move %s, or change the port in %s's own settings and then set \"ports\": {\"%s\": <that port>} to match", n.Component.Name, other.Component.Name, n.Component.Name, e.Kind)
+				}
+				w = append(w, fmt.Sprintf("%s and %s both want port %d on this machine: %s", other.Component.Name, n.Component.Name, e.Port, move))
 				continue
 			}
-			owner[e.Port] = n.Component.Name
+			owner[e.Port] = n
 		}
 	}
 	if arr && cfg.DownloadsDir != "" && filepath.Dir(filepath.Clean(cfg.DownloadsDir)) != filepath.Dir(filepath.Clean(cfg.MediaDir)) {

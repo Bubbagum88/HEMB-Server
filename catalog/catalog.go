@@ -49,6 +49,7 @@ type Component struct {
 	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
 	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
 	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
+	Network  Network    `json:"network,omitempty"`  // how its container is networked (default: Docker's bridge)
 	Notes    string     `json:"notes,omitempty"`
 
 	dir string
@@ -62,6 +63,18 @@ type Login struct {
 	Path   string `json:"path"`             // an API call that needs the key: 2xx means the key works
 	Where  string `json:"where"`            // where the person makes or finds the key, in the program's own words
 }
+
+// Network is how a component's container reaches the home network. Bridge (the default) publishes only the
+// listed ports, and a port can be moved. Host mode is for programs that find or announce devices by broadcast
+// or multicast (DLNA, Squeezebox players, Cast, Plex's GDM), which a Docker bridge doesn't pass; their ports
+// can't be moved by HEMB, only in the program's own settings.
+type Network struct {
+	Mode string `json:"mode,omitempty"` // "" or "bridge", or "host"
+	Why  string `json:"why,omitempty"`  // host: what needs it, in plain words
+}
+
+// HostNetwork reports whether the component runs on the host's network.
+func (c Component) HostNetwork() bool { return c.Network.Mode == "host" }
 
 type Requires struct {
 	RAMMB  int      `json:"ram_mb,omitempty"`
@@ -337,6 +350,34 @@ func (cat *Catalog) Validate() []error {
 			}
 			if l.Format != "" && !strings.Contains(l.Format, "{key}") {
 				bad(c, "login: format must contain {key}")
+			}
+		}
+		switch c.Network.Mode {
+		case "", "bridge":
+		case "host":
+			if c.Network.Why == "" {
+				bad(c, "network: host mode needs a why (what finds or announces devices)")
+			}
+		default:
+			bad(c, "network: mode must be bridge or host, not %q", c.Network.Mode)
+		}
+		for i, s := range c.Install {
+			if s.Verb != "install" {
+				continue
+			}
+			b, err := c.File(s.File)
+			if err != nil {
+				continue
+			}
+			text := string(b)
+			hostMode := strings.Contains(text, "network_mode: host")
+			switch {
+			case hostMode && !c.HostNetwork():
+				bad(c, "install[%d]: %s uses network_mode: host; say so in the manifest (network.mode host, with a why)", i, s.File)
+			case !hostMode && c.HostNetwork():
+				bad(c, "install[%d]: the manifest says host network, but %s has no network_mode: host", i, s.File)
+			case hostMode && regexp.MustCompile(`(?m)^\s+ports:`).MatchString(text):
+				bad(c, "install[%d]: %s: ports: does nothing with network_mode: host", i, s.File)
 			}
 		}
 		seenOpt := map[string]bool{}
