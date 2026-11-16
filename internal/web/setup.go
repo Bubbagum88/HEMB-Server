@@ -1,0 +1,615 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+)
+
+// The setup wizard's API. The wizard asks everything first and changes nothing until the person presses
+// Install on the Review step; then it saves hemb.json (and the secrets beside it) and runs the same
+// apply as `sudo hemb apply`, in the background, reporting each step.
+
+type wizApp struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	What     string `json:"what"`
+	Category string `json:"category"`
+	RAMMB    int    `json:"ram_mb"`
+	Port     int    `json:"port,omitempty"`
+	Fit      string `json:"fit,omitempty"`     // empty: fits
+	Blocked  bool   `json:"blocked,omitempty"` // can't run on this machine at all
+	Needs    []need `json:"needs,omitempty"`   // logins the person must choose before it can install
+}
+
+type need struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Help  string `json:"help,omitempty"`
+	Set   bool   `json:"set"` // already saved on this machine
+}
+
+type wizAnswers struct {
+	Situation string   `json:"situation"` // fresh, existing, reinstall, other
+	Apps      []string `json:"apps"`
+	DataDir   string   `json:"data_dir"`
+	MediaDir  string   `json:"media_dir"`
+	Backups   struct {
+		Enabled  bool     `json:"enabled"`
+		Target   string   `json:"target"`   // share, usb, sftp
+		Location string   `json:"location"` // //desktop/HEMB-Backup, /media/usb, user@host:/path
+		Include  []string `json:"include"`  // photos, homevideos, music, movies, tv
+	} `json:"backups"`
+	HA struct {
+		Enabled bool   `json:"enabled"`
+		URL     string `json:"url"`
+		Token   string `json:"token,omitempty"` // never sent back to the page
+	} `json:"ha"`
+	BackupPassword string            `json:"backup_password,omitempty"` // only on the way in
+	Secrets        map[string]string `json:"secrets,omitempty"`         // "component.option": value, only on the way in
+}
+
+// backupFolders are the media folders the wizard offers, as Backrest sees them (media_dir is /media).
+var backupFolders = map[string]string{
+	"photos": "/media/photos", "homevideos": "/media/home-videos", "music": "/media/music",
+	"movies": "/media/movies", "tv": "/media/tv",
+}
+
+// applyState is the progress of the one apply the page may run at a time.
+type applyState struct {
+	mu      sync.Mutex
+	Running bool               `json:"running"`
+	Done    bool               `json:"done"`
+	Mode    string             `json:"mode"` // "apply": running here; "terminal": saved, run sudo hemb apply
+	Why     string             `json:"why,omitempty"`
+	Steps   []ops.StepResult   `json:"steps"`
+	Started time.Time          `json:"started"`
+	Apps    []string           `json:"apps"`
+	cancel  context.CancelFunc `json:"-"`
+}
+
+func (a *applyState) snapshot() map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	steps := append([]ops.StepResult(nil), a.Steps...)
+	if steps == nil {
+		steps = []ops.StepResult{}
+	}
+	return map[string]any{"running": a.Running, "done": a.Done, "mode": a.Mode, "why": a.Why, "steps": steps,
+		"started": a.Started, "apps": a.Apps}
+}
+
+// canInstall is canInstallHere; tests replace it so they never install anything.
+var canInstall = canInstallHere
+
+// canInstallHere: apply installs software, which needs Linux and root.
+func canInstallHere() (bool, string) {
+	if runtime.GOOS != "linux" {
+		return false, "HEMB installs only on Linux servers"
+	}
+	if os.Geteuid() != 0 {
+		return false, "the page isn't running as root, so it can't install software"
+	}
+	return true, ""
+}
+
+func installable(c catalog.Component) bool {
+	for _, s := range c.Install {
+		if s.Verb == "install" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) loadConfig() (config.Config, bool, error) {
+	c, err := config.Load(s.ConfigPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return config.Default().WithPath(s.ConfigPath), false, nil
+	}
+	return c, err == nil, err
+}
+
+func (s *Server) appInfo(c catalog.Component, cfg config.Config) wizApp {
+	a := wizApp{ID: c.ID, Name: c.Name, What: c.What, Category: c.Category, RAMMB: c.Requires.RAMMB}
+	if len(c.Provides) > 0 {
+		a.Port = c.Provides[0].Port
+	}
+	switch {
+	case len(c.Requires.Arch) > 0 && !containsStr(c.Requires.Arch, s.Sys.Arch):
+		a.Fit, a.Blocked = "doesn't run on this kind of processor", true
+	case c.Requires.X86V2 && !s.Sys.X86V2():
+		a.Fit, a.Blocked = "needs a newer processor than this one", true
+	case c.Requires.RAMMB > 0 && s.Sys.RAMMB > 0 && c.Requires.RAMMB > s.Sys.RAMMB/2:
+		a.Fit = "heavy for this machine"
+	}
+	for _, o := range c.Options {
+		if o.Type == "secret" && o.Required && !o.Generate {
+			_, set := cfg.Secret(c.ID, o.Name)
+			a.Needs = append(a.Needs, need{Name: o.Name, Label: o.Label, Help: o.Help, Set: set})
+		}
+	}
+	return a
+}
+
+func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
+	cfg, configured, err := s.loadConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var apps []wizApp
+	for _, c := range s.Catalog.List {
+		if installable(c) {
+			apps = append(apps, s.appInfo(c, cfg))
+		}
+	}
+	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
+
+	ans := wizAnswers{Situation: "fresh", DataDir: cfg.DataDir, MediaDir: cfg.MediaDir}
+	if cfg.Home != nil && cfg.Home.Kind != "" {
+		ans.Situation = cfg.Home.Kind
+	}
+	ans.Backups.Target, ans.Backups.Include = "share", []string{"photos", "homevideos", "music"}
+	for _, in := range cfg.Components {
+		switch {
+		case in.ID == "backrest" && in.Install:
+			ans.Backups.Enabled = true
+			if v := in.Vars["backup_target"]; v != "" {
+				ans.Backups.Target = v
+			}
+			ans.Backups.Location = in.Vars["backup_location"]
+			if v, ok := in.Vars["backup_include"]; ok {
+				ans.Backups.Include = strings.Fields(strings.ReplaceAll(v, ",", " "))
+			}
+		case in.ID == "home-assistant":
+			ans.HA.Enabled = true
+		case in.Install:
+			ans.Apps = append(ans.Apps, in.ID)
+		}
+	}
+	if !configured {
+		ans.Backups.Enabled = true
+	}
+	ans.HA.URL = cfg.HA.URL
+	_, pwSet := cfg.Secret("backrest", "repo_password")
+	can, why := canInstall()
+
+	var notes []string
+	if !s.Sys.X86V2() {
+		notes = append(notes, "This processor is older than about 2010. Apps that need a newer one (for example Immich's face recognition) are marked, and video plays best when it's stored in a format your devices play directly.")
+	}
+	if s.Sys.RAMMB > 0 && s.Sys.RAMMB < 3000 {
+		notes = append(notes, fmt.Sprintf("This machine has %d MB of memory: pick a few apps, not everything.", s.Sys.RAMMB))
+	}
+	var drive *Disk
+	if d := diskUsage(cfg.DataDir, cfg.DataDir); len(d) > 0 {
+		drive = &d[0]
+	}
+	writeJSON(w, map[string]any{
+		"configured": configured, "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
+		"apps": apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
+		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
+		"backup_folders": backupFolders,
+	})
+}
+
+// handleTest answers the wizard's "Test connection" buttons: can this machine reach that address on the
+// port the chosen kind of backup or Home Assistant uses? Only those ports, so it isn't a general scanner.
+func (s *Server) handleTest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind string `json:"kind"` // share, sftp, ha
+		To   string `json:"to"`   // //host/share, user@host:/path, http://host:8123
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	host, port := "", 0
+	switch req.Kind {
+	case "share": // //host/share or \\host\share
+		t := strings.TrimLeft(strings.ReplaceAll(req.To, `\`, "/"), "/")
+		host, _, _ = strings.Cut(t, "/")
+		port = 445
+	case "sftp": // [user@]host[:path]
+		t := req.To
+		if strings.HasPrefix(t, "sftp://") || strings.HasPrefix(t, "sftp:") {
+			t = strings.TrimPrefix(strings.TrimPrefix(t, "sftp://"), "sftp:")
+		}
+		if _, after, ok := strings.Cut(t, "@"); ok {
+			t = after
+		}
+		host, _, _ = strings.Cut(t, ":")
+		host, _, _ = strings.Cut(host, "/")
+		port = 22
+	case "ha":
+		u, err := url.Parse(req.To)
+		if err != nil || u.Hostname() == "" {
+			writeJSON(w, map[string]any{"ok": false, "detail": "write it like http://homeassistant.local:8123"})
+			return
+		}
+		host, port = u.Hostname(), 8123
+		if p, err := strconv.Atoi(u.Port()); err == nil {
+			port = p
+		}
+	default:
+		http.Error(w, "unknown kind", http.StatusBadRequest)
+		return
+	}
+	if host == "" || strings.ContainsAny(host, " \t") {
+		writeJSON(w, map[string]any{"ok": false, "detail": "that address doesn't name a computer"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	res := probe.Run(ctx, probe.Target{Kind: "tcp", Host: host, Port: strconv.Itoa(port)})
+	writeJSON(w, map[string]any{"ok": res.OK, "detail": res.Detail, "host": host, "port": port})
+}
+
+// handleHATest checks a Home Assistant address and token with HA's own API.
+func (s *Server) handleHATest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL   string `json:"url"`
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		writeJSON(w, map[string]any{"ok": false, "detail": "write it like http://homeassistant.local:8123"})
+		return
+	}
+	tok := strings.TrimSpace(req.Token)
+	if tok == "" {
+		if cfg, _, err := s.loadConfig(); err == nil {
+			tok = cfg.Token()
+		}
+	}
+	if tok == "" {
+		writeJSON(w, map[string]any{"ok": false, "detail": "paste a long-lived access token first"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	if err := ha.New(req.URL, tok).Ping(ctx); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "detail": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "detail": "Home Assistant answered and accepted the token"})
+}
+
+// handleDrives lists what's mounted under /media and /mnt (one level, never deeper), for a USB backup drive.
+func (s *Server) handleDrives(w http.ResponseWriter, r *http.Request) {
+	var out []string
+	for _, root := range []string{"/media", "/mnt"} {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				out = append(out, filepath.Join(root, e.Name()))
+			}
+		}
+	}
+	if out == nil {
+		out = []string{}
+	}
+	writeJSON(w, map[string]any{"drives": out})
+}
+
+// handleSetupSave saves the wizard's answers and starts installing.
+func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
+	var ans wizAnswers
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&ans); err != nil {
+		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	cfg, _, err := s.loadConfig()
+	if err != nil {
+		http.Error(w, "the config file has a problem: "+err.Error(), http.StatusConflict)
+		return
+	}
+	cfg, err = s.applyAnswers(cfg, ans, r.Host)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := cfg.Save(s.ConfigPath); err != nil {
+		http.Error(w, "couldn't save: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// secrets go beside the config only once it is saved, and only those the person typed
+	if ans.BackupPassword != "" && ans.Backups.Enabled {
+		if _, set := cfg.Secret("backrest", "repo_password"); !set {
+			if err := cfg.SetSecret("backrest", "repo_password", ans.BackupPassword); err != nil {
+				http.Error(w, "couldn't save the backup password: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+	}
+	for key, val := range ans.Secrets {
+		comp, opt, _ := strings.Cut(key, ".")
+		if val == "" || !s.isRequiredSecret(comp, opt) {
+			continue
+		}
+		if err := cfg.SetSecret(comp, opt, val); err != nil {
+			http.Error(w, "couldn't save "+key+": "+err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if ans.HA.Enabled && strings.TrimSpace(ans.HA.Token) != "" {
+		p := cfg.TokenPath()
+		err := os.MkdirAll(filepath.Dir(p), 0o700)
+		if err == nil {
+			err = os.WriteFile(p, []byte(strings.TrimSpace(ans.HA.Token)+"\n"), 0o600)
+		}
+		if err != nil {
+			http.Error(w, "couldn't save the Home Assistant token: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	events.Add("done", "setup saved from the web page")
+	writeJSON(w, s.startApply(ans.Apps))
+}
+
+func (s *Server) isRequiredSecret(comp, opt string) bool {
+	c, ok := s.Catalog.Get(comp)
+	if !ok {
+		return false
+	}
+	for _, o := range c.Options {
+		if o.Name == opt && o.Type == "secret" && !o.Generate {
+			return true
+		}
+	}
+	return false
+}
+
+// applyAnswers turns the wizard's answers into the config. Programs HEMB connects to but didn't install
+// are kept as they are; installed apps that were unticked leave the config (HEMB stops managing them; it
+// doesn't delete them or their data).
+func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string) (config.Config, error) {
+	for name, p := range map[string]string{"settings folder": ans.DataDir, "media folder": ans.MediaDir} {
+		p = strings.TrimSpace(p)
+		if !strings.HasPrefix(p, "/") || strings.Contains(p, "..") {
+			return cfg, fmt.Errorf("the %s must be a full path like /srv/hemb", name)
+		}
+	}
+	cfg.DataDir, cfg.MediaDir = filepath.Clean(strings.TrimSpace(ans.DataDir)), filepath.Clean(strings.TrimSpace(ans.MediaDir))
+	cfg.DownloadsDir = filepath.Join(filepath.Dir(cfg.MediaDir), "downloads") // beside media: same disk, instant moves
+	if cfg.ServerName == "" {
+		cfg.ServerName = s.Sys.Hostname
+	}
+	if cfg.ServerIP == "" {
+		if h, _, err := net.SplitHostPort(reqHost); err == nil {
+			reqHost = h
+		}
+		if a, err := netip.ParseAddr(reqHost); err == nil && a.Is4() && a.IsPrivate() {
+			cfg.ServerIP = a.String() // the address the person reached this page on: links to apps use it
+		}
+	}
+	home := config.Home{}
+	if cfg.Home != nil {
+		home = *cfg.Home
+	}
+	switch ans.Situation {
+	case "fresh", "existing", "reinstall", "other":
+		home.Kind = ans.Situation
+	default:
+		home.Kind = "fresh"
+	}
+	cfg.Home = &home
+
+	old := map[string]config.Instance{}
+	var kept []config.Instance
+	for _, in := range cfg.Components {
+		old[in.ID] = in
+		if !in.Install && in.ID != "home-assistant" {
+			kept = append(kept, in)
+		}
+	}
+	seen := map[string]bool{}
+	for _, id := range ans.Apps {
+		c, ok := s.Catalog.Get(id)
+		if !ok || !installable(c) || id == "backrest" || seen[id] {
+			continue
+		}
+		if a := s.appInfo(c, cfg); a.Blocked {
+			return cfg, fmt.Errorf("%s can't run here: %s", c.Name, a.Fit)
+		}
+		seen[id] = true
+		in, had := old[id]
+		if !had || !in.Install {
+			in = config.Instance{ID: id, Install: true, Vars: in.Vars, Ports: in.Ports, Use: in.Use}
+		}
+		kept = append(kept, in)
+	}
+	if ans.Backups.Enabled {
+		in := old["backrest"]
+		in.ID, in.Install, in.Host = "backrest", true, ""
+		if in.Vars == nil {
+			in.Vars = map[string]string{}
+		}
+		target := ans.Backups.Target
+		if target != "share" && target != "usb" && target != "sftp" {
+			target = "share"
+		}
+		var paths, inc []string
+		for _, k := range []string{"photos", "homevideos", "music", "movies", "tv"} {
+			if containsStr(ans.Backups.Include, k) {
+				paths = append(paths, backupFolders[k])
+				inc = append(inc, k)
+			}
+		}
+		paths = append(paths, "/hemb-data") // app settings, recipes, calendars: always
+		loc := strings.TrimSpace(ans.Backups.Location)
+		if strings.ContainsAny(loc, "\r\n{}") {
+			return cfg, errors.New("the backup location has characters HEMB can't use")
+		}
+		in.Vars["backup_target"], in.Vars["backup_location"], in.Vars["backup_include"] = target, loc, strings.Join(inc, ",")
+		in.Vars["backup_paths"] = strings.Join(paths, ", ")
+		in.Vars["backup_to"] = describeTarget(target, loc)
+		kept = append(kept, in)
+	}
+	if ans.HA.Enabled {
+		u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+			return cfg, errors.New("write the Home Assistant address like http://homeassistant.local:8123")
+		}
+		cfg.HA.URL = strings.TrimRight(u.String(), "/")
+		in := old["home-assistant"]
+		in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+		kept = append(kept, in)
+	}
+	cfg.Components = kept
+	return cfg, cfg.Validate()
+}
+
+func describeTarget(target, loc string) string {
+	switch target {
+	case "usb":
+		if loc != "" {
+			return "the USB drive at " + loc + " (Backrest sees drives mounted under /mnt)"
+		}
+		return "a USB drive plugged into this machine"
+	case "sftp":
+		if loc != "" {
+			return "the Linux machine at " + loc + " over SFTP"
+		}
+		return "another Linux machine over SFTP"
+	default:
+		if loc != "" {
+			return "the shared folder " + loc + " (mount it under /mnt on this machine first)"
+		}
+		return "a shared folder on another computer (mount it under /mnt on this machine first)"
+	}
+}
+
+// startApply runs apply in the background (or explains how to run it in a terminal when it can't).
+func (s *Server) startApply(apps []string) map[string]any {
+	a := &s.apply
+	a.mu.Lock()
+	if a.Running {
+		a.mu.Unlock()
+		return a.snapshot()
+	}
+	a.Steps, a.Done, a.Started, a.Apps, a.Why = nil, false, time.Now(), apps, ""
+	can, why := canInstall()
+	if !can {
+		a.Mode, a.Why, a.Done = "terminal", why, true
+		a.mu.Unlock()
+		return a.snapshot()
+	}
+	a.Mode, a.Running = "apply", true
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
+	a.cancel = cancel
+	a.mu.Unlock()
+
+	go func() {
+		defer cancel()
+		results := s.runApply(ctx, func(sr ops.StepResult) {
+			a.mu.Lock()
+			a.Steps = append(a.Steps, sr)
+			a.mu.Unlock()
+		})
+		if b, err := json.MarshalIndent(results, "", "  "); err == nil {
+			_ = os.MkdirAll(filepath.Dir(LastApplyFile), 0o755)
+			_ = os.WriteFile(LastApplyFile, b, 0o644)
+		}
+		a.mu.Lock()
+		a.Running, a.Done = false, true
+		a.mu.Unlock()
+		cctx, ccancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer ccancel()
+		s.check(cctx)
+	}()
+	return a.snapshot()
+}
+
+func (s *Server) runApply(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		sr := ops.StepResult{Component: "hemb", Label: "config", Outcome: verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}}
+		progress(sr)
+		return []ops.StepResult{sr}
+	}
+	p := engine.Build(cfg, s.Catalog, sysinfo.Read())
+	r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
+	return ops.Apply(ctx, p, r, progress)
+}
+
+// handleAddApp is the dashboard's Install button: add one app to the config and apply.
+func (s *Server) handleAddApp(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	cfg, configured, err := s.loadConfig()
+	if err != nil || !configured {
+		http.Error(w, "finish setup first", http.StatusConflict)
+		return
+	}
+	c, ok := s.Catalog.Get(req.ID)
+	if !ok || !installable(c) {
+		http.Error(w, "HEMB can't install that", http.StatusBadRequest)
+		return
+	}
+	if a := s.appInfo(c, cfg); a.Blocked {
+		http.Error(w, c.Name+" can't run here: "+a.Fit, http.StatusBadRequest)
+		return
+	}
+	var apps []string
+	for _, in := range cfg.Components {
+		if in.ID == c.ID {
+			http.Error(w, c.Name+" is already in this home", http.StatusConflict)
+			return
+		}
+		if in.Install {
+			apps = append(apps, in.ID)
+		}
+	}
+	cfg.Components = append(cfg.Components, config.Instance{ID: c.ID, Install: true})
+	if err := cfg.Save(s.ConfigPath); err != nil {
+		http.Error(w, "couldn't save: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	events.Add("done", "added "+c.Name+" from the web page")
+	writeJSON(w, s.startApply(append(apps, c.ID)))
+}
+
+func containsStr(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

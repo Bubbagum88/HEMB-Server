@@ -6,22 +6,33 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/scan"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
 //go:embed index.html
 var page []byte
+
+//go:embed setup.html
+var setupPage []byte
+
+const csp = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'"
 
 // LastApplyFile holds the results of the last `hemb apply` (the "needs you" list comes from it).
 var LastApplyFile = "/var/lib/hemb/last-apply.json"
@@ -33,11 +44,17 @@ type Server struct {
 	Sys        sysinfo.Info
 	Version    string
 	ConfigPath string // served at /api/mesh so a reinstall elsewhere can pick this home up
+	// Key is the access key every page and API call needs (see auth.go); AllowRemote also answers
+	// clients outside the home network.
+	Key         string
+	AllowRemote bool
 
 	mu     sync.Mutex
 	report *ops.Report
 	plan   *engine.Plan
 	busy   sync.Mutex
+	apply  applyState
+	cpu    cpuMeter
 }
 
 type catalogEntry struct {
@@ -48,6 +65,9 @@ type catalogEntry struct {
 	InHome   bool   `json:"in_home"`
 	Fit      string `json:"fit"` // empty: fits
 	Provides string `json:"provides"`
+	// Installable: HEMB can install it on this machine (the dashboard's Install button)
+	Installable bool `json:"installable"`
+	Blocked     bool `json:"blocked,omitempty"`
 }
 
 func (s *Server) check(ctx context.Context) {
@@ -56,6 +76,9 @@ func (s *Server) check(ctx context.Context) {
 	}
 	defer s.busy.Unlock()
 	p, err := s.Plan()
+	if errors.Is(err, os.ErrNotExist) {
+		return // not set up yet: the page shows the setup wizard
+	}
 	if err != nil {
 		events.Add("failed", "config: "+err.Error())
 		return
@@ -85,15 +108,39 @@ func (s *Server) check(ctx context.Context) {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	html := func(w http.ResponseWriter, b []byte) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", csp)
+		_, _ = w.Write(b)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'")
-		_, _ = w.Write(page)
+		if _, err := os.Stat(s.ConfigPath); errors.Is(err, os.ErrNotExist) {
+			http.Redirect(w, r, "/setup", http.StatusSeeOther) // first visit: the wizard
+			return
+		}
+		html(w, page)
 	})
+	mux.HandleFunc("/setup", func(w http.ResponseWriter, r *http.Request) { html(w, setupPage) })
+	post := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost {
+				http.Error(w, "POST only", http.StatusMethodNotAllowed)
+				return
+			}
+			h(w, r)
+		}
+	}
+	mux.HandleFunc("/api/setup", s.handleSetupInfo)
+	mux.HandleFunc("/api/setup/test", post(s.handleTest))
+	mux.HandleFunc("/api/setup/ha", post(s.handleHATest))
+	mux.HandleFunc("/api/setup/drives", s.handleDrives)
+	mux.HandleFunc("/api/setup/save", post(s.handleSetupSave))
+	mux.HandleFunc("/api/apply", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.apply.snapshot()) })
+	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		rep, p := s.report, s.plan
@@ -108,12 +155,9 @@ func (s *Server) Handler() http.Handler {
 		}
 		var cat []catalogEntry
 		for _, c := range s.Catalog.List {
-			e := catalogEntry{ID: c.ID, Name: c.Name, Category: c.Category, What: c.What, InHome: inHome[c.ID]}
-			if c.Requires.X86V2 && !s.Sys.X86V2() {
-				e.Fit = "needs a newer processor than this one"
-			} else if c.Requires.RAMMB > 0 && s.Sys.RAMMB > 0 && c.Requires.RAMMB > s.Sys.RAMMB/2 {
-				e.Fit = "heavy for this machine"
-			}
+			e := catalogEntry{ID: c.ID, Name: c.Name, Category: c.Category, What: c.What, InHome: inHome[c.ID], Installable: installable(c)}
+			a := s.appInfo(c, config.Config{})
+			e.Fit, e.Blocked = a.Fit, a.Blocked
 			for i, ep := range c.Provides {
 				if i > 0 {
 					e.Provides += ", "
@@ -126,8 +170,17 @@ func (s *Server) Handler() http.Handler {
 		if b, err := os.ReadFile(LastApplyFile); err == nil {
 			_ = json.Unmarshal(b, &apply)
 		}
+		cfg, configured, _ := s.loadConfig()
+		setup := map[string]any{"configured": configured, "server_ip": cfg.ServerIP, "ha_url": cfg.HA.URL, "ha_token_set": cfg.Token() != ""}
+		for _, in := range cfg.Components {
+			if in.ID == "backrest" {
+				setup["backups_to"] = in.Vars["backup_to"]
+				setup["backups_paths"] = in.Vars["backup_paths"]
+			}
+		}
 		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep,
-			"events": events.Recent(40), "catalog": cat, "last_apply": apply})
+			"events": events.Recent(40), "catalog": cat, "last_apply": apply, "setup": setup,
+			"live": readLive(&s.cpu, diskUsage(cfg.MediaDir, cfg.DataDir)), "apply": s.apply.snapshot()})
 	})
 	// /api/mesh hands this home's config to another HEMB (reinstall or a second machine). The config
 	// holds addresses and choices, never secrets: the Home Assistant token is a separate file.
@@ -168,13 +221,46 @@ func (s *Server) Run(ctx context.Context, listen string, every time.Duration) er
 			}
 		}
 	}()
-	srv := &http.Server{Addr: listen, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: listen, Handler: s.guard(s.Handler()), ReadHeaderTimeout: 10 * time.Second}
 	go func() { <-ctx.Done(); srv.Close() }()
-	log.Printf("HEMB page on http://%s", listen)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	log.Printf("HEMB page: open this link (it signs you in; keep it private):")
+	for _, l := range Links(ln.Addr().String(), s.Key) {
+		log.Printf("  %s", l)
+	}
+	if !s.AllowRemote {
+		log.Printf("Only this machine and the home network can reach it.")
+	}
+	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		return err
 	}
 	return nil
+}
+
+// Links are the sign-in links for a listen address: one per address this machine has on the home
+// network when it listens on all of them, else the one it listens on.
+func Links(listen, key string) []string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return nil
+	}
+	var hosts []string
+	if a, err := netip.ParseAddr(host); host == "" || (err == nil && a.IsUnspecified()) {
+		for _, v := range scan.Visible() {
+			hosts = append(hosts, v.Addr)
+		}
+		hosts = append(hosts, "localhost")
+	} else {
+		hosts = []string{host}
+	}
+	var out []string
+	for _, h := range hosts {
+		out = append(out, "http://"+net.JoinHostPort(h, port)+"/?key="+url.QueryEscape(key))
+	}
+	return out
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

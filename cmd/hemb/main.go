@@ -5,7 +5,8 @@
 //	hemb plan                 the components and the routes between them
 //	hemb check                test every component and route; says which link is broken
 //	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run]
-//	hemb serve                the web page (map, checks, settings links)  [--listen :8780]
+//	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
+//	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
 package main
 
@@ -70,6 +71,8 @@ func main() {
 		err = cmdServe(path, args)
 	case "catalog":
 		err = cmdCatalog()
+	case "link":
+		err = cmdLink(path, args)
 	case "machine":
 		i := sysinfo.Read()
 		fmt.Printf("%s: %s, %d cores, %d MB RAM, %s, %s (x86-64-v2: %v)\n", i.Hostname, i.CPUModel, i.Cores, i.RAMMB, i.Arch, i.OS, i.X86V2())
@@ -97,7 +100,8 @@ func usage(w io.Writer) {
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run]
-  hemb serve           the web page: map, checks, settings links  [--listen :8780]
+  hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
+  hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
   hemb machine         what this machine is
   hemb version
@@ -270,19 +274,31 @@ func cmdApply(path string, args []string) error {
 	return nil
 }
 
+// keyPath is the web page's access key, beside the config like the other secrets.
+func keyPath(path string) string { return filepath.Join(filepath.Dir(path), "web-key") }
+
 func cmdServe(path string, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	listen := fs.String("listen", ":8780", "address for the web page")
+	listen := fs.String("listen", ":8780", "address for the web page (127.0.0.1:8780: this machine only)")
 	every := fs.Duration("every", 5*time.Minute, "how often to re-check every route")
+	remote := fs.Bool("allow-remote", false, "also answer clients outside the home network (still needs the key)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if _, _, _, _, err := load(path); err != nil {
+	// no config yet is fine: the page opens on the setup wizard
+	if _, _, _, _, err := load(path); err != nil && !strings.Contains(err.Error(), "no config at") {
 		return err
 	}
-	cat, _ := catalog.Load()
+	cat, err := catalog.Load()
+	if err != nil {
+		return err
+	}
+	key, err := web.LoadOrCreateKey(keyPath(path))
+	if err != nil {
+		return fmt.Errorf("access key: %w", err)
+	}
 	cfg, _ := config.Load(path)
-	srv := &web.Server{
+	srv := &web.Server{Key: key, AllowRemote: *remote,
 		Plan: func() (*engine.Plan, error) {
 			c, err := config.Load(path)
 			if err != nil {
@@ -295,6 +311,25 @@ func cmdServe(path string, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return srv.Run(ctx, *listen, *every)
+}
+
+// hemb link: the sign-in links for the web page (the key is made the first time).
+func cmdLink(path string, args []string) error {
+	fs := flag.NewFlagSet("link", flag.ContinueOnError)
+	listen := fs.String("listen", ":8780", "the address hemb serve listens on")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	key, err := web.LoadOrCreateKey(keyPath(path))
+	if err != nil {
+		return fmt.Errorf("access key (%s): %w", keyPath(path), err)
+	}
+	fmt.Println("Open one of these in a browser on the home network (the link signs you in; keep it private):")
+	for _, l := range web.Links(*listen, key) {
+		fmt.Println(" ", l)
+	}
+	fmt.Printf("\nThe key is in %s. Delete that file and restart hemb serve to sign everyone out.\n", keyPath(path))
+	return nil
 }
 
 func cmdCatalog() error {

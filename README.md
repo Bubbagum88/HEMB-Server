@@ -18,8 +18,31 @@ hemb options <id>  see or change them later:  hemb options plex gpu=intel-amd
 hemb plan          the routes between them (who talks to whom, in which protocol)
 sudo hemb apply    install what's marked for this machine, wire every route
 hemb check         test every route; names the broken link and where to fix it
-hemb serve         the web page: map, checks, settings links  (http://<server>:8780)
+hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
+hemb link          the sign-in link for the web page
 ```
+
+## The web page
+
+`hemb serve` opens on a **setup wizard** the first time (what the machine is, a starting point, apps with their
+memory cost, folders, backups, Home Assistant, passwords, review), then installs what you chose with the same steps
+as `sudo hemb apply` and shows each one as it runs. Nothing changes on the machine until you press Install. After
+that the page is the **dashboard**: backups, apps, storage, the machine, steps that need you, the connections between
+apps, and an Install button for anything else in the catalog. "Change setup" reopens the wizard with your answers.
+
+The page can change the machine, so it is locked down:
+
+- It answers only this machine and the home network (private addresses); `--allow-remote` lifts that.
+  `--listen 127.0.0.1:8780` keeps it to this machine.
+- Every page and API call needs the **access key**, made the first time and kept in `web-key` beside the config.
+  `hemb serve` prints a sign-in link at startup and `hemb link` prints it again; the link sets a cookie and the key
+  leaves the address bar. Delete `web-key` and restart to sign everyone out.
+- Writes must come from the page itself (same origin, JSON only), so another website can't trigger them.
+- `/api/mesh` stays open to the home network without the key: another HEMB asks it during a reinstall, and it holds
+  no secrets.
+
+Installing from the page needs `hemb serve` to run as root on Linux (as the service does). Otherwise the wizard saves
+your answers and tells you to run `sudo hemb apply`.
 
 ## Setup asks, it doesn't assume
 
@@ -121,13 +144,16 @@ page. Releases are made from GitHub's Releases page.
 ## Status and what's next
 
 Proof of concept. Working and tested: setup questions, network scan and identification, the route engine, checks,
-install options and secrets, 45 installs validated against Docker Compose, the web page. Not yet tested on the real
+install options and secrets, 45 installs validated against Docker Compose, the web setup wizard and dashboard. Not yet tested on the real
 home setup.
 
 Next:
 - **Real-world test** on the home network (Home Assistant VM, Echo speech bridge, the Echo) and a fresh install on
   the rebuilt media server.
-- **Web setup wizard** asking the same questions as `hemb setup`, then serving as the dashboard.
+- **Web wizard, part two:** finding what already runs on the network (the scan questions `hemb setup` asks), and
+  setting up the backup location in Backrest automatically instead of as a step that needs you.
+- **Radicale's login** as a proper secret option (today it is read from the config's vars and needs `htpasswd` on the
+  host), so shared calendars can join the wizard's Family hub.
 - **Recovery after a power cut:** check that every piece comes back by itself: services enabled at boot, VMs set to
   autostart, and a warning for a server with no battery or UPS.
 - **Discovery beyond port scans** (mDNS, SSDP) so speakers, TVs and Cast devices show up as players.

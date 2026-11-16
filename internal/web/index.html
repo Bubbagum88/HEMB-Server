@@ -48,71 +48,200 @@
   .warnbox { background:var(--warnbg); color:var(--warn); border-radius:10px; padding:12px 16px; font-size:14px }
   a { color:var(--accent) }
   [hidden] { display:none !important }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; display:flex; flex-direction:column; gap:4px }
+  .stat .k { font-size:13px; color:var(--muted); font-weight:600 } .stat .v { font-family:'Space Grotesk', Inter, sans-serif; font-size:24px; font-weight:600 }
+  .stat .v.good { color:var(--ok) } .stat .v.warnv { color:var(--warn) } .stat .v.badv { color:var(--bad) } .stat .d { font-size:13px; color:var(--muted) }
+  .two { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start }
+  .two > section { flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:20px }
+  .two > aside { flex:1 1 300px; min-width:260px; display:flex; flex-direction:column; gap:20px }
+  .applist { display:flex; flex-direction:column }
+  .appr { display:flex; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line2) } .appr:last-child { border-bottom:0 }
+  .sdot { width:10px; height:10px; border-radius:5px; flex:0 0 10px } .sdot.g { background:#2E8B57 } .sdot.r { background:var(--bad) } .sdot.y { background:#C2610F } .sdot.n { background:#8893A2 }
+  .appr .t { flex:1; min-width:0 } .appr .t .n { font-weight:600 } .appr .t .d { font-size:13px; color:var(--muted) }
+  .appr a { font-weight:600; font-size:14px }
+  .disk { display:flex; flex-direction:column; gap:6px; margin-bottom:14px } .disk:last-child { margin-bottom:0 }
+  .disk .row { display:flex; justify-content:space-between; font-size:14px } .disk .row span:first-child { font-weight:600 }
+  .track { height:8px; background:var(--line2); border-radius:4px; overflow:hidden } .track div { height:8px; border-radius:4px; background:var(--accent) }
+  .kv { display:flex; justify-content:space-between; gap:12px; font-size:14px; padding:6px 0 } .kv span:first-child { color:var(--muted) }
+  #recent .ev > div > div:first-child { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere }
+  .ev { display:flex; gap:10px; align-items:flex-start; padding:6px 0; font-size:14px } .ev .sdot { margin-top:6px }
+  .cat { display:flex; flex-direction:column; gap:8px; padding:16px } .cat .n { font-weight:600 } .cat .btn { margin-top:auto; justify-content:center }
+  .fitok { font-size:12px; font-weight:600; color:var(--ok) } .fitwarn { font-size:12px; font-weight:600; color:var(--warn) }
+  .banner { background:var(--accentbg); color:var(--ink); border-radius:10px; padding:12px 16px; font-size:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  button:disabled { opacity:.6; cursor:not-allowed }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
-      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="currentColor"></rect><path d="M10 13h16M10 18h16M10 23h10" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"></path></svg>
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="currentColor"></rect><path d="M10 13h16M10 18h16M10 23h10" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"></path><circle cx="25" cy="23" r="2.4" fill="var(--accent)"></circle></svg>
       <div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 id="name">HEMB</h1><span id="overall" class="pill">checking…</span></div>
         <div class="sub" id="subline">Home Entertainment, Media and Backup</div>
       </div>
     </div>
-    <button class="primary" id="recheck" type="button">Check everything</button>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="primary" id="recheck" type="button">Check everything</button>
+      <a class="btn" href="/setup">Change setup</a>
+    </div>
   </header>
 
+  <div id="applyBanner" class="banner" hidden></div>
   <div id="warnings" hidden></div>
 
-  <nav aria-label="Sections">
-    <button type="button" data-tab="routes" aria-current="page">Connections</button>
-    <button type="button" data-tab="comps">Components</button>
+  <nav aria-label="Dashboard sections">
+    <button type="button" data-tab="overview" aria-current="page">Overview</button>
+    <button type="button" data-tab="add">Apps</button>
+    <button type="button" data-tab="routes">Connections</button>
     <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
-    <button type="button" data-tab="add">Add a piece</button>
     <button type="button" data-tab="activity">Activity</button>
   </nav>
 
-  <section id="routes" class="card"><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
-  <section id="comps" hidden><div class="grid" id="compList"></div></section>
+  <div id="overview" style="display:flex;flex-direction:column;gap:20px">
+    <div class="stats" id="stats"></div>
+    <div class="two">
+      <section>
+        <div class="card" id="needsBox" hidden><h2>Needs you</h2><div id="needsShort"></div></div>
+        <div class="card"><h2>Apps</h2><div class="applist" id="appList"><div class="empty">Checking…</div></div></div>
+      </section>
+      <aside>
+        <div class="card"><h2>Storage</h2><div id="disks"><div class="empty">Unknown</div></div></div>
+        <div class="card"><h2>This machine</h2><div id="machine"></div></div>
+        <div class="card"><h2>Recent events</h2><div id="recent"></div></div>
+      </aside>
+    </div>
+  </div>
+  <section id="add" class="card" hidden><h2>Add apps</h2><p class="soft" style="margin-top:-6px">From the HEMB catalog. Apps this machine can't run well are marked. Install adds the app and starts it right away.</p><div class="grid" id="addList"></div></section>
+  <section id="routes" class="card" hidden><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
   <section id="needs" class="card" hidden><h2>Steps that need you</h2><div id="needList"></div></section>
-  <section id="add" class="card" hidden><h2>Add a piece</h2><p class="soft" style="margin-top:-6px">Software HEMB knows how to install and connect. Add one to your config, then run <code>sudo hemb apply</code>.</p><div class="grid" id="addList"></div></section>
   <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
 </div>
 
 <script>
+"use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "";
+// links to apps on this machine: use the address this page was opened on, so they work from any device
+const local = (u) => { try { const x = new URL(u); if (["127.0.0.1", "localhost"].includes(x.hostname)) x.hostname = location.hostname; return x.href; } catch (e) { return u; } };
+const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(local(u)) : "";
 const kinds = { stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
   recipes:"Recipes", calendar:"Calendar", "system-stats":"System stats", "voice-hub":"Voice assistant", backups:"Backups", "file-sync":"File sync" };
+const TABS = ["overview", "add", "routes", "needs", "activity"];
+let last = null;
 
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("nav button").forEach((x) => x.removeAttribute("aria-current"));
-  b.setAttribute("aria-current", "page");
-  ["routes","comps","needs","add","activity"].forEach((id) => $(id).hidden = id !== b.dataset.tab);
-}));
+function showTab(id) {
+  document.querySelectorAll("nav button").forEach((x) => x.dataset.tab === id ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
+  TABS.forEach((t) => $(t).hidden = t !== id);
+}
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  if (r.status === 401) { location.reload(); throw new Error("signed out"); }
+  const text = await r.text();
+  if (!r.ok) throw new Error(text.trim() || r.statusText);
+  return text ? JSON.parse(text) : null;
+}
 
 function dot(ok, detail) {
   if (ok) return '<span class="dot ok" aria-label="working">✓</span>';
   if ((detail || "").startsWith("not checked")) return '<span class="dot" style="background:var(--line2);color:var(--muted)" aria-label="not checked">–</span>';
   return '<span class="dot bad" aria-label="broken">!</span>';
 }
+function ago(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor(sec / 3600);
+  return d >= 1 ? "up " + d + " day" + (d > 1 ? "s" : "") : h >= 1 ? "up " + h + " hour" + (h > 1 ? "s" : "") : "up " + Math.max(1, Math.floor(sec / 60)) + " min";
+}
+function when(t) {
+  const d = new Date(t), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return "Today, " + time;
+  if (now - d < 6 * 86400000) return d.toLocaleDateString([], { weekday: "long" }) + ", " + time;
+  return d.toLocaleDateString() + ", " + time;
+}
+const levelDot = (l) => ({ ok: "g", done: "g", broken: "r", failed: "r", "needs-you": "y" }[l] || "n");
+const stat = (k, v, cls, d) => '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v ' + cls + '">' + esc(v) + '</div><div class="d">' + esc(d) + "</div></div>";
 
 function render(st) {
-  const rep = st.report;
+  last = st;
+  const rep = st.report, live = st.live || {}, setup = st.setup || {};
+  if (setup.configured === false) { location.href = "/setup"; return; }
   $("name").textContent = st.server || "HEMB";
+  $("subline").textContent = [setup.server_ip || location.hostname, live.uptime_sec ? ago(live.uptime_sec) : "", st.version ? "HEMB " + st.version : ""].filter(Boolean).join(" · ");
+
+  const ap = st.apply || {};
+  $("applyBanner").hidden = !ap.running;
+  if (ap.running) $("applyBanner").innerHTML = "<strong>Installing…</strong><span>" + esc((ap.steps || []).length) + " steps so far" +
+    ((ap.steps || []).length ? ": " + esc(ap.steps[ap.steps.length - 1].component + ", " + ap.steps[ap.steps.length - 1].label) : "") + "</span>";
+
+  const needs = (st.last_apply || []).filter((s) => s.outcome && s.outcome.status === "needs-you");
+  $("needsCount").textContent = needs.length ? "(" + needs.length + ")" : "";
+  const needHTML = (s) => '<div class="route"><div class="kind">' + esc(s.component) + '</div><div>' + esc(s.outcome.text || s.outcome.detail) + "</div>" +
+    '<div class="muted" style="font-size:13px">' + esc(s.outcome.detail) + "</div>" +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (safeURL(s.outcome.url) ? '<a class="btn" href="' + safeURL(s.outcome.url) + '" target="_blank" rel="noopener">Open it</a>' : "") +
+    '<button type="button" data-recheck>Check again</button></div></div>';
+  $("needList").innerHTML = needs.length ? needs.map(needHTML).join("") : '<div class="empty">Nothing waiting on you.</div>';
+  $("needsBox").hidden = !needs.length;
+  $("needsShort").innerHTML = needs.slice(0, 3).map(needHTML).join("") + (needs.length > 3 ? '<button type="button" data-tab-go="needs">See all ' + needs.length + "</button>" : "");
+
+  // storage and machine boxes need no report
+  const disks = live.disks || [];
+  $("disks").innerHTML = disks.length ? disks.map((d) => {
+    const used = d.size_gb ? Math.round((d.size_gb - d.free_gb) / d.size_gb * 100) : 0;
+    return '<div class="disk"><div class="row"><span>' + esc(d.name) + '</span><span class="muted">' + d.free_gb + " of " + d.size_gb + ' GB free</span></div><div class="track"><div style="width:' + used + "%;" + (used > 90 ? "background:var(--bad)" : "") + '"></div></div></div>';
+  }).join("") : '<div class="empty">This machine doesn\'t report its drives.</div>';
   const m = st.machine || {};
-  $("subline").textContent = [m.CPUModel, m.RAMMB ? m.RAMMB + " MB RAM" : "", st.version ? "HEMB " + st.version : ""].filter(Boolean).join(" · ");
+  const kv = (k, v) => v ? '<div class="kv"><span>' + esc(k) + "</span><span>" + esc(v) + "</span></div>" : "";
+  $("machine").innerHTML = kv("Processor", live.cpu_busy >= 0 ? live.cpu_busy + "% busy" : "") + kv("Memory", live.mem_mb ? (live.mem_used_mb / 1024).toFixed(1) + " of " + (live.mem_mb / 1024).toFixed(1) + " GB used" : "") +
+    kv("Battery", live.battery) + kv("Model", m.CPUModel) + kv("System", m.OS);
+  $("recent").innerHTML = (st.events || []).length ? st.events.slice(0, 5).map((e) => '<div class="ev"><span class="sdot ' + levelDot(e.level) + '" aria-hidden="true"></span><div><div title="' + esc(e.text) + '">' + esc(e.text) +
+    '</div><div class="muted" style="font-size:12px">' + esc(when(e.time)) + "</div></div></div>").join("") : '<div class="empty">Nothing yet.</div>';
+  $("eventList").innerHTML = (st.events || []).length ? st.events.map((e) => '<div class="ev"><span class="sdot ' + levelDot(e.level) + '" aria-hidden="true"></span><div><div>' + esc(e.text) +
+    '</div><div class="muted" style="font-size:12px">' + esc(when(e.time)) + "</div></div></div>").join("") : '<div class="empty">Nothing yet.</div>';
+
+  const inHome = {};
+  (rep ? rep.nodes : []).forEach((n) => inHome[n.id] = n);
+  $("addList").innerHTML = (st.catalog || []).filter((c) => !c.in_home && c.installable).map((c) => '<div class="card cat"><div class="n">' + esc(c.name) +
+    '</div><div class="soft" style="font-size:14px">' + esc(c.what) + "</div>" + (c.fit ? '<div class="fitwarn">' + esc(c.fit) + "</div>" : '<div class="fitok">Fits</div>') +
+    (c.blocked ? '<button type="button" disabled>Not on this machine</button>' : '<button type="button" class="primary" data-install="' + esc(c.id) + '"' + (ap.running ? " disabled" : "") + ">Install</button>") + "</div>").join("") ||
+    '<div class="empty">Everything HEMB can install is already here.</div>';
+
   if (!rep) return;
   const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter((n) => n.checked && !n.result.ok).length;
   const ov = $("overall");
-  ov.className = "pill " + (broken ? "bad" : "ok");
-  ov.textContent = broken ? broken + " need attention" : "All connected";
+  ov.className = "pill " + (broken ? "bad" : needs.length ? "warn" : "ok");
+  ov.textContent = broken ? broken + " need attention" : needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " need you" : "✓ All good";
 
   const w = (rep.warnings || []).concat((rep.unknown || []).map((u) => "Not in the catalog: " + u));
   $("warnings").hidden = !w.length;
   $("warnings").innerHTML = w.map((x) => '<div class="warnbox">' + esc(x) + "</div>").join("");
+
+  // the four boxes at the top
+  const apps = rep.nodes.filter((n) => n.id !== "home-assistant");
+  const up = apps.filter((n) => n.checked && n.result.ok).length, checked = apps.filter((n) => n.checked).length;
+  const br = inHome["backrest"], ha = inHome["home-assistant"];
+  const brNeeds = needs.some((s) => s.component === "backrest");
+  const media = disks[0];
+  $("stats").innerHTML =
+    (!br ? stat("Backups", "Not set up", "warnv", "Turn them on in Change setup") :
+      !br.result.ok ? stat("Backups", "Not answering", "badv", "Backrest isn't running") :
+      brNeeds ? stat("Backups", "Needs you", "warnv", "Connect Backrest to the backup location") :
+      stat("Backups", "Running", "good", setup.backups_to ? "To " + setup.backups_to : "Backrest")) +
+    stat("Apps", checked ? up + " of " + checked + " running" : "None yet", up === checked && checked ? "good" : checked ? "badv" : "", apps.length ? apps.map((n) => n.name).slice(0, 4).join(", ") + (apps.length > 4 ? "…" : "") : "Add some under Apps") +
+    (media ? stat("Storage", media.free_gb + " GB free", media.free_gb / media.size_gb < 0.1 ? "badv" : "good", media.name + " · " + media.size_gb + " GB drive") : stat("Storage", "Unknown", "", "")) +
+    (!ha ? stat("Smart home", "Not linked", "", "Link Home Assistant in Change setup") :
+      ha.result.ok ? stat("Smart home", "Linked", "good", "Home Assistant answers") : stat("Smart home", "Not answering", "badv", ha.result.detail));
+
+  $("appList").innerHTML = apps.length ? apps.map((n) => {
+    const cls = !n.checked ? "n" : n.result.ok ? "g" : "r";
+    const status = !n.checked ? "No check" : n.result.ok ? "Running" : "Not answering";
+    const open = safeURL(n.settings_url) ? '<a href="' + safeURL(n.settings_url) + '" target="_blank" rel="noopener">Open</a>' : "";
+    return '<div class="appr"><span class="sdot ' + cls + '" aria-hidden="true"></span><div class="t"><div class="n">' + esc(n.name) + '</div><div class="d">' + esc(status) +
+      (n.local ? "" : " · on " + esc(n.host)) + (n.checked && !n.result.ok ? " · " + esc(n.result.detail) : "") + "</div></div>" + open + "</div>";
+  }).join("") : '<div class="empty">No apps yet: add some under Apps.</div>';
 
   $("routeList").innerHTML = rep.routes.length ? rep.routes.map((r) => {
     const links = (r.links || []).map((l) => '<div class="link">' + dot(l.result.ok, l.result.detail) + '<div><div>' + esc(l.label) + '</div><div class="muted" style="font-size:13px">' + esc(l.result.detail) + "</div></div></div>").join("");
@@ -122,44 +251,30 @@ function render(st) {
     return '<div class="route"><div class="kind">' + esc(kinds[r.kind] || r.kind) + (r.why ? " · " + esc(r.why) : "") + '</div>' +
       '<div class="chain">' + esc(r.provider || "(nothing yet)") + ' <span class="arrow">→</span> ' + esc(r.consumer) + "</div>" +
       '<div class="links">' + links + "</div>" + fix + "</div>";
-  }).join("") : '<div class="empty">No connections yet: add components to the config.</div>';
-
-  $("compList").innerHTML = rep.nodes.map((n) => {
-    const status = !n.checked ? '<span class="pill warn">no check</span>' : n.result.ok ? '<span class="pill ok">running</span>' : '<span class="pill bad">not answering</span>';
-    const open = safeURL(n.settings_url) ? '<a class="btn" href="' + safeURL(n.settings_url) + '" target="_blank" rel="noopener">Open settings</a>' : "";
-    return '<div class="card comp"><div class="top"><div><div style="font-weight:600">' + esc(n.name) + '</div><div class="muted" style="font-size:13px">' +
-      esc(n.host) + (n.install ? " · installed by HEMB" : "") + "</div></div>" + status + "</div>" +
-      '<div class="soft" style="font-size:14px">' + esc(n.what) + "</div>" +
-      (n.checked ? '<div class="muted" style="font-size:13px">' + esc(n.result.detail) + "</div>" : "") +
-      (n.settings_note ? '<div class="muted" style="font-size:13px">Settings: ' + esc(n.settings_note) + "</div>" : "") +
-      '<div style="margin-top:6px">' + open + "</div></div>";
-  }).join("");
-
-  const needs = (st.last_apply || []).filter((s) => s.outcome && s.outcome.status === "needs-you");
-  $("needsCount").textContent = needs.length ? "(" + needs.length + ")" : "";
-  $("needList").innerHTML = needs.length ? needs.map((s) => '<div class="route"><div class="kind">' + esc(s.component) + '</div><div>' + esc(s.outcome.text || s.outcome.detail) + "</div>" +
-    '<div class="muted" style="font-size:13px">' + esc(s.outcome.detail) + "</div>" +
-    '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (safeURL(s.outcome.url) ? '<a class="btn" href="' + safeURL(s.outcome.url) + '" target="_blank" rel="noopener">Open settings</a>' : "") +
-    '<button type="button" class="recheck2">Check again</button></div></div>').join("") : '<div class="empty">Nothing waiting on you.</div>';
-  document.querySelectorAll(".recheck2").forEach((b) => b.addEventListener("click", recheck));
-
-  $("addList").innerHTML = (st.catalog || []).filter((c) => !c.in_home).map((c) => '<div class="card comp" style="padding:16px"><div style="font-weight:600">' + esc(c.name) +
-    '</div><div class="soft" style="font-size:14px">' + esc(c.what) + '</div><div class="muted" style="font-size:12px">Provides: ' + esc(c.provides || "—") + " · id <code>" + esc(c.id) + "</code></div>" +
-    (c.fit ? '<div class="pill warn" style="align-self:flex-start">' + esc(c.fit) + "</div>" : '<div class="pill ok" style="align-self:flex-start">fits this machine</div>') + "</div>").join("");
-
-  $("eventList").innerHTML = (st.events || []).length ? st.events.map((e) => '<div class="link" style="padding:6px 0">' +
-    '<span class="dot ' + ({ok:"ok", done:"ok", broken:"bad", failed:"bad", "needs-you":"warn"}[e.level] || "warn") + '" aria-hidden="true"></span><div><div>' + esc(e.text) +
-    '</div><div class="muted" style="font-size:12px">' + esc(new Date(e.time).toLocaleString()) + "</div></div></div>").join("") : '<div class="empty">Nothing yet.</div>';
+  }).join("") : '<div class="empty">No connections between your apps yet.</div>';
 }
 
 async function load() {
-  try { render(await (await fetch("api/state")).json()); } catch (e) { $("overall").textContent = "can't reach HEMB"; }
+  try { render(await api("api/state")); } catch (e) { $("overall").className = "pill bad"; $("overall").textContent = "can't reach HEMB"; }
 }
 async function recheck() {
   const b = $("recheck"); b.disabled = true; b.textContent = "Checking…";
-  try { await fetch("api/check", { method: "POST" }); } finally { b.disabled = false; b.textContent = "Check everything"; load(); }
+  try { await api("api/check", {}); } catch (e) { /* shown by load */ } finally { b.disabled = false; b.textContent = "Check everything"; load(); }
 }
-$("recheck").addEventListener("click", recheck);
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("button");
+  if (!el || el.disabled) return;
+  if (el.id === "recheck" || el.dataset.recheck !== undefined) return recheck();
+  if (el.dataset.tabGo) return showTab(el.dataset.tabGo);
+  if (el.dataset.install) {
+    el.disabled = true; el.textContent = "Starting…";
+    try { await api("api/apps/add", { id: el.dataset.install }); fastPoll(); }
+    catch (e) { el.textContent = "Install"; el.disabled = false; alertBox(e.message); }
+  }
+});
+function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML = '<div class="warnbox">' + esc(msg) + "</div>"; }
+let fast = null;
+function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () => { await load(); if (last && !(last.apply || {}).running) clearInterval(fast); }, 2000); }
 load();
 setInterval(load, 30000);
 </script>
