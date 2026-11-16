@@ -111,8 +111,7 @@ to it. `ports` moves an endpoint when the default is taken.
 
 ## Next steps (proof of concept)
 
-- The web setup wizard (the mockup) writing this config, with the catalog's hardware fit and "needs you" built in.
-- `apply` from the web page, behind a login.
+- The web wizard asking the network and scan questions too (today it covers a fresh install; `hemb setup` does the rest).
 - A catalog refresh: a scheduled job that checks every image and URL in the catalog and opens an issue when one moves.
 - Install steps (compose files) for the connect-only components most homes want: Navidrome, Immich, Audiobookshelf,
   the *arr apps, a download client, Jellyseerr.

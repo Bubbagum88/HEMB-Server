@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HEMB setup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --accent:#1D5FC4; --ink:#18202B; --soft:#3D4757; --muted:#556072; --faint:#6B7686; --line:#E1E6EC; --line2:#EEF1F4; --bg:#F4F6F8;
+          --ok:#1F6B3A; --okbg:#DDEFE3; --warn:#8A4A13; --warnic:#B4500F; --warnbg:#FFF4EA; --bad:#B42318; --badbg:#FDECEA;
+          --sel:#EEF4FD; --selink:#163A6E; --selborder:#B9CDEB; --selbg:#F7FAFE; --ring:#DCE8FA; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); font-family:Inter, system-ui, sans-serif; color:var(--ink); font-size:15px; line-height:1.5 }
+  a { color:var(--accent) } a:hover { color:#164C9E }
+  button { font:inherit; cursor:pointer } input { font:inherit }
+  .page { min-height:100vh; padding:32px 24px }
+  .wrap { max-width:1120px; margin:0 auto; display:flex; flex-direction:column; gap:20px }
+  header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px }
+  .brand { display:flex; align-items:center; gap:12px }
+  .title { font-family:'Space Grotesk', Inter, sans-serif; font-weight:700; font-size:20px; letter-spacing:-0.01em }
+  .sub { font-size:13px; color:var(--muted) }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden }
+  .bar > div { height:6px; background:var(--accent); border-radius:3px; transition:width .2s }
+  .cols { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start }
+  nav { flex:1 1 220px; max-width:260px; min-width:200px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px }
+  nav button { display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:4px 10px; border:none; border-radius:8px; text-align:left; font-size:14px; background:none; color:var(--faint) }
+  nav button.done { color:var(--ink) } nav button.cur { background:var(--sel); color:var(--selink); font-weight:600 }
+  nav button:disabled { cursor:default }
+  .dot { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:12px; font-size:12px; font-weight:600; flex:0 0 24px; background:var(--line2); color:var(--muted) }
+  nav .done .dot { background:var(--okbg); color:var(--ok) } nav .cur .dot { background:var(--accent); color:#fff }
+  main { flex:999 1 560px; min-width:0; background:#fff; border:1px solid var(--line); border-radius:12px; padding:32px; display:flex; flex-direction:column; gap:24px; min-height:620px }
+  .step { display:flex; flex-direction:column; gap:20px }
+  h1 { font-family:'Space Grotesk', Inter, sans-serif; font-size:30px; line-height:1.15; margin:0 0 8px }
+  .lead { margin:0; color:var(--soft); max-width:620px }
+  .box { border:1px solid var(--line); border-radius:10px; padding:20px; display:flex; flex-direction:column; gap:14px }
+  .label { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--muted) }
+  .facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px }
+  .facts .k { font-size:13px; color:var(--muted) }
+  .note { display:flex; gap:10px; align-items:flex-start; border-radius:8px; padding:12px 14px; font-size:14px }
+  .note svg { flex:0 0 18px; margin-top:2px }
+  .note.warn { background:var(--warnbg); color:#5C3A12 } .note.info { background:var(--sel); color:var(--selink) }
+  .note.ok { background:var(--okbg); color:var(--ok); font-weight:600; align-items:center } .note.bad { background:var(--badbg); color:var(--bad) }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px }
+  .card { display:flex; flex-direction:column; gap:6px; align-items:flex-start; text-align:left; padding:18px; border-radius:10px; background:#fff; min-height:120px; color:var(--ink); border:2px solid var(--line) }
+  .card.small { min-height:88px; padding:14px; gap:4px }
+  .card[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring) }
+  .card .n { font-weight:600; font-size:16px } .card .w { font-size:14px; color:var(--soft) }
+  .card .fit { margin-top:auto; font-size:13px; font-weight:600; color:var(--ok) } .card .fit.tight { color:var(--warn) }
+  .meter { display:flex; flex-direction:column; gap:8px; padding:16px; background:#F8FAFB; border:1px solid var(--line); border-radius:10px }
+  .meter .row { display:flex; justify-content:space-between; font-size:14px } .meter .row span:first-child { font-weight:600 }
+  .meter .track { height:10px; background:var(--line); border-radius:5px; overflow:hidden } .meter .track div { height:10px; border-radius:5px }
+  .apps { display:flex; flex-direction:column; gap:10px }
+  .app { display:flex; gap:14px; align-items:center; padding:14px 16px; border-radius:10px; cursor:pointer; border:1px solid var(--line); background:#fff }
+  .app.on { border-color:var(--selborder); background:var(--selbg) } .app.blocked { cursor:not-allowed; opacity:.7 }
+  .app input { width:20px; height:20px; accent-color:var(--accent); flex:0 0 20px }
+  .app .txt { flex:1; display:flex; flex-direction:column; min-width:0 } .app .txt .n { font-weight:600 } .app .txt .w { font-size:14px; color:var(--soft) }
+  .app .mem { font-size:13px; color:var(--muted); white-space:nowrap } .app .fitnote { font-size:12px; font-weight:600; color:var(--warn); width:150px; text-align:right }
+  .linkbtn { background:none; border:none; color:var(--accent); padding:0; font-weight:600; min-height:32px; text-align:left }
+  .fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px }
+  label.f { display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600 }
+  label.f input, select { font:inherit; font-weight:400; min-height:44px; padding:0 12px; border:1px solid #C9D1DB; border-radius:8px; background:#fff; color:var(--ink) }
+  label.f .h { font-weight:400; font-size:13px; color:var(--muted) }
+  .btn { min-height:44px; padding:0 18px; border-radius:8px; border:1px solid #C9D1DB; background:#fff; color:var(--ink); font-weight:600; display:inline-flex; align-items:center; gap:8px; text-decoration:none }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff } .btn:disabled { background:#9AA6B6; border-color:#9AA6B6; color:#fff; cursor:not-allowed }
+  .btn.ghost:disabled { background:#fff; color:#9AA6B6; border-color:var(--line) }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  .drive { display:flex; gap:16px; align-items:center; padding:18px; border:2px solid var(--accent); border-radius:10px; background:var(--selbg) }
+  .drive .t { flex:1 } .drive .t .n { font-weight:600 } .drive .t .w { font-size:14px; color:var(--soft) }
+  .tag { font-size:12px; font-weight:600; padding:4px 10px; border-radius:12px; background:var(--ring); color:var(--selink); white-space:nowrap }
+  .chips { display:flex; flex-wrap:wrap; gap:10px }
+  .chip { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; border-radius:22px; cursor:pointer; font-size:14px; border:1px solid var(--line); background:#fff }
+  .chip.on { border-color:var(--selborder); background:var(--selbg) } .chip input { accent-color:var(--accent); width:18px; height:18px }
+  .sched { display:flex; flex-wrap:wrap; gap:8px 24px; font-size:14px; color:var(--soft) } .sched span.k { font-weight:600; color:var(--ink) }
+  .check { display:flex; gap:10px; align-items:center; font-weight:600; min-height:44px; cursor:pointer } .check input { width:20px; height:20px; accent-color:var(--accent) }
+  .pw { border:2px solid #F0C9A0; background:#FFFBF6; border-radius:10px; padding:20px; display:flex; flex-direction:column; gap:12px }
+  .pw .n { font-weight:700; font-size:16px } .pw .w { font-size:14px; color:var(--soft) }
+  code.secret { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:18px; letter-spacing:.04em; padding:10px 14px; background:#fff; border:1px solid var(--line); border-radius:8px; flex:1; min-width:240px; user-select:all }
+  .review { display:flex; flex-direction:column } .review .r { display:flex; gap:16px; align-items:flex-start; padding:14px 0; border-bottom:1px solid var(--line2) }
+  .review .r:last-child { border-bottom:0 } .review .k { width:140px; flex:0 0 140px; font-weight:600 } .review .v { flex:1; color:var(--soft) }
+  .review .r button { min-height:36px; padding:0 12px; font-size:14px }
+  .tasks { display:flex; flex-direction:column; gap:4px }
+  .task { display:flex; gap:12px; align-items:center; min-height:44px; padding:6px 0; border-bottom:1px solid var(--line2) } .task:last-child { border-bottom:0 }
+  .task .ic { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:13px; font-size:13px; font-weight:700; flex:0 0 26px; background:var(--line2); color:#8893A2 }
+  .task.done .ic { background:var(--okbg); color:var(--ok) } .task.cur .ic { background:var(--ring); color:var(--accent) }
+  .task.needs .ic { background:var(--warnbg); color:var(--warnic) } .task.failed .ic { background:var(--badbg); color:var(--bad) }
+  .task .n { flex:1 1 200px; min-width:160px } .task .d { flex:0 1 auto; max-width:60%; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .task.cur .n { font-weight:600 } .task.wait .n { color:var(--faint) } .task .d { font-size:13px; color:var(--muted) }
+  details { border:1px solid var(--line); border-radius:10px; padding:0 16px } summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600; font-size:14px }
+  pre { margin:0 0 16px; font-size:12px; line-height:1.6; white-space:pre-wrap; color:var(--soft); font-family:ui-monospace, Menlo, Consolas, monospace }
+  .ready { display:flex; gap:16px; align-items:center }
+  .openlist { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px }
+  .open { display:flex; flex-direction:column; gap:2px; padding:16px; border:1px solid var(--line); border-radius:10px; text-decoration:none; color:var(--ink) }
+  .open:hover { border-color:var(--selborder); background:var(--selbg) } .open .n { font-weight:600 } .open .u { font-size:13px; color:var(--accent) }
+  .needs { display:flex; flex-direction:column; gap:10px } .need { padding:14px 16px; border:1px solid #F0C9A0; background:#FFFBF6; border-radius:10px; display:flex; flex-direction:column; gap:6px; font-size:14px }
+  .need .n { font-weight:600 }
+  footer { display:flex; align-items:center; gap:12px; margin-top:auto; padding-top:20px; border-top:1px solid var(--line2) }
+  footer .msg { flex:1; text-align:right; font-size:14px; color:var(--warn) }
+  .err { color:var(--bad); font-size:14px }
+  .muted { color:var(--muted); font-size:13px }
+  [hidden] { display:none !important }
+  @media (max-width:640px) { main { padding:20px } h1 { font-size:24px } .review .r { flex-wrap:wrap } .review .k { width:auto; flex:1 0 100% } .app .fitnote { display:none } }
+</style>
+</head>
+<body>
+<div class="page"><div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#18202B"></rect><path d="M10 13h16M10 18h16M10 23h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"></path><circle cx="25" cy="23" r="2.4" fill="#1D5FC4"></circle></svg>
+      <div><div class="title">HEMB setup</div><div class="sub">Home Entertainment, Media and Backup server</div></div>
+    </div>
+    <div class="sub" id="stepLabel"></div>
+  </header>
+  <div class="bar" aria-hidden="true"><div id="progress" style="width:10%"></div></div>
+  <div class="cols">
+    <nav aria-label="Setup steps" id="steps"></nav>
+    <main id="main" aria-live="polite"><div class="muted">Loading…</div></main>
+  </div>
+</div></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ICON = {
+  warn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B4500F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>',
+  info: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D5FC4" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>',
+  ok: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F6B3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>',
+  bad: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>',
+};
+const note = (kind, html) => '<div class="note ' + kind + '">' + ICON[kind] + "<span>" + html + "</span></div>";
+const NAMES = ["Welcome", "Purpose", "Apps", "Storage", "Backups", "Smart home", "Passwords", "Review", "Installing", "Done"];
+const SYSTEM_MB = 600;
+const PRESETS = [
+  { id: "media", name: "Media server", what: "Movies, TV, music and home videos with Jellyfin", apps: ["jellyfin", "glances"] },
+  // Radicale (shared calendars) belongs in the family hub, but its manifest still needs its login in hemb.json
+  // and htpasswd on the host; it joins the preset once that's fixed. It is under "More apps" meanwhile.
+  { id: "family", name: "Family hub", what: "Media, recipes and phone photo backup", apps: ["jellyfin", "mealie", "syncthing", "glances"] },
+  { id: "everything", name: "Everything", what: "Family hub plus audiobooks and podcasts", apps: ["jellyfin", "mealie", "syncthing", "glances", "audiobookshelf"] },
+  { id: "custom", name: "Custom", what: "Pick each app yourself", apps: null },
+];
+const INCLUDES = [["photos", "Photos"], ["homevideos", "Home videos"], ["music", "Music"], ["movies", "Movies"], ["tv", "TV"]];
+const TARGETS = [
+  { id: "share", name: "Another computer", what: "A shared folder on your desktop (Windows share)" },
+  { id: "usb", name: "USB drive", what: "A drive plugged into this machine" },
+  { id: "sftp", name: "Another Linux box", what: "Over SSH to a second server" },
+];
+
+let info = null;      // what the server told us
+let S = null;         // the answers, edited in the page; nothing is saved until Install
+let step = 0;
+let apply = null;     // progress of the install
+let pollTimer = null;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  if (r.status === 401) { location.href = "/"; throw new Error("signed out"); }
+  const text = await r.text();
+  if (!r.ok) throw new Error(text.trim() || r.statusText);
+  return text ? JSON.parse(text) : null;
+}
+
+function makePassword() {
+  const set = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const out = []; const buf = new Uint8Array(64); let i = 64;
+  while (out.length < 20) {
+    if (i >= 64) { crypto.getRandomValues(buf); i = 0; }
+    const b = buf[i++];
+    if (b < 256 - (256 % set.length)) out.push(set[b % set.length]);
+  }
+  return out.join("").match(/.{4}/g).join("-");
+}
+
+const appById = (id) => info.apps.find((a) => a.id === id);
+const chosenApps = () => S.apps.map(appById).filter(Boolean);
+const memMB = (ids) => SYSTEM_MB + ids.map(appById).filter(Boolean).reduce((t, a) => t + (a.ram_mb || 0), 0);
+const ramGB = () => (info.machine.RAMMB / 1024);
+const fmtGB = (mb) => (mb / 1024).toFixed(1);
+const presetApps = (p) => (p.apps || []).filter((id) => appById(id) && !appById(id).blocked);
+
+function presetFit(p) {
+  if (!p.apps) return ["Your choice", false];
+  if (!info.machine.RAMMB) return ["", false];
+  const pct = memMB(presetApps(p)) / info.machine.RAMMB;
+  if (pct <= 0.5) return ["Fits easily", false];
+  if (pct <= 0.75) return ["Fits this machine", false];
+  return ["Tight on " + Math.round(ramGB()) + " GB", true];
+}
+
+function stepBlocked() {
+  if (step === 6 && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
+  if (step === 3 && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
+  if (step === 5 && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
+  if (step === 8 && !(apply && apply.done)) return "";
+  return "";
+}
+
+function go(n) {
+  step = n;
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderNav() {
+  $("stepLabel").textContent = "Step " + (step + 1) + " of 10 · " + NAMES[step];
+  $("progress").style.width = Math.round((step + 1) / 10 * 100) + "%";
+  $("steps").innerHTML = NAMES.map((n, i) => {
+    const cls = i === step ? "cur" : i < step ? "done" : "";
+    const can = i < step && step < 8;
+    return '<button type="button" class="' + cls + '" data-go="' + i + '"' + (can ? "" : " disabled") + (i === step ? ' aria-current="step"' : "") +
+      '><span class="dot">' + (i < step ? "✓" : i + 1) + "</span><span>" + n + "</span></button>";
+  }).join("");
+}
+
+// ---- the steps ----
+
+function vWelcome() {
+  const m = info.machine;
+  const d = info.drive;
+  const ram = m.RAMMB ? (m.RAMMB >= 1024 ? Math.round(m.RAMMB / 1024) + " GB" : m.RAMMB + " MB") : "unknown";
+  const fit = !m.RAMMB ? "" : m.RAMMB < 3000 ? "Media server" : m.RAMMB < 7000 ? "Media server or Family hub" : "Any of the starting points";
+  const situations = [
+    ["fresh", "A fresh start", "Nothing is set up yet"],
+    ["existing", "Some things already run", "Programs or devices are already on the network"],
+    ["reinstall", "A rebuild", "Rebuilding a HEMB setup that existed before"],
+    ["other", "Something else", ""],
+  ];
+  return '<div class="step"><div><h1>Let\'s set up your home server</h1><p class="lead">A few questions about what this machine should do and where your backups go. Nothing changes on the machine until the Review step, and you can come back to any answer.</p></div>' +
+    '<div class="box"><div class="label">This machine</div><div class="facts">' +
+    '<div><div class="k">Processor</div><div>' + esc(m.CPUModel || m.Arch) + (m.Cores ? ", " + m.Cores + " cores" : "") + "</div></div>" +
+    '<div><div class="k">Memory</div><div>' + esc(ram) + "</div></div>" +
+    '<div><div class="k">Drive</div><div>' + (d ? d.size_gb + " GB · " + d.free_gb + " GB free" : "unknown") + "</div></div>" +
+    '<div><div class="k">System</div><div>' + esc(m.OS) + "</div></div></div>" +
+    (info.notes || []).map((n) => note("warn", esc(n))).join("") +
+    (fit ? note("ok", "Good fit: " + esc(fit)) : "") + "</div>" +
+    '<div class="box"><div class="label">What\'s the situation?</div><div class="cards">' +
+    situations.map(([id, n, w]) => '<button type="button" class="card small" data-situation="' + id + '" aria-pressed="' + (S.situation === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") +
+    "</div>" + (S.situation !== "fresh" ? note("info", "This page sets up apps on this machine. To find programs that already run on your network, run <code>sudo hemb setup</code> on the server: it only looks on networks you name. You can still continue here.") : "") + "</div></div>";
+}
+
+function vPurpose() {
+  return '<div class="step"><div><h1>What\'s this server for?</h1><p class="lead">Pick a starting point. You can add or remove apps on the next page.</p></div><div class="cards">' +
+    PRESETS.map((p) => {
+      const [fit, tight] = presetFit(p);
+      return '<button type="button" class="card" data-preset="' + p.id + '" aria-pressed="' + (S.preset === p.id) + '"><span class="n">' + esc(p.name) + '</span><span class="w">' + esc(p.what) +
+        '</span><span class="fit' + (tight ? " tight" : "") + '">' + esc(fit) + "</span></button>";
+    }).join("") + "</div></div>";
+}
+
+function appRow(a) {
+  const on = S.apps.includes(a.id);
+  return '<label class="app' + (on ? " on" : "") + (a.blocked ? " blocked" : "") + '"><input type="checkbox" data-app="' + esc(a.id) + '"' + (on ? " checked" : "") + (a.blocked ? " disabled" : "") +
+    '><span class="txt"><span class="n">' + esc(a.name) + '</span><span class="w">' + esc(a.what) + "</span></span>" +
+    (a.fit ? '<span class="fitnote">' + esc(a.fit) + "</span>" : "") + '<span class="mem">' + (a.ram_mb ? "~" + a.ram_mb + " MB" : "") + "</span></label>";
+}
+
+function vApps() {
+  const used = memMB(S.apps);
+  const total = info.machine.RAMMB || 0;
+  const pct = total ? Math.min(100, Math.round(used / total * 100)) : 0;
+  const featured = [...new Set(PRESETS.flatMap((p) => p.apps || []))].map(appById).filter(Boolean);
+  const fset = new Set(featured.map((a) => a.id));
+  const more = info.apps.filter((a) => !fset.has(a.id) && a.id !== "backrest");
+  const moreOn = more.filter((a) => S.apps.includes(a.id)).length;
+  return '<div class="step"><div><h1>Choose your apps</h1><p class="lead">HEMB installs each one in its own container and keeps checking that it answers.</p></div>' +
+    (total ? '<div class="meter"><div class="row"><span>Memory these apps need</span><span>' + fmtGB(used) + " of " + fmtGB(total) + ' GB</span></div><div class="track"><div style="width:' + pct + "%;background:" + (pct > 85 ? "#B4500F" : "var(--accent)") + '"></div></div><div class="muted">' +
+      (pct > 85 ? "That is most of this machine's memory: things may get slow." : "Includes about 0.6 GB for the system itself.") + "</div></div>" : "") +
+    '<div class="apps">' + featured.map(appRow).join("") + "</div>" +
+    '<div><button type="button" class="linkbtn" data-action="more">' + (S.showMore ? "Hide the other apps" : "More apps from the catalog (" + more.length + (moreOn ? ", " + moreOn + " chosen" : "") + ")") + "</button></div>" +
+    (S.showMore ? '<div class="apps">' + more.map(appRow).join("") + "</div>" : "") + "</div>";
+}
+
+function vStorage() {
+  const d = info.drive;
+  return '<div class="step"><div><h1>Storage</h1><p class="lead">Where your movies, music and photos live on this machine.</p></div>' +
+    '<div class="drive"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#18202B" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 14h18M7 17h.01M11 17h.01"></path></svg>' +
+    '<div class="t"><div class="n">Internal drive</div><div class="w">' + (d ? d.size_gb + " GB · " + d.free_gb + " GB free · " : "") + "media and app data in <code>" + esc(S.data_dir) + '</code></div></div><span class="tag">Media goes here</span></div>' +
+    '<div class="fields"><label class="f">Settings and databases<input type="text" data-field="data_dir" value="' + esc(S.data_dir) + '" spellcheck="false"></label>' +
+    '<label class="f">Movies, TV, music, photos<input type="text" data-field="media_dir" value="' + esc(S.media_dir) + '" spellcheck="false"></label></div>' +
+    note("info", "Backups never go on this drive. If it fails, the copy has to be somewhere else: you'll pick where next.") + "</div>";
+}
+
+function vBackups() {
+  const b = S.backups;
+  let where = "";
+  if (b.enabled && b.target === "share") {
+    where = '<div class="fields"><label class="f">Shared folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="//desktop/HEMB-Backup" spellcheck="false"></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="test-share">Test connection</button></div></div>';
+  } else if (b.enabled && b.target === "sftp") {
+    where = '<div class="fields"><label class="f">Address<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="me@backup-box:/srv/backups/hemb" spellcheck="false"></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="test-sftp">Test connection</button></div></div>';
+  } else if (b.enabled && b.target === "usb") {
+    where = '<div class="fields"><label class="f">Drive folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="/mnt/backup" spellcheck="false">' +
+      '<span class="h">Plug the drive in and mount it under /mnt so Backrest can see it.</span></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="drives">Find drives</button></div></div>' +
+      (S.drives ? (S.drives.length ? '<div class="chips">' + S.drives.map((d) => '<button type="button" class="chip" data-drive="' + esc(d) + '">' + esc(d) + "</button>").join("") + "</div>" : '<div class="muted">Nothing is mounted under /media or /mnt yet.</div>') : "");
+  }
+  const test = S.test && S.test.target === b.target ? (S.test.ok ? note("ok", "Connected · " + esc(S.test.detail)) : S.test.busy ? '<div class="muted">Testing…</div>' : note("bad", "Couldn't reach it: " + esc(S.test.detail))) : "";
+  return '<div class="step"><div><h1>Backups</h1><p class="lead">Every night a copy of what changed goes somewhere else, encrypted. HEMB installs Backrest for this; right after installing, one step connects it to the place you pick here.</p></div>' +
+    '<label class="check"><input type="checkbox" data-toggle="backups"' + (b.enabled ? " checked" : "") + ">Back up this server</label>" +
+    (!b.enabled ? note("warn", "Without backups, a failed drive loses everything on it.") :
+    '<div class="cards">' + TARGETS.map((t) => '<button type="button" class="card small" data-target="' + t.id + '" aria-pressed="' + (b.target === t.id) + '"><span class="n">' + t.name + '</span><span class="w">' + t.what + "</span></button>").join("") + "</div>" +
+    where + test +
+    '<div class="box"><div class="label">What to include</div><div class="chips">' +
+    INCLUDES.map(([k, n]) => '<label class="chip' + (b.include.includes(k) ? " on" : "") + '"><input type="checkbox" data-include="' + k + '"' + (b.include.includes(k) ? " checked" : "") + ">" + n + "</label>").join("") +
+    '</div><div class="muted">App settings, recipes and calendars are always included. Movies and TV are large and usually re-rippable.</div></div>' +
+    '<div class="sched"><div><span class="k">Time:</span> 3:30 AM nightly</div><div><span class="k">Keep:</span> 7 daily, 4 weekly, 6 monthly</div><div><span class="k">Check:</span> weekly</div></div>' +
+    '<div class="muted">The schedule above is what the Backrest step suggests; you confirm it there.</div>') + "</div>";
+}
+
+function vSmart() {
+  const h = S.ha;
+  const t = S.haTest;
+  return '<div class="step"><div><h1>Smart home</h1><p class="lead">Link Home Assistant so HEMB can connect your apps to it (for example system sensors from Glances) and check those links.</p></div>' +
+    '<label class="check"><input type="checkbox" data-toggle="ha"' + (h.enabled ? " checked" : "") + ">Link to Home Assistant</label>" +
+    (!h.enabled ? "" :
+    '<div class="box"><div class="fields"><label class="f">Home Assistant address<input type="text" data-field="ha.url" value="' + esc(h.url) + '" spellcheck="false"></label>' +
+    '<div style="align-self:end"><button type="button" class="btn" data-action="find-ha">Find my Home Assistant</button></div></div>' +
+    (S.haFind ? (S.haFind.busy ? '<div class="muted">Looking…</div>' : S.haFind.ok ? note("ok", "Found it at " + esc(S.haFind.host)) : note("bad", esc(S.haFind.detail))) : "") +
+    '<label class="f">Long-lived access token<input type="password" data-field="ha.token" value="' + esc(h.token) + '" autocomplete="off" placeholder="' + (info.ha_token_set ? "Saved on this machine: leave empty to keep it" : "Paste the token") + '">' +
+    '<span class="h">In Home Assistant: your profile, then Security, then Long-lived access tokens, Create token. HEMB keeps it only on this machine.</span></label>' +
+    '<div class="row"><button type="button" class="btn" data-action="test-ha">Test connection</button>' +
+    (t ? (t.busy ? '<span class="muted">Testing…</span>' : t.ok ? '<span style="color:var(--ok);font-weight:600">' + esc(t.detail) + "</span>" : '<span class="err">' + esc(t.detail) + "</span>") : "") + "</div></div>") + "</div>";
+}
+
+function vPasswords() {
+  const parts = [];
+  if (S.backups.enabled) {
+    if (info.backup_password_set) {
+      parts.push(note("ok", "A backup password is already saved on this machine. Keep using it."));
+    } else {
+      parts.push('<div class="pw"><div class="n">Backup password: save this now</div><div class="w">Your backups are encrypted with it. If this machine dies and the password is lost, the backups can never be opened. You\'ll enter it once in Backrest.</div>' +
+        '<div class="row"><code class="secret" id="pwText">' + (S.pwShow ? esc(S.backupPassword) : "••••-••••-••••-••••-••••") + "</code>" +
+        '<button type="button" class="btn" data-action="pw-show">' + (S.pwShow ? "Hide" : "Show") + '</button><button type="button" class="btn" data-action="pw-copy">' + (S.pwCopied ? "Copied" : "Copy") + "</button></div>" +
+        '<label class="check"><input type="checkbox" data-toggle="pwSaved"' + (S.pwSaved ? " checked" : "") + ">I saved it in my password manager</label></div>");
+    }
+  }
+  for (const a of chosenApps()) {
+    for (const n of a.needs || []) {
+      const key = a.id + "." + n.name;
+      parts.push('<label class="f">' + esc(a.name) + ": " + esc(n.label) + '<input type="password" data-secret="' + esc(key) + '" value="' + esc(S.secrets[key] || "") + '" autocomplete="new-password" placeholder="' +
+        (n.set ? "Saved on this machine: leave empty to keep it" : "") + '">' + (n.help ? '<span class="h">' + esc(n.help) + "</span>" : "") + "</label>");
+    }
+  }
+  if (!parts.length) parts.push('<div class="muted">Nothing to set here: the apps you chose make their own passwords, and you\'ll create each app\'s admin account the first time you open it.</div>');
+  return '<div class="step"><div><h1>Passwords</h1><p class="lead">HEMB stores these only on this machine, never in its settings file.</p></div>' + parts.join("") + "</div>";
+}
+
+function reviewRows() {
+  const preset = (PRESETS.find((p) => p.id === S.preset) || {}).name || "Custom";
+  const b = S.backups;
+  const t = TARGETS.find((x) => x.id === b.target);
+  const inc = INCLUDES.filter(([k]) => b.include.includes(k)).map(([, n]) => n);
+  const missing = chosenApps().flatMap((a) => (a.needs || []).filter((n) => !n.set && !S.secrets[a.id + "." + n.name]).map((n) => a.name + " " + n.label.toLowerCase()));
+  return [
+    ["Server type", preset, 1],
+    ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", 2],
+    ["Storage", S.data_dir + " (settings) and " + S.media_dir + " (media)", 3],
+    ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", 4],
+    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", 5],
+    ["Passwords", (b.enabled ? (info.backup_password_set ? "Backup password already saved" : S.pwSaved ? "Backup password saved" : "Backup password NOT saved yet") : "No backup password") +
+      (missing.length ? " · still needed: " + missing.join(", ") : ""), 6],
+  ];
+}
+
+function vReview() {
+  const removed = (info.answers.apps || []).filter((id) => !S.apps.includes(id)).map((id) => (appById(id) || { name: id }).name);
+  return '<div class="step"><div><h1>Review</h1><p class="lead">Here\'s what HEMB will set up. Nothing has changed yet.</p></div><div class="review">' +
+    reviewRows().map(([k, v, n]) => '<div class="r"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><button type="button" class="btn" data-go="' + n + '">Edit</button></div>').join("") + "</div>" +
+    (removed.length ? note("info", esc(removed.join(", ")) + " will leave HEMB's list. HEMB stops managing " + (removed.length > 1 ? "them" : "it") + "; nothing is deleted.") : "") +
+    (info.can_install ? "" : note("warn", "This page can't install here (" + esc(info.why_not) + "). Install saves your answers; then run <code>sudo hemb apply</code> on the server.")) +
+    (S.saveError ? note("bad", esc(S.saveError)) : "") + "</div>";
+}
+
+// Installing: one line per app, built from the steps apply reports.
+function taskRows() {
+  const steps = (apply && apply.steps) || [];
+  const ids = [...S.apps];
+  if (S.backups.enabled) ids.push("backrest");
+  const rows = ids.map((id) => {
+    const name = (appById(id) || { name: id }).name;
+    const mine = steps.filter((s) => s.component === id && !s.label.startsWith("link "));
+    return { id, name, mine };
+  });
+  const links = steps.filter((s) => s.label.startsWith("link ") || s.label.startsWith("route "));
+  const last = steps.length ? steps[steps.length - 1].component : "";
+  const finished = apply && apply.done;
+  const out = rows.map((r, i) => {
+    let cls = "wait", ic = "", d = "";
+    const failed = r.mine.find((s) => s.outcome.status === "failed");
+    const needs = r.mine.filter((s) => s.outcome.status === "needs-you");
+    const laterStarted = rows.slice(i + 1).some((x) => x.mine.length) || links.length;
+    if (failed) { cls = "failed"; ic = "!"; d = failed.outcome.detail; }
+    else if (needs.length) { cls = "needs"; ic = "→"; d = "needs you after this"; }
+    else if (r.mine.length && (finished || laterStarted)) { cls = "done"; ic = "✓"; d = "running"; }
+    else if (r.mine.length || (!steps.length && i === 0 && apply && apply.running)) { cls = "cur"; ic = "…"; d = r.mine.length ? r.mine[r.mine.length - 1].label : ""; }
+    if (finished && !r.mine.length && apply.mode === "apply") { cls = "done"; ic = "✓"; d = "nothing to change"; }
+    return '<div class="task ' + cls + '"><span class="ic">' + ic + '</span><span class="n">Starting ' + esc(r.name) + '</span><span class="d" title="' + esc(d) + '">' + esc(d) + "</span></div>";
+  });
+  if (links.length || finished) {
+    const bad = links.filter((s) => s.outcome.status !== "done").length;
+    const cls = !finished ? "cur" : bad ? "needs" : "done";
+    out.push('<div class="task ' + cls + '"><span class="ic">' + (cls === "done" ? "✓" : cls === "cur" ? "…" : "→") + '</span><span class="n">Connecting the apps to each other</span><span class="d">' +
+      (links.length ? links.length + " link" + (links.length > 1 ? "s" : "") + (bad ? ", " + bad + " need you" : "") : "nothing to connect") + "</span></div>");
+  }
+  return out.join("") || '<div class="muted">Starting…</div>';
+}
+
+function vInstalling() {
+  if (apply && apply.mode === "terminal") {
+    return '<div class="step"><div><h1>Saved. One command left</h1><p class="lead">This page can\'t install software here (' + esc(apply.why) + "). Your answers are saved in <code>" + esc(info.config_path) + "</code>.</p></div>" +
+      '<div class="box"><div class="label">On the server, run</div><code class="secret">sudo hemb apply</code><div class="muted">It installs everything you chose and lists any step that needs you. Then come back to this page.</div></div></div>';
+  }
+  const steps = (apply && apply.steps) || [];
+  const done = apply && apply.done;
+  const needs = steps.filter((s) => s.outcome.status === "needs-you").length;
+  const failed = steps.filter((s) => s.outcome.status === "failed").length;
+  const title = !done ? "Setting up your server" : failed ? "Set up, with problems" : needs ? "Set up: a few steps need you" : "All set up";
+  return '<div class="step"><div><h1>' + title + '</h1><p class="lead">You can close this page; setup keeps going on the server.</p></div><div class="tasks">' + taskRows() + "</div>" +
+    (failed ? note("bad", failed + " step" + (failed > 1 ? "s" : "") + " failed. Details below; fix the cause, then press Install again from the dashboard's Change setup.") : "") +
+    '<details><summary>Show details</summary><pre>' + (steps.length ? steps.map((s) => s.outcome.status.padEnd(10) + s.component + ": " + s.label + "\n          " + s.outcome.detail).map(esc).join("\n") : "Waiting for the first step…") + "</pre></details></div>";
+}
+
+function appURL(a) { return a.port ? location.protocol + "//" + location.hostname + ":" + a.port + "/" : ""; }
+const safeURL = (u) => /^https?:\/\//i.test(u || "") ? u : "";
+
+function vDone() {
+  const apps = chosenApps().concat(S.backups.enabled && appById("backrest") ? [appById("backrest")] : []).filter((a) => a.port);
+  const steps = (apply && apply.steps) || [];
+  const needs = steps.filter((s) => s.outcome.status === "needs-you");
+  const failed = steps.filter((s) => s.outcome.status === "failed").length;
+  const terminal = apply && apply.mode === "terminal";
+  const head = terminal ? ["Almost there", "Run sudo hemb apply on the server; the dashboard shows each app as it starts."] :
+    failed ? ["Some apps didn't start", failed + " step" + (failed > 1 ? "s" : "") + " failed. The dashboard shows which, and why."] :
+    ["Your server is ready", needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " below need you; the dashboard keeps them under Needs you." : "HEMB keeps checking that every app answers."];
+  return '<div class="step"><div class="ready">' + (failed || terminal ? ICON.warn.replace('width="18" height="18"', 'width="44" height="44"') : '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1F6B3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m8 12 3 3 5-6"></path></svg>') +
+    '<div><h1 style="margin:0">' + head[0] + '</h1><div class="muted" style="font-size:15px">' + esc(head[1]) + "</div></div></div>" +
+    (needs.length ? '<div class="needs">' + needs.map((s) => '<div class="need"><div class="n">' + esc((appById(s.component) || { name: s.component }).name) + "</div><div>" + esc(s.outcome.text || s.outcome.detail) + "</div>" +
+      (safeURL(s.outcome.url) ? '<div><a href="' + esc(s.outcome.url) + '" target="_blank" rel="noopener">Open it</a></div>' : "") + "</div>").join("") + "</div>" : "") +
+    (apps.length ? '<div class="openlist">' + apps.map((a) => '<a class="open" href="' + esc(appURL(a)) + '" target="_blank" rel="noopener"><span class="n">' + esc(a.name) + '</span><span class="u">' + esc(appURL(a)) + "</span></a>").join("") + "</div>" : "") +
+    '<div><a class="btn primary" href="/">Open the dashboard</a></div></div>';
+}
+
+const VIEWS = [vWelcome, vPurpose, vApps, vStorage, vBackups, vSmart, vPasswords, vReview, vInstalling, vDone];
+
+function render() {
+  renderNav();
+  const blocked = stepBlocked();
+  const installing = step === 8;
+  const nextDisabled = !!blocked || (installing && !(apply && apply.done)) || S.saving;
+  const nextLabel = step === 7 ? (S.saving ? "Saving…" : info.can_install ? "Install" : "Save") : installing ? "Continue" : "Next";
+  const footer = step < 9 ? '<footer><button type="button" class="btn ghost" data-action="back"' + (step === 0 || installing ? " disabled" : "") + '>Back</button><span class="msg">' + esc(blocked) +
+    '</span><button type="button" class="btn primary" data-action="next"' + (nextDisabled ? " disabled" : "") + ">" + nextLabel + "</button></footer>" : "";
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.field || document.activeElement.dataset.secret : null;
+  $("main").innerHTML = VIEWS[step]() + footer;
+  if (focused) {
+    const el = document.querySelector('[data-field="' + focused + '"],[data-secret="' + focused + '"]');
+    if (el) { el.focus(); const v = el.value; if (el.type !== "password") el.setSelectionRange(v.length, v.length); }
+  }
+}
+
+function setPath(path, v) {
+  const parts = path.split("."); let o = S;
+  while (parts.length > 1) o = o[parts.shift()];
+  o[parts[0]] = v;
+}
+
+async function save() {
+  S.saving = true; S.saveError = ""; render();
+  const body = {
+    situation: S.situation, apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
+    backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include },
+    ha: { enabled: S.ha.enabled, url: S.ha.url.trim(), token: S.ha.token.trim() },
+    backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
+    secrets: S.secrets,
+  };
+  try {
+    apply = await api("api/setup/save", body);
+    S.saving = false;
+    go(8);
+    poll();
+  } catch (e) {
+    S.saving = false; S.saveError = "Couldn't save: " + e.message; render();
+  }
+}
+
+async function poll() {
+  clearTimeout(pollTimer);
+  try { apply = await api("api/apply"); } catch (e) { /* keep showing the last state */ }
+  if (step === 8) render();
+  if (apply && apply.running) pollTimer = setTimeout(poll, 1500);
+}
+
+async function copyPassword() {
+  try { await navigator.clipboard.writeText(S.backupPassword); }
+  catch (e) { // plain http on the home network: no clipboard API, so select it for Ctrl+C
+    S.pwShow = true; render();
+    const r = document.createRange(); r.selectNodeContents($("pwText"));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    try { document.execCommand("copy"); } catch (e2) { return; }
+  }
+  S.pwCopied = true; render();
+}
+
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("button, [data-go]");
+  if (!el || el.disabled) return;
+  const d = el.dataset;
+  if (d.go !== undefined) return go(Number(d.go));
+  if (d.situation) { S.situation = d.situation; return render(); }
+  if (d.preset) {
+    const p = PRESETS.find((x) => x.id === d.preset);
+    S.preset = p.id;
+    if (p.apps) S.apps = presetApps(p);
+    return render();
+  }
+  if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
+  if (d.drive) { S.backups.location = d.drive; return render(); }
+  switch (d.action) {
+    case "back": return go(Math.max(0, step - 1));
+    case "next":
+      if (step === 7) return save();
+      return go(step + 1);
+    case "more": S.showMore = !S.showMore; return render();
+    case "pw-show": S.pwShow = !S.pwShow; return render();
+    case "pw-copy": return copyPassword();
+    case "drives": S.drives = (await api("api/setup/drives")).drives; return render();
+    case "test-share": case "test-sftp": {
+      const target = S.backups.target;
+      S.test = { target, busy: true }; render();
+      try { const r = await api("api/setup/test", { kind: target, to: S.backups.location }); S.test = { target, ok: r.ok, detail: r.ok ? r.host + " answers" : r.detail }; }
+      catch (e) { S.test = { target, ok: false, detail: e.message }; }
+      return render();
+    }
+    case "find-ha": {
+      S.haFind = { busy: true }; render();
+      try { const r = await api("api/setup/test", { kind: "ha", to: S.ha.url }); S.haFind = { ok: r.ok, host: r.host + ":" + r.port, detail: r.ok ? "" : "Nothing answered at " + S.ha.url + ": " + r.detail + ". Check the address in Home Assistant under Settings, System, Network." }; }
+      catch (e) { S.haFind = { ok: false, detail: e.message }; }
+      return render();
+    }
+    case "test-ha": {
+      S.haTest = { busy: true }; render();
+      try { S.haTest = await api("api/setup/ha", { url: S.ha.url, token: S.ha.token }); }
+      catch (e) { S.haTest = { ok: false, detail: e.message }; }
+      return render();
+    }
+  }
+});
+
+document.addEventListener("change", (ev) => {
+  const d = ev.target.dataset;
+  if (d.app) {
+    S.apps = ev.target.checked ? [...new Set(S.apps.concat(d.app))] : S.apps.filter((x) => x !== d.app);
+    S.preset = "custom"; return render();
+  }
+  if (d.include) {
+    const inc = S.backups.include;
+    S.backups.include = ev.target.checked ? [...new Set(inc.concat(d.include))] : inc.filter((x) => x !== d.include);
+    return render();
+  }
+  if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
+  if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
+  if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
+});
+
+document.addEventListener("input", (ev) => {
+  const d = ev.target.dataset;
+  if (d.field) {
+    setPath(d.field, ev.target.value);
+    if (d.field === "backups.location") S.test = null;
+    if (d.field.startsWith("ha.")) { S.haTest = null; if (d.field === "ha.url") S.haFind = null; }
+    // only the footer depends on typing; re-render it without losing the caret
+    const b = stepBlocked();
+    const msg = document.querySelector("footer .msg"), next = document.querySelector('[data-action="next"]');
+    if (msg) msg.textContent = b;
+    if (next) next.disabled = !!b;
+  }
+  if (d.secret) S.secrets[d.secret] = ev.target.value;
+});
+
+(async function start() {
+  try { info = await api("api/setup"); } catch (e) { $("main").innerHTML = note("bad", "Couldn't load setup: " + esc(e.message)); return; }
+  const a = info.answers;
+  const family = PRESETS.find((p) => p.id === "family");
+  const apps = info.configured ? (a.apps || []) : presetApps(info.machine.RAMMB && info.machine.RAMMB < 3000 ? PRESETS[0] : family);
+  const match = PRESETS.find((p) => p.apps && presetApps(p).length === apps.length && presetApps(p).every((x) => apps.includes(x)));
+  S = {
+    situation: a.situation || "fresh", preset: match ? match.id : "custom", apps,
+    data_dir: a.data_dir, media_dir: a.media_dir,
+    backups: { enabled: a.backups.enabled, target: a.backups.target || "share", location: a.backups.location || "", include: a.backups.include || [] },
+    ha: { enabled: !!a.ha.enabled, url: a.ha.url || "http://homeassistant.local:8123", token: "" },
+    backupPassword: makePassword(), pwShow: false, pwSaved: false, secrets: {}, showMore: apps.some((id) => !PRESETS.some((p) => (p.apps || []).includes(id))),
+  };
+  // an install already running (page reopened): show it
+  apply = await api("api/apply").catch(() => null);
+  if (apply && apply.running) { go(8); poll(); return; }
+  render();
+})();
+</script>
+</body>
+</html>

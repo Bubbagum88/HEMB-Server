@@ -28,7 +28,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:9898/",
-      "text": "Open Backrest: add a repository on another computer or drive (never this one), then a plan that backs up /media/photos, /media/home-videos, /media/music and /data nightly, with a weekly check. Save the repository password in your password manager."
+      "text": "Open Backrest: add a repository on {backup_to} (never this machine's own drive), with the backup password from setup (or a new one: save it in your password manager). Then add a plan that backs up {backup_paths} nightly at 3:30, keeps 7 daily, 4 weekly and 6 monthly copies, and runs a weekly check."
     }
   ],
   "check": {
@@ -45,5 +45,22 @@
       "Backrest"
     ]
   },
-  "notes": "Backrest can call a Home Assistant webhook after each backup (Settings > hooks) so Awexa can report failures."
+  "notes": "Backrest can call a Home Assistant webhook after each backup (Settings > hooks) so Awexa can report failures.",
+  "options": [
+    {
+      "name": "backup_to",
+      "label": "Where backups go, in words (used in the instructions for connecting Backrest)",
+      "type": "text",
+      "default": "another computer or drive",
+      "advanced": true
+    },
+    {
+      "name": "backup_paths",
+      "label": "Folders to back up, as Backrest sees them",
+      "type": "text",
+      "default": "/media/photos, /media/home-videos, /media/music and /hemb-data",
+      "advanced": true,
+      "help": "/media is the media folder and /hemb-data the app settings folder, both read-only inside Backrest."
+    }
+  ]
 }
