@@ -113,6 +113,12 @@ config, mode 0600, and reach Docker Compose through a `.env` file).
 `install: true` means "HEMB installs it on this machine". Everything else already exists somewhere; HEMB connects
 to it. `ports` moves an endpoint when the default is taken.
 
+**Existing Compose stacks on this machine** are found from the labels Docker Compose puts on every container
+(`com.docker.compose.project`, `.service`, `.project.working_dir`), and matched to the catalog by image. `hemb
+stacks` lists them; `hemb stacks --adopt` asks about each program it recognizes and adds the ones the person
+accepts with `stack` set (and `ports` when the stack published another port). An entry with `stack` is never
+installed or changed by HEMB, only connected to and checked. Stacks named `hemb-<id>` are HEMB's own.
+
 ## Next steps (proof of concept)
 
 Scheduled into milestones and sprints in [ROADMAP.md](ROADMAP.md).

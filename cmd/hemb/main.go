@@ -71,6 +71,8 @@ func main() {
 		err = cmdServe(path, args)
 	case "catalog":
 		err = cmdCatalog()
+	case "stacks":
+		err = cmdStacks(path, args)
 	case "link":
 		err = cmdLink(path, args)
 	case "machine":
@@ -150,6 +152,8 @@ func usage(w io.Writer) {
   hemb scan            find what's already running on the home network  [--write] [192.168.1.0/24]
   hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address>
   hemb options <id>    show a program's install options; change one: hemb options <id> name=value
+  hemb stacks          Docker Compose projects already on this machine, and the programs HEMB knows in them;
+                       --adopt asks, one by one, whether HEMB should connect to them (it never changes them)
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run]
@@ -190,6 +194,9 @@ func cmdPlan(path string) error {
 		where := n.Host
 		if n.Instance.Install {
 			where += " (HEMB installs it here)"
+		}
+		if n.Instance.Stack != "" {
+			where += " (in the Compose project " + n.Instance.Stack + ", left as it is)"
 		}
 		fmt.Printf("  %-22s %s\n", n.Component.Name, where)
 	}
