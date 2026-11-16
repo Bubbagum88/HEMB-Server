@@ -57,6 +57,11 @@
   "settings": {
     "url": "http://{host}:2283/admin"
   },
+  "login": {
+    "header": "x-api-key",
+    "path": "/api/users/me",
+    "where": "Immich: Account Settings > API Keys > New API Key"
+  },
   "identify": {
     "probe": "http",
     "path": "/api/server/ping",

@@ -41,6 +41,11 @@
   "settings": {
     "url": "http://{host}:8096/"
   },
+  "login": {
+    "header": "X-Emby-Token",
+    "path": "/System/Info",
+    "where": "Emby: Settings > Advanced > API Keys > New API Key"
+  },
   "identify": {
     "probe": "http",
     "path": "/System/Info/Public",

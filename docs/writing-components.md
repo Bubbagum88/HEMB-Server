@@ -65,9 +65,13 @@ needs nobody can meet), and CI runs it on every push.
     distributions, VMs and LXCs. The plan warns when the machine lacks `/dev/dri`, the NVIDIA driver or the
     NVIDIA Container Toolkit for the choice made.
 
-13. **help**: where this program keeps the settings people ask about ("change the voice", "add a library"), each
+14. **help**: where this program keeps the settings people ask about ("change the voice", "add a library"), each
     entry tied to a topic in `catalog/help/topics.json`, with the page to open and the steps in the program's own
     words; `option` names an install option HEMB can change from the Help tab. See [help.md](help.md).
+15. **login** (programs with an API): `{"header": "X-Api-Key", "path": "/api/v3/system/status", "where":
+    "Sonarr: Settings > General > Security > API Key"}`. `format` builds the header's value when it isn't the bare
+    key (`Bearer {key}`, Jellyfin's `MediaBrowser Token="{key}"`). `path` must need the key, so a 2xx proves it
+    works. Verify the header and path in the program's API docs (protocols.md).
 
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).

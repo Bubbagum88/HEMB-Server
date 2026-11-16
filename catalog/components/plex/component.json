@@ -41,6 +41,11 @@
   "settings": {
     "url": "http://{host}:32400/web/index.html#!/settings/server"
   },
+  "login": {
+    "header": "X-Plex-Token",
+    "path": "/library/sections",
+    "where": "Plex's support article \"Finding an authentication token / X-Plex-Token\""
+  },
   "identify": {
     "probe": "http",
     "path": "/identity",

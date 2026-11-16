@@ -119,6 +119,13 @@ stacks` lists them; `hemb stacks --adopt` asks about each program it recognizes 
 accepts with `stack` set (and `ports` when the stack published another port). An entry with `stack` is never
 installed or changed by HEMB, only connected to and checked. Stacks named `hemb-<id>` are HEMB's own.
 
+**Connecting to an existing program**, however it was installed (native, an LXC, a NAS app, a Home Assistant
+add-on, another Compose stack): `host` is enough when it answers plain http on its usual port. Otherwise `url` gives
+its full address (`https://nas.lan:8920/jellyfin`: https, another port, a base path behind a reverse proxy), and
+checks use it. Programs with an API declare a `login` in the catalog (the header, an API call that needs it, and
+where to find the key); `hemb login <id>` saves the key beside the config like any secret, and `hemb check` tests it.
+That key is what later API set-up (Prowlarr apps, *arr root folders, Jellyfin libraries) and migrate use.
+
 ## Next steps (proof of concept)
 
 Scheduled into milestones and sprints in [ROADMAP.md](ROADMAP.md).

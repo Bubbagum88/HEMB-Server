@@ -77,6 +77,8 @@ func main() {
 		err = cmdStacks(path, args)
 	case "link":
 		err = cmdLink(path, args)
+	case "login":
+		err = cmdLogin(path, args)
 	case "machine":
 		cmdMachine(path)
 	case "version", "--version":
@@ -152,7 +154,8 @@ func usage(w io.Writer) {
 
   hemb setup           start here: fresh home, things already running, or a reinstall of a mesh
   hemb scan            find what's already running on the home network  [--write] [192.168.1.0/24]
-  hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address>
+  hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address or url>
+  hemb login <id>      save the API key HEMB uses for a program, and test it  [--forget]
   hemb options <id>    show a program's install options; change one: hemb options <id> name=value
   hemb stacks          Docker Compose projects already on this machine, and the programs HEMB knows in them;
                        --adopt asks, one by one, whether HEMB should connect to them (it never changes them)
@@ -258,6 +261,14 @@ func cmdCheck(path string, args []string) error {
 		fmt.Printf("  %s %-22s %s\n", mark(n.Result.OK), n.Name, n.Result.Detail)
 		if !n.Result.OK {
 			bad++
+		}
+		if n.Login != nil {
+			fmt.Printf("      %s API login: %s\n", mark(n.Login.OK), n.Login.Detail)
+			if !n.Login.OK && n.Result.OK {
+				bad++
+			}
+		} else if n.LoginHint != "" {
+			fmt.Printf("      tip: %s\n", n.LoginHint)
 		}
 	}
 	fmt.Println("\nRoutes:")

@@ -57,7 +57,11 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 			continue
 		}
 		host := in.Host
-		if in.Local() {
+		u := in.ParsedURL()
+		if u != nil {
+			host = u.Hostname()
+		}
+		if in.Local() && u == nil {
 			host = cfg.ServerIP
 			if host == "" {
 				host = "127.0.0.1"
@@ -67,6 +71,19 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 		for i, e := range c.Provides {                              // a moved port applies everywhere this component is used
 			if port, ok := in.Ports[e.Kind]; ok && port > 0 {
 				c.Provides[i].Port = port
+			}
+		}
+		if u != nil && u.Port() != "" && len(c.Provides) > 0 {
+			if port, err := strconv.Atoi(u.Port()); err == nil {
+				if _, moved := in.Ports[c.Provides[0].Kind]; !moved {
+					c.Provides[0].Port = port
+				}
+			}
+		} else if u != nil && len(c.Provides) > 0 && in.Ports[c.Provides[0].Kind] == 0 {
+			if u.Scheme == "https" {
+				c.Provides[0].Port = 443
+			} else {
+				c.Provides[0].Port = 80
 			}
 		}
 		p.Nodes = append(p.Nodes, &Node{Instance: in, Component: c, Host: host})
@@ -232,6 +249,10 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 	}
 	if n != nil {
 		v["id"], v["host"] = n.Component.ID, n.Host
+		v["scheme"], v["base_path"] = "http", ""
+		if u := n.Instance.ParsedURL(); u != nil {
+			v["scheme"], v["base_path"] = u.Scheme, strings.TrimRight(u.Path, "/")
+		}
 		if len(n.Component.Provides) > 0 && n.Component.Provides[0].Port > 0 {
 			v["port"] = strconv.Itoa(n.Component.Provides[0].Port)
 		}

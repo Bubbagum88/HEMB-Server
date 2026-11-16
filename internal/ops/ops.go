@@ -97,6 +97,10 @@ type NodeStatus struct {
 	Note     string       `json:"settings_note"`
 	Result   probe.Result `json:"result"`
 	Checked  bool         `json:"checked"` // false: no check defined
+	// Login: whether HEMB can use the program's API with the saved key (nil: no key saved, or no API login).
+	Login *probe.Result `json:"login,omitempty"`
+	// LoginHint: how to save one, for a program HEMB connects to that has an API login but no key yet.
+	LoginHint string `json:"login_hint,omitempty"`
 }
 
 type Link struct {
@@ -146,6 +150,14 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 				ns.Checked = true
 				ns.Result = probe.Run(ctx, r.Target(*n.Component.Check, vars))
 			}
+			if l := n.Component.Login; l != nil {
+				if t, ok := LoginTarget(p, r, n); ok {
+					res := probe.Run(ctx, t)
+					ns.Login = &res
+				} else if !n.Instance.Install {
+					ns.LoginHint = fmt.Sprintf("hemb login %s saves its API key (%s), so HEMB can set it up and check it through its API", n.Component.ID, l.Where)
+				}
+			}
 			rep.Nodes[i] = ns
 		}(i, n)
 	}
@@ -164,6 +176,28 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 	wg.Wait()
 	return rep
 }
+
+// LoginTarget is the request that tests a node's saved API key; ok is false when it has no login or no key.
+func LoginTarget(p *engine.Plan, r *verbs.Runner, n *engine.Node) (probe.Target, bool) {
+	l := n.Component.Login
+	if l == nil {
+		return probe.Target{}, false
+	}
+	key, ok := p.Cfg.Secret(n.Component.ID, LoginSecret)
+	if !ok {
+		return probe.Target{}, false
+	}
+	value := key
+	if l.Format != "" {
+		value = strings.ReplaceAll(l.Format, "{key}", key)
+	}
+	t := r.Target(catalog.Step{Probe: "http", Path: l.Path}, p.Vars(n, nil, nil))
+	t.Header, t.Login = map[string]string{l.Header: value}, true
+	return t, true
+}
+
+// LoginSecret is the name a program's API key is saved under (secrets/<id>.login beside the config).
+const LoginSecret = "login"
 
 func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.Route) RouteStatus {
 	rs := RouteStatus{Name: rt.Name(), Kind: rt.Need.Kind, Protocol: rt.Need.Protocol, Consumer: rt.Consumer.Component.Name,
