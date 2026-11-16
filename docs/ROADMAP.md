@@ -78,7 +78,7 @@ Goal: HEMB fits into a machine that already runs things, and the real-world test
   a Home Assistant add-on). This is the base for multi-machine, Home Assistant OS, Proxmox and migrate later.
 - **Network mode per component:** host networking for programs that need discovery (Music Assistant, DLNA, Wyoming
   satellites), bridge for the rest.
-- **Field-test kit:** `docs/field-test.md`, a checklist for the home network (Home Assistant VM, Echo speech bridge,
+- **Field-test kit:** [`docs/field-test.md`](field-test.md), a checklist for the home network (Home Assistant VM, Echo speech bridge,
   the Echo) and for the fresh install on the rebuilt media server, with what to record when something fails.
 - **Catalog refresh job:** a scheduled workflow that checks every image and URL in the catalog and opens an issue
   when one moves.
