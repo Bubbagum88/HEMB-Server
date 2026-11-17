@@ -29,7 +29,7 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-//go:embed components
+//go:embed components help
 var files embed.FS
 
 // Component is one piece of software HEMB knows how to install, connect and check.
@@ -47,6 +47,7 @@ type Component struct {
 	Settings Settings   `json:"settings,omitempty"`
 	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
 	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
+	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
 	Notes    string     `json:"notes,omitempty"`
 
 	dir string
@@ -177,8 +178,9 @@ func (c Component) File(name string) ([]byte, error) {
 }
 
 type Catalog struct {
-	List []Component
-	byID map[string]int
+	List   []Component
+	Topics []Topic // the help topics (help/topics.json), in the order they're listed
+	byID   map[string]int
 }
 
 // Load reads every components/*/component.json.
@@ -221,6 +223,11 @@ func load(fsys fs.FS) (*Catalog, error) {
 	for i, c := range cat.List {
 		cat.byID[c.ID] = i
 	}
+	topics, err := loadTopics(fsys)
+	if err != nil {
+		return nil, err
+	}
+	cat.Topics = topics
 	return cat, nil
 }
 
@@ -290,6 +297,7 @@ func (cat *Catalog) Validate() []error {
 			}
 		}
 	}
+	errs = append(errs, cat.validateHelp()...)
 	for _, c := range cat.List {
 		if c.Name == "" || c.What == "" || c.Category == "" {
 			bad(c, "name, what and category are required")

@@ -73,5 +73,26 @@
         "nvidia": "compose.gpu-nvidia.yaml"
       }
     }
+  ],
+  "help": [
+    {
+      "topic": "media-folders",
+      "where": "Settings > Manage > Libraries > Add Library",
+      "steps": [
+        "Pick the type, then add folders from the media folder HEMB mounted (inside the container it's /data/media)."
+      ]
+    },
+    {
+      "topic": "hardware-transcoding",
+      "option": "gpu",
+      "where": "Step 1: the graphics device HEMB passes to Plex"
+    },
+    {
+      "topic": "hardware-transcoding",
+      "where": "Step 2: Settings > Transcoder",
+      "steps": [
+        "Tick Use hardware acceleration when available, then Save Changes. This needs Plex Pass."
+      ]
+    }
   ]
 }

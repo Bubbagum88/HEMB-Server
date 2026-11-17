@@ -71,6 +71,8 @@ func main() {
 		err = cmdServe(path, args)
 	case "catalog":
 		err = cmdCatalog()
+	case "howto":
+		err = cmdHowto(path, args)
 	case "stacks":
 		err = cmdStacks(path, args)
 	case "link":
@@ -160,6 +162,7 @@ func usage(w io.Writer) {
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
+  hemb howto [words]   where to change things in your apps: hemb howto change the voice
   hemb machine         what this machine is
   hemb version
 

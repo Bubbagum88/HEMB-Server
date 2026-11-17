@@ -70,6 +70,17 @@
   .fitok { font-size:12px; font-weight:600; color:var(--ok) } .fitwarn { font-size:12px; font-weight:600; color:var(--warn) }
   .banner { background:var(--accentbg); color:var(--ink); border-radius:10px; padding:12px 16px; font-size:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
   button:disabled { opacity:.6; cursor:not-allowed }
+  .search { width:100%; font:inherit; min-height:44px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
+  details.topic { border-bottom:1px solid var(--line2); padding:4px 0 } details.topic:last-child { border-bottom:0 }
+  details.topic summary { cursor:pointer; padding:12px 0; font-weight:600; display:flex; justify-content:space-between; gap:12px; list-style:none }
+  details.topic summary::-webkit-details-marker { display:none }
+  details.topic summary .muted { font-weight:400; font-size:13px; white-space:nowrap }
+  .answer { background:var(--bg); border-radius:10px; padding:14px 16px; margin:0 0 12px; display:flex; flex-direction:column; gap:8px }
+  .answer .head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center }
+  .answer ol { margin:0; padding-left:20px; font-size:14px } .answer li { margin:2px 0 }
+  .optform { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:14px }
+  .optform input, .optform select { font:inherit; min-height:38px; padding:0 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
+  code { font-size:13px; background:var(--line2); padding:1px 5px; border-radius:4px; overflow-wrap:anywhere }
 </style>
 </head>
 <body>
@@ -97,6 +108,7 @@
     <button type="button" data-tab="routes">Connections</button>
     <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
     <button type="button" data-tab="activity">Activity</button>
+    <button type="button" data-tab="help">Help</button>
   </nav>
 
   <div id="overview" style="display:flex;flex-direction:column;gap:20px">
@@ -117,6 +129,14 @@
   <section id="routes" class="card" hidden><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
   <section id="needs" class="card" hidden><h2>Steps that need you</h2><div id="needList"></div></section>
   <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
+  <div id="help" class="two" hidden>
+    <section class="card"><h2>How do I…</h2>
+      <p class="soft" style="margin-top:-6px">Where to change things, for the apps in your home. Search in your own words, like "change the voice".</p>
+      <input id="helpQ" class="search" type="search" placeholder="Search help" aria-label="Search help" autocomplete="off">
+      <div id="helpList" style="margin-top:8px"><div class="empty">Loading…</div></div>
+    </section>
+    <aside><div class="card"><h2>Your setup</h2><div id="helpApps"></div></div></aside>
+  </div>
 </div>
 
 <script>
@@ -126,14 +146,15 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 // links to apps on this machine: use the address this page was opened on, so they work from any device
 const local = (u) => { try { const x = new URL(u); if (["127.0.0.1", "localhost"].includes(x.hostname)) x.hostname = location.hostname; return x.href; } catch (e) { return u; } };
 const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(local(u)) : "";
-const kinds = { stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
+const kinds = { satellite:"Speaker", stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
   recipes:"Recipes", calendar:"Calendar", "system-stats":"System stats", "voice-hub":"Voice assistant", backups:"Backups", "file-sync":"File sync" };
-const TABS = ["overview", "add", "routes", "needs", "activity"];
+const TABS = ["overview", "add", "routes", "needs", "activity", "help"];
 let last = null;
 
 function showTab(id) {
   document.querySelectorAll("nav button").forEach((x) => x.dataset.tab === id ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
   TABS.forEach((t) => $(t).hidden = t !== id);
+  if (id === "help") loadHelp();
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
@@ -268,12 +289,66 @@ document.addEventListener("click", async (ev) => {
   if (!el || el.disabled) return;
   if (el.id === "recheck" || el.dataset.recheck !== undefined) return recheck();
   if (el.dataset.tabGo) return showTab(el.dataset.tabGo);
+  if (el.dataset.optApp) {
+    const field = $("opt-" + el.dataset.optApp + "-" + el.dataset.optName);
+    el.disabled = true; el.textContent = "Saving…";
+    try { const r = await api("api/help/option", { app: el.dataset.optApp, name: el.dataset.optName, value: field.value.trim() });
+      if (r && r.mode === "terminal") alertBox("Saved. This page can't restart apps here (" + (r.why || "") + "): run sudo hemb apply on this machine.");
+      fastPoll(); loadHelp(); }
+    catch (e) { alertBox(e.message); el.disabled = false; el.textContent = "Change it here"; }
+    return;
+  }
   if (el.dataset.install) {
     el.disabled = true; el.textContent = "Starting…";
     try { await api("api/apps/add", { id: el.dataset.install }); fastPoll(); }
     catch (e) { el.textContent = "Install"; el.disabled = false; alertBox(e.message); }
   }
 });
+// Help tab: the catalog's help topics, answered by the apps in this home (see internal/help)
+let helpTimer = null, helpOpen = new Set();
+async function loadHelp() {
+  try { renderHelp(await api("api/help?q=" + encodeURIComponent($("helpQ").value))); }
+  catch (e) { $("helpList").innerHTML = '<div class="empty">Couldn\'t load help: ' + esc(e.message) + "</div>"; }
+}
+$("helpQ").addEventListener("input", () => { clearTimeout(helpTimer); helpTimer = setTimeout(loadHelp, 250); });
+function optForm(a) {
+  const o = a.option;
+  if (!o) return "";
+  const cur = '<div class="soft" style="font-size:14px">' + esc(o.label) + ": <strong>" + esc(o.value) + "</strong>" + (o.value === o.default ? " (default)" : "") + "</div>";
+  if (!o.changeable) return cur + '<div class="muted" style="font-size:13px">On the machine that runs it: <code>' + esc(o.command) + "</code></div>";
+  const id = "opt-" + a.app + "-" + o.name;
+  const field = o.type === "choice" || o.type === "bool"
+    ? '<select id="' + esc(id) + '">' + (o.type === "bool" ? ["true", "false"] : o.choices).map((c) => "<option" + (c === o.value ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>"
+    : '<input id="' + esc(id) + '" value="' + esc(o.value) + '" size="28" spellcheck="false">';
+  return cur + (o.help ? '<div class="muted" style="font-size:13px">' + esc(o.help) + "</div>" : "") +
+    '<div class="optform"><label class="muted" for="' + esc(id) + '">New value</label>' + field +
+    '<button type="button" class="primary" data-opt-app="' + esc(a.app) + '" data-opt-name="' + esc(o.name) + '">Change it here</button></div>';
+}
+function renderHelp(g) {
+  const ts = g.topics || [];
+  $("helpList").innerHTML = ts.length ? ts.map((t) => {
+    const inHome = (t.in_home || []).map((p) => esc(kinds[p.kind] || p.kind) + ": " + esc(p.app_name) + ' <span class="muted">on ' + esc(p.host) + "</span>").join(" · ");
+    const answers = (t.answers || []).map((a) => '<div class="answer"><div class="head"><strong>' + esc(a.app_name) + ' <span class="muted" style="font-weight:400">on ' + esc(a.host) + "</span></strong>" +
+      (safeURL(a.url) ? '<a class="btn" style="min-height:36px" href="' + safeURL(a.url) + '" target="_blank" rel="noopener">Open it</a>' : "") + "</div>" +
+      (a.where ? "<div>" + esc(a.where) + "</div>" : "") +
+      ((a.steps || []).length ? "<ol>" + a.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol>" : "") + optForm(a) + "</div>").join("");
+    const none = (t.answers || []).length ? "" : '<div class="empty">Nothing in your home does this yet.' + ((t.could_add || []).length ? " HEMB can add: " + esc(t.could_add.join(", ")) + ' (<button type="button" data-tab-go="add" style="min-height:0;padding:0 6px;border:0;color:var(--accent)">Apps</button>).' : "") + "</div>";
+    const open = helpOpen.has(t.id) || ($("helpQ").value && ts.length <= 2);
+    return '<details class="topic" data-topic="' + esc(t.id) + '"' + (open ? " open" : "") + '><summary><span>' + esc(t.title) + '</span><span class="muted">' +
+      ((t.answers || []).length ? esc(t.answers.map((a) => a.app_name).filter((v, i, x) => x.indexOf(v) === i).join(", ")) : "not in your home") + "</span></summary>" +
+      (t.intro ? '<p class="soft" style="margin:0 0 10px">' + esc(t.intro) + "</p>" : "") + (inHome ? '<p class="muted" style="margin:0 0 10px;font-size:13px">In your home: ' + inHome + "</p>" : "") + answers + none + "</details>";
+  }).join("") : '<div class="empty">No help matches that yet. Try other words, like "voice", "wake word" or "library".</div>';
+  const apps = g.apps || [];
+  $("helpApps").innerHTML = apps.length ? apps.map((a) => '<div class="appr"><div class="t"><div class="n">' + esc(a.name) + '</div><div class="d">' + esc(a.local ? "This machine" : "On " + a.host) +
+    " · " + (a.installed_by === "hemb" ? "installed by HEMB" : "connected") + "</div>" +
+    (a.settings_note ? '<div class="d">' + esc(a.settings_note) + "</div>" : "") + (a.compose ? '<div class="d">Compose file: <code>' + esc(a.compose) + "</code></div>" : "") + "</div>" +
+    (safeURL(a.settings_url) ? '<a href="' + safeURL(a.settings_url) + '" target="_blank" rel="noopener">Settings</a>' : "") + "</div>").join("") : '<div class="empty">No apps yet.</div>';
+}
+document.addEventListener("toggle", (ev) => {
+  const d = ev.target;
+  if (d.matches && d.matches("details.topic")) d.open ? helpOpen.add(d.dataset.topic) : helpOpen.delete(d.dataset.topic);
+}, true);
+
 function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML = '<div class="warnbox">' + esc(msg) + "</div>"; }
 let fast = null;
 function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () => { await load(); if (last && !(last.apply || {}).running) clearInterval(fast); }, 2000); }

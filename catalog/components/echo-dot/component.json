@@ -45,5 +45,14 @@
   "identify": {
     "probe": "esphome"
   },
-  "notes": "Voice pipeline (which speech-to-text, voice and agent it uses) is chosen in Home Assistant: Settings > Voice assistants."
+  "notes": "Voice pipeline (which speech-to-text, voice and agent it uses) is chosen in Home Assistant: Settings > Voice assistants.",
+  "help": [
+    {
+      "topic": "speaker-volume",
+      "where": "The Echo's own settings page",
+      "steps": [
+        "Voice reply volume, how long it waits for the end of a request, and the microphone level are set there."
+      ]
+    }
+  ]
 }

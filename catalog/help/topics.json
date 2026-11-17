@@ -1,0 +1,67 @@
+{
+  "topics": [
+    {
+      "id": "assistant-voice",
+      "title": "Change the assistant's voice",
+      "area": "voice",
+      "words": ["voice", "speak", "speaking", "sound", "accent", "male", "female", "speed", "pitch", "tts", "text-to-speech", "piper", "kokoro"],
+      "kinds": ["tts"],
+      "intro": "The voice is picked in two places: the voice engine decides which voices exist, and each Home Assistant assistant picks one of them."
+    },
+    {
+      "id": "speech-engines",
+      "title": "Swap the speech-to-text or voice engine",
+      "area": "voice",
+      "words": ["engine", "stt", "tts", "speech-to-text", "text-to-speech", "whisper", "piper", "parakeet", "replace", "switch", "change"],
+      "kinds": ["stt", "tts"],
+      "intro": "Engines are separate programs that Home Assistant talks to over Wyoming. Add the one you want under Apps, then point the assistant at it."
+    },
+    {
+      "id": "speech-accuracy",
+      "title": "Make the assistant understand you better",
+      "area": "voice",
+      "words": ["understand", "mishear", "hears", "wrong", "accuracy", "recognition", "language", "model", "stt", "whisper", "names", "alias"],
+      "kinds": ["stt"],
+      "intro": "Three things help: a bigger speech-to-text model (slower), the right language, and short, distinct names for your devices."
+    },
+    {
+      "id": "wake-word",
+      "title": "Change the wake word",
+      "area": "voice",
+      "words": ["wake", "wake word", "hotword", "hey", "okay nabu", "jarvis", "listen", "trigger"],
+      "kinds": ["wake"],
+      "intro": "Some speakers listen for the wake word themselves; others stream sound to a wake word engine on a server."
+    },
+    {
+      "id": "assistant-abilities",
+      "title": "Choose what the assistant can control",
+      "area": "voice",
+      "words": ["control", "expose", "devices", "lights", "allowed", "permissions", "agent", "ai", "conversation", "brain", "llm"],
+      "kinds": ["voice-hub"],
+      "intro": "The assistant can only see and control what Home Assistant exposes to it, and its conversation agent decides how it answers."
+    },
+    {
+      "id": "speaker-volume",
+      "title": "Make the speaker louder, quieter or more patient",
+      "area": "voice",
+      "words": ["volume", "loud", "quiet", "louder", "quieter", "microphone", "mic", "timeout", "cuts off", "light ring", "echo"],
+      "kinds": ["satellite"]
+    },
+    {
+      "id": "media-folders",
+      "title": "Add or change media library folders",
+      "area": "media",
+      "words": ["library", "libraries", "folder", "folders", "movies", "shows", "tv", "music", "scan", "media", "add"],
+      "kinds": ["media-library"],
+      "intro": "HEMB mounts the media folder into the media server; the libraries inside it are set up in the media server itself."
+    },
+    {
+      "id": "hardware-transcoding",
+      "title": "Use the graphics chip for smoother video",
+      "area": "media",
+      "words": ["transcode", "transcoding", "gpu", "graphics", "quick sync", "nvidia", "intel", "amd", "buffering", "stutter", "hardware acceleration"],
+      "kinds": ["media-library"],
+      "intro": "Two steps: HEMB passes the graphics device into the container, then the media server's own setting turns it on."
+    }
+  ]
+}
