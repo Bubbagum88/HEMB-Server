@@ -80,8 +80,8 @@ Checked against `main` on 2026-11-17.
 
 | What | Where today | App access |
 |---|---|---|
-| Photos | Immich `photos_dir` = `{media_dir}/photos/immich`; PhotoPrism `photos_dir` = `{media_dir}/photos`; Syncthing `{media_dir}/photos` | all read-write |
-| Home videos | Syncthing `{media_dir}/home-videos` | read-write |
+| Photos | Immich `photos_dir` = `{media_dir}/photos/immich`; PhotoPrism `photos_dir` = `{media_dir}/photos`; Syncthing `{media_dir}/photos`; Jellyfin's Photos library | Immich and Syncthing read-write; PhotoPrism read-only (`:ro` and `PHOTOPRISM_READONLY`, unless `allow_uploads`); Jellyfin read-only |
+| Home videos | Syncthing `{media_dir}/home-videos`; Jellyfin's Home videos library | Syncthing read-write; Jellyfin read-only |
 | Recipes | inside the app: `{data_dir}/mealie`, `{data_dir}/tandoor` (Postgres + media files) | read-write |
 | Contacts and calendars | Radicale `{data_dir}/radicale` (its login file sits in `{data_dir}/config/radicale`) | read-write |
 | Documents and files | Nextcloud `files_dir` = `{data_dir}/nextcloud/data`; no document app in the catalog | read-write |
@@ -93,7 +93,10 @@ Checked against `main` on 2026-11-17.
   - **Backups copy live databases.** Backrest backs up `/hemb-data` (all of `{data_dir}`) read-only, which includes
     the Postgres data folders of Immich, Nextcloud and Tandoor while they run. A file-level copy of a running
     Postgres is not guaranteed to restore. It also backs up Immich's regenerable thumbnails and transcodes.
-- Nothing is read-only for apps except the media library in Jellyfin and Plex (`:ro`) and Backrest's sources.
+- Read-only for apps today: the media library in Jellyfin and Plex (`:ro`), PhotoPrism's originals (`:ro` with
+  `PHOTOPRISM_READONLY`; it keeps thumbnails, sidecars and its database in `{data_dir}/photoprism`) and Backrest's
+  sources. Immich's upload folder is Immich's own working store (its inbox, in vault terms); the family's originals
+  join Immich as a read-only external library when folder roles land.
 
 ---
 

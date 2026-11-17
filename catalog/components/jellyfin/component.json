@@ -32,7 +32,8 @@
         "{media_dir}/movies",
         "{media_dir}/tv",
         "{media_dir}/music",
-        "{media_dir}/photos"
+        "{media_dir}/photos",
+        "{media_dir}/home-videos"
       ]
     },
     {
@@ -137,6 +138,18 @@
       "delete": "/Library/VirtualFolders?name=Photos&refreshLibrary=true",
       "url": "http://{host}:8096/web/#/dashboard/libraries",
       "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type homevideos, display name Photos, folder /data/media/photos"
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/Library/VirtualFolders",
+      "match": {
+        "Name": "Home videos"
+      },
+      "create": "/Library/VirtualFolders?name=Home%20videos&collectionType=homevideos&paths=%2Fdata%2Fmedia%2Fhome-videos&refreshLibrary=true",
+      "body": "{\"LibraryOptions\": {}}",
+      "delete": "/Library/VirtualFolders?name=Home%20videos&refreshLibrary=true",
+      "url": "http://{host}:8096/web/#/dashboard/libraries",
+      "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type homevideos, display name Home videos, folder /data/media/home-videos"
     }
   ],
   "check": {

@@ -163,8 +163,14 @@ func TestGeneratedSecretsAreMadeOnceAndKept(t *testing.T) {
 	}
 	c, _ := cat.Get("immich")
 	cfg := config.Default().WithPath(t.TempDir() + "/hemb.json")
-	if msgs := ensureSecrets(cfg, c); len(msgs) != 1 {
-		t.Fatalf("want one new secret, got %v", msgs)
+	generated := 0
+	for _, o := range c.Options {
+		if o.Type == "secret" && o.Generate {
+			generated++
+		}
+	}
+	if msgs := ensureSecrets(cfg, c); generated < 2 || len(msgs) != generated {
+		t.Fatalf("want %d new secrets (database and admin passwords), got %v", generated, msgs)
 	}
 	first, ok := cfg.Secret("immich", "db_password")
 	if !ok || len(first) != 32 {

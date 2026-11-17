@@ -1,0 +1,8 @@
+# Lets PhotoPrism write to the photos folder (uploads and imports in its own page). Off by default: originals stay
+# read-only to apps (docs/lifecycle-and-data.md).
+services:
+  photoprism:
+    environment:
+      PHOTOPRISM_READONLY: "false"
+    volumes:
+      - {photos_dir}:/photoprism/originals

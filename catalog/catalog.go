@@ -77,6 +77,10 @@ type Session struct {
 	Body   string `json:"body"`             // JSON, or form fields (a=b&c=d); {secret:consumer.<option>} for the password
 	Header string `json:"header,omitempty"` // the login header's value for the sign-in itself (Jellyfin: the client's name)
 	Token  string `json:"token"`            // the answer's field holding the token (AccessToken)
+
+	// TokenHeader is the header a session token goes in when the program wants it somewhere other than the login
+	// header (Immich: API keys in x-api-key, session tokens in x-immich-session-token). Sent as is, no format.
+	TokenHeader string `json:"token_header,omitempty"`
 }
 
 // Unless skips a step when the program already says it's done: a GET of url whose JSON field equals a value.

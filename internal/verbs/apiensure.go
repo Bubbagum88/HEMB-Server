@@ -60,7 +60,12 @@ func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.S
 	t.header = vars[prefix+"login.header"]
 	key, ok := vars[engine.SecretKey(prefix+"login.key")]
 	if !ok && !r.DryRun {
-		key, ok = r.session(ctx, t, prefix, vars)
+		if key, ok = r.session(ctx, t, prefix, vars); ok {
+			if h := vars[prefix+"login.session.token_header"]; h != "" {
+				t.header, t.value = h, key
+				return t, true
+			}
+		}
 	}
 	if !ok {
 		return t, false

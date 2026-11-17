@@ -10,6 +10,8 @@ services:
       PHOTOPRISM_ADMIN_USER: admin
       PHOTOPRISM_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       PHOTOPRISM_AUTH_MODE: password
+      PHOTOPRISM_READONLY: "true" # never writes to the originals; app files stay in storage
+      PHOTOPRISM_INDEX_SCHEDULE: "@every 24h" # PhotoPrism finds new photos itself
       PHOTOPRISM_SITE_URL: http://{host}:{port}/
       PHOTOPRISM_UID: "{puid}"
       PHOTOPRISM_GID: "{pgid}"
@@ -21,7 +23,7 @@ services:
     ports:
       - "{port}:2342"
     volumes:
-      - {photos_dir}:/photoprism/originals
+      - {photos_dir}:/photoprism/originals:ro
       - {data_dir}/photoprism/storage:/photoprism/storage
     restart: unless-stopped
   mariadb:

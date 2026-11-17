@@ -322,6 +322,7 @@ func (p *Plan) apiVars(v map[string]string, prefix string, n *Node) {
 	if ss := l.Session; ss != nil {
 		v[prefix+"login.session.path"], v[prefix+"login.session.body"] = ss.Path, ss.Body
 		v[prefix+"login.session.header"], v[prefix+"login.session.token"] = ss.Header, ss.Token
+		v[prefix+"login.session.token_header"] = ss.TokenHeader
 	}
 	if key, ok := p.LoginKey(n); ok {
 		v[SecretKey(prefix+"login.key")] = key

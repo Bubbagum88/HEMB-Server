@@ -160,7 +160,8 @@ its own:
   install, like `SONARR__AUTH__APIKEY`) or else the one saved with `hemb login`.
 - With no key yet, `login.session` signs in with a user and password HEMB set (Jellyfin's admin, made in its
   first run) or the program's documented first-start account (Mealie's `changeme@example.com`): a sign-in call
-  whose answer holds a token, used for that run only. A `save` then keeps a real key. The body is JSON, or form
+  whose answer holds a token, used for that run only (`token_header` names the header it goes in when that isn't the
+  login header: Immich). A `save` then keeps a real key. The body is JSON, or form
   fields (`username=...&password=...`) for a web-form sign-in; form values are encoded one by one.
 - `{secret:consumer.<option>}` and `{secret:provider.<option>}` put one of the two programs' secret options into
   a `data` or `body` value (`{secret:<side>.login}` is the program's API key, however HEMB got it). The same works
@@ -258,4 +259,5 @@ so HEMB never removes them.
 | First apps: Sonarr, Radarr, Lidarr and Prowlarr get their API key from HEMB and their root folders by API; qBittorrent gets a HEMB-set login; *arr to qBittorrent/Transmission and *arr to Prowlarr are automatic; Jellyfin's libraries are added by API | done |
 | Jellyfin's first run and API key by its startup API; Home Assistant's Jellyfin integration with the admin HEMB made; *arr to Jellyfin/Emby rescans (`arr-media-server-rescan`) | done |
 | Mealie's API token from its first-start account; Home Assistant's Mealie integration with it. Tandoor has no Home Assistant integration and nothing else uses its API, so its first account stays the person's own setup page | done |
-| Photo apps and Home Assistant's other integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |
+| Immich's first admin by its sign-up call and its API key (session token in its own header, `login.session.token_header`); Home Assistant's Immich integration with the key; PhotoPrism reads originals read-only and indexes them daily by itself; Jellyfin gets a Home videos library | done |
+| Home Assistant's other integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |
