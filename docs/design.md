@@ -112,7 +112,7 @@ config, mode 0600, and reach Docker Compose through a `.env` file).
 
 **Server practices** (`practices`, optional): the standard ways of running Docker at home, as settings named after
 the practice, each with a safe default for a home network that is trusted (the full list and their sprints:
-docs/practices.md). Today: `log_rotation` caps every container's log through a generated `compose.hemb.yaml`
+[practices.md](practices.md)). Today: `log_rotation` caps every container's log through a generated `compose.hemb.yaml`
 overlay (Docker's `json-file` driver, `max-size` 10m and `max-file` 3 by default; `false` turns it off, or
 `{"max_size": "50m", "max_file": 5}`). It is only added when the Docker daemon logs to `json-file`, its default; a
 daemon set to journald or local keeps its own setting. Other practice settings are refused until the feature that
