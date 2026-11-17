@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
 )
 
 // fakeArr is a small stand-in for an *arr app's download-client API: a list, a schema, a test call, and create,
@@ -269,5 +270,149 @@ func TestAPIEnsureMissingSecret(t *testing.T) {
 	}
 	if f.writes() != 0 {
 		t.Fatalf("wrote with a missing secret: %v", f.calls)
+	}
+}
+
+// fakeJellyfin: the startup wizard (open until complete), sign-in by name, and API keys in {"Items": [...]}.
+type fakeJellyfin struct {
+	mu       sync.Mutex
+	complete bool
+	user     string
+	pw       string
+	keys     []map[string]any
+	calls    []string
+}
+
+func (f *fakeJellyfin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	auth := r.Header.Get("Authorization")
+	admin := strings.Contains(auth, `Token="session-token"`) || (len(f.keys) > 0 && strings.Contains(auth, `Token="`+f.keys[0]["AccessToken"].(string)+`"`))
+	switch {
+	case r.URL.Path == "/System/Info/Public":
+		json.NewEncoder(w).Encode(map[string]any{"ServerName": "x", "StartupWizardCompleted": f.complete})
+	case strings.HasPrefix(r.URL.Path, "/Startup/"):
+		if f.complete {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/Startup/User":
+			if r.Method == "POST" {
+				f.user, f.pw = body["Name"].(string), body["Password"].(string)
+			}
+		case "/Startup/Complete":
+			f.complete = true
+		}
+		w.WriteHeader(204)
+	case r.URL.Path == "/Users/AuthenticateByName":
+		if !strings.Contains(auth, `Client="HEMB"`) || body["Username"] != f.user || body["Pw"] != f.pw || f.pw == "" {
+			w.WriteHeader(401)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"AccessToken": "session-token"})
+	case r.URL.Path == "/Auth/Keys" && admin:
+		if r.Method == "POST" {
+			f.keys = append(f.keys, map[string]any{"AppName": r.URL.Query().Get("app"), "AccessToken": "api-key-1"})
+			w.WriteHeader(204)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Items": f.keys, "TotalRecordCount": len(f.keys)})
+	default:
+		w.WriteHeader(401)
+	}
+}
+
+// Jellyfin's first run end to end, from the steps in its manifest: the wizard is done once, then HEMB signs in
+// as the admin it made, makes an API key, keeps it, and the next run uses the key and changes nothing.
+func TestJellyfinFirstRun(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jf, _ := cat.Get("jellyfin")
+	f := &fakeJellyfin{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	saved := map[string]string{}
+	r := &Runner{SaveSecret: func(c, name, v string) error { saved[c+"."+name] = v; return nil }}
+	newVars := func() map[string]string {
+		v := map[string]string{"host": host, "port": port, "scheme": "http", "admin_user": "admin",
+			engine.SecretKey("secret:consumer.admin_password"): "pw-123",
+			"login.header": jf.Login.Header, "login.format": jf.Login.Format,
+			"login.session.path": jf.Login.Session.Path, "login.session.body": jf.Login.Session.Body,
+			"login.session.header": jf.Login.Session.Header, "login.session.token": jf.Login.Session.Token}
+		if k, ok := saved["jellyfin.login"]; ok {
+			v[engine.SecretKey("login.key")] = k
+		}
+		return v
+	}
+	run := func(vars map[string]string) {
+		for _, s := range jf.Install {
+			if s.Verb != "http" && !(s.Verb == "api-ensure" && s.Collection == "/Auth/Keys") {
+				continue // compose, folders and libraries are tested elsewhere
+			}
+			s.URL = strings.ReplaceAll(s.URL, ":8096", ":"+port)
+			if s.Unless != nil {
+				u := *s.Unless
+				u.URL = strings.ReplaceAll(u.URL, ":8096", ":"+port)
+				s.Unless = &u
+			}
+			if o := r.Run(context.Background(), jf, s, vars); o.Status != Done {
+				t.Fatalf("%s %s: %+v", s.Verb, s.URL+s.Collection, o)
+			}
+		}
+	}
+	run(newVars())
+	if !f.complete || f.user != "admin" || f.pw != "pw-123" {
+		t.Fatalf("wizard: complete %v, user %q", f.complete, f.user)
+	}
+	if saved["jellyfin.login"] != "api-key-1" || len(f.keys) != 1 {
+		t.Fatalf("API key: saved %v, keys %v", saved, f.keys)
+	}
+	f.calls = nil
+	run(newVars())
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "POST") {
+			t.Fatalf("second run changed something: %v", f.calls)
+		}
+	}
+	if len(f.keys) != 1 {
+		t.Fatalf("second run made another key: %v", f.keys)
+	}
+}
+
+// An http step's body gets {secret:...} values; one HEMB doesn't have makes it a manual step, and nothing is sent.
+func TestHTTPSecrets(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = string(b)
+	}))
+	defer srv.Close()
+	s := catalog.Step{Verb: "http", Method: "POST", URL: srv.URL, Body: `{"pw": "{secret:consumer.pw}"}`, Text: "set it by hand"}
+	r := &Runner{}
+	if o := r.Run(context.Background(), catalog.Component{}, s, map[string]string{}); o.Status != Manual || got != "" {
+		t.Fatalf("missing secret: %+v, sent %q", o, got)
+	}
+	o := r.Run(context.Background(), catalog.Component{}, s, map[string]string{engine.SecretKey("secret:consumer.pw"): "p"})
+	if o.Status != Done || got != `{"pw": "p"}` || strings.Contains(o.Detail, `"p"`) {
+		t.Fatalf("with secret: %+v, sent %q", o, got)
+	}
+}
+
+// Without a Home Assistant token the integration becomes instructions, which say where a password is kept and
+// never show it.
+func TestHAIntegrationHidesSecrets(t *testing.T) {
+	s := catalog.Step{Verb: "ha-integration", Domain: "jellyfin", Data: map[string]string{"url": "http://{provider.host}:8096", "password": "{secret:provider.admin_password}"}}
+	vars := map[string]string{"provider.host": "10.0.0.5", "provider.id": "jellyfin", "ha_url": "http://ha:8123",
+		engine.SecretKey("secret:provider.admin_password"): "pw-123"}
+	o := (&Runner{HA: ha.New("http://ha:8123", "")}).Run(context.Background(), catalog.Component{}, s, vars)
+	if o.Status != Manual || strings.Contains(o.Text, "pw-123") || !strings.Contains(o.Text, "secrets/jellyfin.admin_password") {
+		t.Fatalf("instructions: %+v", o)
 	}
 }

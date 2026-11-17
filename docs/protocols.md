@@ -172,6 +172,14 @@ These programs share default ports, so a port alone never identifies anything:
   - *arr download-client fields: `host`, `port`, `username`, `password`, and the category field `tvCategory`
     (Sonarr), `movieCategory` (Radarr), `musicCategory` (Lidarr; Readarr *(to confirm)*). Prowlarr applications:
     `prowlarrUrl`, `baseUrl`, `apiKey`, with top-level `syncLevel: fullSync` *(the schema's default level to confirm)*.
+  - Jellyfin first run: `GET`/`POST /Startup/User` (`Name`, `Password`) and `POST /Startup/Complete`, open
+    without a login only until the wizard is complete (`FirstTimeSetupOrElevated`, research section 2);
+    `/System/Info/Public` says `StartupWizardCompleted`. Sign-in: `POST /Users/AuthenticateByName` (`Username`, `Pw`)
+    with `Authorization: MediaBrowser Client=..., Device=..., DeviceId=..., Version=...` answers `AccessToken`; API
+    keys: `POST /Auth/Keys?app=HEMB`, `GET /Auth/Keys` (`Items[].AppName`, `AccessToken`).
+  - Home Assistant's Jellyfin integration asks for `url`, `username` and `password`.
+  - Sonarr/Radarr Connect → Emby / Jellyfin: implementation `MediaBrowser`, fields `host`, `port`, `apiKey`,
+    `updateLibrary`, `notify` *(field names to confirm)*.
   - Jellyfin libraries: `GET /Library/VirtualFolders`, `POST /Library/VirtualFolders?name=&collectionType=&paths=`,
     `DELETE /Library/VirtualFolders?name=`.
 - **API churn:** Immich removed `/api/server-info/*` in 1.118. Identify paths need a test against real installs

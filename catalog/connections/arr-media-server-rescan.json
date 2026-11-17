@@ -1,0 +1,53 @@
+{
+  "id": "arr-media-server-rescan",
+  "name": "Media server rescan from an *arr app",
+  "what": "When the *arr app finishes, upgrades or renames a download, the media server rescans that folder at once instead of waiting for its scheduled scan",
+  "consumer": {
+    "ids": [
+      "sonarr",
+      "radarr"
+    ]
+  },
+  "need": {
+    "kind": "media-library",
+    "protocols": [
+      "jellyfin",
+      "emby"
+    ]
+  },
+  "params": {
+    "jellyfin": {
+      "server": "Emby / Jellyfin"
+    },
+    "emby": {
+      "server": "Emby / Jellyfin"
+    }
+  },
+  "connect": [
+    {
+      "verb": "api-ensure",
+      "collection": "/notification",
+      "match": {
+        "name": "{provider.name}"
+      },
+      "schema": "/notification/schema",
+      "pick": {
+        "implementation": "MediaBrowser"
+      },
+      "data": {
+        "host": "{provider.host}",
+        "port": "{provider.port}",
+        "apiKey": "{secret:provider.login}",
+        "updateLibrary": "true",
+        "notify": "false",
+        "onDownload": "true",
+        "onUpgrade": "true",
+        "onRename": "true"
+      },
+      "test": "/notification/test",
+      "url": "http://{host}:{port}/settings/connect",
+      "text": "In {consumer.name}: Settings > Connect > + > {param.server}, host {provider.host}, port {provider.port}, with the media server's API key, and tick Update Library"
+    }
+  ],
+  "notes": "Made in the *arr app (its Connect list, schema and test call) with the media server's API key. Programs HEMB installs see the library at /data/media in both, so no Map Paths From/To is needed; an existing media server that sees it elsewhere needs those two fields set by hand. Field names (host, port, apiKey, updateLibrary, notify) are from Sonarr's MediaBrowser settings (to confirm on a real install)."
+}

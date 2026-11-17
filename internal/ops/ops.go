@@ -27,6 +27,9 @@ type StepResult struct {
 // Apply installs local components, then runs each route's link steps.
 func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(StepResult)) []StepResult {
 	var out []StepResult
+	if r.SaveSecret == nil {
+		r.SaveSecret = p.Cfg.SetSecret // a key a program makes during setup (Jellyfin's) is kept like any secret
+	}
 	emit := func(sr StepResult) {
 		out = append(out, sr)
 		if progress != nil {

@@ -46,9 +46,49 @@
       "timeout": 300
     },
     {
-      "verb": "manual",
-      "url": "http://{host}:8096/",
-      "text": "Open Jellyfin and create your admin account. Then make an API key for HEMB (Dashboard > API Keys > +, name it HEMB) and save it with: hemb login jellyfin. HEMB then adds the Movies, Shows, Music and Photos libraries itself, for /data/media/movies, /data/media/tv, /data/media/music and /data/media/photos (your {media_dir}; every program HEMB installs sees it at /data/media, so Sonarr and Radarr can ask Jellyfin to rescan a folder by its path)."
+      "verb": "http",
+      "method": "GET",
+      "url": "http://{host}:8096/Startup/User",
+      "unless": {
+        "url": "http://{host}:8096/System/Info/Public",
+        "field": "StartupWizardCompleted",
+        "equals": "true"
+      }
+    },
+    {
+      "verb": "http",
+      "method": "POST",
+      "url": "http://{host}:8096/Startup/User",
+      "body": "{\"Name\": \"{admin_user}\", \"Password\": \"{secret:consumer.admin_password}\"}",
+      "unless": {
+        "url": "http://{host}:8096/System/Info/Public",
+        "field": "StartupWizardCompleted",
+        "equals": "true"
+      }
+    },
+    {
+      "verb": "http",
+      "method": "POST",
+      "url": "http://{host}:8096/Startup/Complete",
+      "unless": {
+        "url": "http://{host}:8096/System/Info/Public",
+        "field": "StartupWizardCompleted",
+        "equals": "true"
+      }
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/Auth/Keys",
+      "items": "Items",
+      "match": {
+        "AppName": "HEMB"
+      },
+      "create": "/Auth/Keys?app=HEMB",
+      "save": {
+        "login": "AccessToken"
+      },
+      "url": "http://{host}:8096/web/#/dashboard/keys",
+      "text": "Jellyfin was already set up, so HEMB can't sign in with its own admin: make an API key (Dashboard > API Keys > +, name it HEMB) and save it with: hemb login jellyfin. HEMB then adds the libraries itself."
     },
     {
       "verb": "api-ensure",
@@ -109,9 +149,15 @@
   },
   "login": {
     "header": "Authorization",
-    "format": "MediaBrowser Token=\"{key}\"",
+    "format": "MediaBrowser Client=\"HEMB\", Device=\"HEMB\", DeviceId=\"hemb\", Version=\"1.0\", Token=\"{key}\"",
     "path": "/System/Info",
-    "where": "Jellyfin: Dashboard > API Keys > + (name it HEMB)"
+    "where": "Jellyfin: Dashboard > API Keys > + (name it HEMB)",
+    "session": {
+      "path": "/Users/AuthenticateByName",
+      "body": "{\"Username\": \"{admin_user}\", \"Pw\": \"{secret:consumer.admin_password}\"}",
+      "header": "MediaBrowser Client=\"HEMB\", Device=\"HEMB\", DeviceId=\"hemb\", Version=\"1.0\"",
+      "token": "AccessToken"
+    }
   },
   "identify": {
     "probe": "http",
@@ -124,8 +170,24 @@
     "mode": "host",
     "why": "apps and TVs on the network find it by broadcast (client discovery on UDP 7359, and DLNA with its plugin)"
   },
-  "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md).",
+  "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md). HEMB runs Jellyfin's first-run setup through its startup API (allowed without a login only until the wizard is complete), creating the admin account from admin_user and admin_password, then signs in as that admin once to make an API key named HEMB, which it keeps as Jellyfin's login and uses to add the libraries. Sign in to Jellyfin as admin with the password in secrets/jellyfin.admin_password beside hemb.json.",
   "options": [
+    {
+      "name": "admin_user",
+      "label": "Jellyfin admin user name",
+      "type": "text",
+      "default": "admin",
+      "help": "HEMB creates this admin account in Jellyfin's first run, so there's no setup wizard to click through.",
+      "advanced": true
+    },
+    {
+      "name": "admin_password",
+      "label": "Jellyfin admin password",
+      "type": "secret",
+      "env": "JELLYFIN_ADMIN_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes it, sets it in Jellyfin's first run, and gives it to Home Assistant's Jellyfin integration. It's kept in secrets/jellyfin.admin_password beside hemb.json."
+    },
     {
       "name": "gpu",
       "label": "Graphics hardware for converting video while it plays",

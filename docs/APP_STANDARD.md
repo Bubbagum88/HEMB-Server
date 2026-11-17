@@ -151,16 +151,39 @@ its own:
 | `data` | the values to make sure of. A data key that names one of the object's `fields` (the *arr shape) sets that field; any other key is a top-level field. Each value keeps the type the program uses (a port stays a number) |
 | `test` | the program's own test call, sent the object |
 | `absent` | make sure it doesn't exist: the undo |
+| `items` | the answer's field holding the list, when the answer isn't a bare list (Jellyfin: `Items`) |
+| `save` | secret option (or `login`) ← field of the object: keeps a key the program made (Jellyfin's API key) beside the config, for later runs and the steps after it |
 | `url`, `text` | the settings page and the exact instructions, used when HEMB has no API key for the program yet |
 
 - It signs in with the program's `login`: `header` and `format` as for `hemb login`, `base` for the API's base
   path (`/api/v3`), and the key from the generated secret `login.secret` names (HEMB passes it to the program at
   install, like `SONARR__AUTH__APIKEY`) or else the one saved with `hemb login`.
+- With no key yet, `login.session` signs in with a user and password HEMB set (Jellyfin's admin, made in its
+  first run): a sign-in call whose answer holds a token, used for that run only. A `save` then keeps a real key.
 - `{secret:consumer.<option>}` and `{secret:provider.<option>}` put one of the two programs' secret options into
-  a `data` or `body` value. They're only ever sent to the program's API: never shown, never logged, and never
+  a `data` or `body` value (`{secret:<side>.login}` is the program's API key, however HEMB got it). The same works
+  in an `http` step's body and an `ha-integration` step's data, so Home Assistant gets the password HEMB set in
+  Jellyfin. A value HEMB doesn't have turns the step into its manual instructions; instructions say where a
+  secret is kept, never the secret. They're only ever sent to the program's API: never shown, never logged, and never
   compared (APIs hand passwords back masked).
 - A link made only of `api-ensure` steps checks itself: its `verify` is the same steps in check mode (one read, no
   change) and its `undo` the same steps with `absent`, last made first undone. Such a link needs neither written out.
+
+### First runs
+
+A program's first run (its admin account, its API key) is part of its install steps, using the program's own
+first-run API where it has one, and checking first like everything else:
+
+- An `http` step with `unless` is skipped when the program already says it's done: `{"url": ".../System/Info/Public",
+  "field": "StartupWizardCompleted", "equals": "true"}`. Most first-run APIs only accept calls until the first admin
+  exists, so this is what makes them safe to run again.
+- Passwords HEMB makes are `generate: true` secrets, passed in the call's body as `{secret:consumer.<option>}`, and
+  given to the programs that connect to it (Home Assistant's integration) the same way.
+- If the person already did the first run by hand, the steps skip, HEMB can't sign in with its own password, and
+  the key step becomes "needs you" with the page to make a key and `hemb login`.
+
+Jellyfin is the worked example: `GET`/`POST /Startup/User` and `POST /Startup/Complete` with `unless`, then an
+`api-ensure` on `/Auth/Keys` that signs in through `login.session` and saves the key, then the libraries.
 
 ## 3. Reconcile: desired state, then fix the difference
 
@@ -224,4 +247,5 @@ so HEMB never removes them.
 | Tracker grouped by tier, with a templates table | done |
 | `api-ensure` verb; reconcile in apply and check; links ledger, left-over links in check, `hemb apply --prune` | done |
 | First apps: Sonarr, Radarr, Lidarr and Prowlarr get their API key from HEMB and their root folders by API; qBittorrent gets a HEMB-set login; *arr to qBittorrent/Transmission and *arr to Prowlarr are automatic; Jellyfin's libraries are added by API | done |
-| Deluge, SABnzbd, NZBGet logins set at install (moves them to the automatic template); Jellyfin's first run and API key by its startup API; *arr to Jellyfin rescans | next, one app at a time in the tracker's order |
+| Jellyfin's first run and API key by its startup API; Home Assistant's Jellyfin integration with the admin HEMB made; *arr to Jellyfin/Emby rescans (`arr-media-server-rescan`) | done |
+| Recipe apps, photo apps and Home Assistant's other integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |

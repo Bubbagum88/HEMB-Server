@@ -6,7 +6,9 @@ package verbs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -44,6 +46,8 @@ type Runner struct {
 	DryRun   bool
 	Exec     func(ctx context.Context, name string, args ...string) ([]byte, error) // replaceable in tests
 	HTTP     *http.Client                                                           // for api-ensure (nil: 20 s timeout)
+	// SaveSecret keeps a value a program made (an API key) beside the config; set by whoever runs apply.
+	SaveSecret func(component, name, value string) error
 
 	logDrv  string // the Docker daemon's default log driver, read once
 	logRead bool
@@ -248,7 +252,15 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if r.DryRun {
 			return plan(method + " " + u)
 		}
-		req, err := http.NewRequestWithContext(ctx, method, u, strings.NewReader(x(s.Body)))
+		if s.Unless != nil {
+			if done, detail := r.alreadyDone(ctx, *s.Unless, vars); done {
+				return Outcome{Status: Done, Detail: detail}
+			}
+		}
+		if missing := missingIn(x(s.Body), vars); len(missing) > 0 {
+			return Outcome{Status: Manual, Detail: "HEMB doesn't know " + strings.Join(missing, ", ") + " yet", URL: x(s.URL), Text: x(s.Text)}
+		}
+		req, err := http.NewRequestWithContext(ctx, method, u, strings.NewReader(r.fillSecrets(x(s.Body), vars)))
 		if err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
@@ -274,7 +286,8 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 				if len(s.Data) > 0 {
 					var kv []string
 					for k, v := range s.Data {
-						kv = append(kv, k+": "+x(v))
+						// a secret is never written into instructions: say where HEMB keeps it instead
+						kv = append(kv, k+": "+secretRef.ReplaceAllStringFunc(x(v), secretHint(vars)))
 					}
 					text += " Use " + strings.Join(kv, ", ") + "."
 				}
@@ -289,7 +302,10 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		}
 		data := map[string]any{}
 		for k, v := range s.Data {
-			ev := x(v)
+			if missing := missingIn(x(v), vars); len(missing) > 0 {
+				return manual("HEMB doesn't know " + strings.Join(missing, ", ") + " yet")
+			}
+			ev := r.fillSecrets(x(v), vars)
 			if n, err := strconv.Atoi(ev); err == nil && k == "port" {
 				data[k] = n
 			} else {
@@ -352,6 +368,43 @@ func (r *Runner) Verify(ctx context.Context, c catalog.Component, s catalog.Step
 		return Outcome{Status: Done, Detail: res.Detail}
 	}
 	return Outcome{Status: Failed, Detail: res.Detail}
+}
+
+// secretHint names where a secret is kept, for instructions: "the password in secrets/qbittorrent.webui_password".
+func secretHint(vars map[string]string) func(string) string {
+	return func(ref string) string {
+		who, opt, _ := strings.Cut(ref[len("{secret:"):len(ref)-1], ".")
+		id := vars["id"]
+		if who == "provider" {
+			id = vars["provider.id"]
+		}
+		if opt == "login" {
+			return id + "'s API key"
+		}
+		return "the value HEMB keeps in secrets/" + id + "." + opt + " beside hemb.json"
+	}
+}
+
+// alreadyDone asks the program whether a step is done already: a GET whose JSON field has the given value.
+func (r *Runner) alreadyDone(ctx context.Context, u catalog.Unless, vars map[string]string) (bool, string) {
+	url := engine.Expand(u.URL, vars)
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return false, ""
+	}
+	resp, err := r.httpClient().Do(req)
+	if err != nil {
+		return false, ""
+	}
+	defer resp.Body.Close()
+	var answer map[string]any
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil {
+		return false, ""
+	}
+	if jsonScalar(answer[u.Field]) == engine.Expand(u.Equals, vars) {
+		return true, fmt.Sprintf("already done (%s is %s)", u.Field, u.Equals)
+	}
+	return false, ""
 }
 
 // Target turns a probe step into a probe target.

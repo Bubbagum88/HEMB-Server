@@ -52,6 +52,18 @@
       "protocol": "arr",
       "optional": true,
       "why": "Get indexers from Prowlarr"
+    },
+    {
+      "kind": "media-library",
+      "protocol": "jellyfin",
+      "optional": true,
+      "why": "Tell Jellyfin to rescan a show's folder as soon as a download finishes or is renamed"
+    },
+    {
+      "kind": "media-library",
+      "protocol": "emby",
+      "optional": true,
+      "why": "Tell Emby to rescan a show's folder as soon as a download finishes or is renamed"
     }
   ],
   "install": [
