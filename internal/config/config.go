@@ -30,7 +30,8 @@ type Config struct {
 	HA           HomeAssistant     `json:"home_assistant"`
 	Home         *Home             `json:"home,omitempty"` // what setup was told about this home
 	Components   []Instance        `json:"components"`
-	Vars         map[string]string `json:"vars,omitempty"` // extra values for templates
+	Vars         map[string]string `json:"vars,omitempty"`      // extra values for templates
+	Practices    *Practices        `json:"practices,omitempty"` // optional server practices (practices.go); missing = safe defaults
 
 	path string // the file it was loaded from (relative paths in it are relative to its folder)
 }
@@ -149,6 +150,7 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	errs = append(errs, c.Practices.validate()...)
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}

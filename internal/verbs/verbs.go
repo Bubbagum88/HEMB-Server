@@ -43,6 +43,69 @@ type Runner struct {
 	StackDir string
 	DryRun   bool
 	Exec     func(ctx context.Context, name string, args ...string) ([]byte, error) // replaceable in tests
+
+	logDrv  string // the Docker daemon's default log driver, read once
+	logRead bool
+}
+
+// logDriver is the Docker daemon's default log driver ("json-file" unless the person changed it), or "" when
+// Docker didn't answer (or in a dry run, which doesn't ask).
+func (r *Runner) logDriver(ctx context.Context) string {
+	if r.DryRun {
+		return ""
+	}
+	if !r.logRead {
+		r.logRead = true
+		if out, err := r.Exec(ctx, "docker", "info", "--format", "{{.LoggingDriver}}"); err == nil {
+			r.logDrv = strings.TrimSpace(string(out))
+		}
+	}
+	return r.logDrv
+}
+
+// logOverlay is a compose file that gives every service in the app's compose files Docker's json-file log
+// with a size cap, so no container's log can fill the disk.
+func logOverlay(composeFiles []string, maxSize, maxFile string) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, f := range composeFiles {
+		for _, n := range ServiceNames(f) {
+			if !seen[n] {
+				seen[n] = true
+				names = append(names, n)
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("# Written by HEMB: log rotation for every service (practices.log_rotation in hemb.json).\nservices:\n")
+	for _, n := range names {
+		fmt.Fprintf(&b, "  %s:\n    logging:\n      driver: json-file\n      options:\n        max-size: %q\n        max-file: %q\n", n, maxSize, maxFile)
+	}
+	return b.String()
+}
+
+// ServiceNames lists the services under a compose file's top-level services: key, in order. The catalog's
+// compose files use two-space indents (catalog tests and docker compose config keep them valid).
+func ServiceNames(compose string) []string {
+	var out []string
+	in := false
+	for _, line := range strings.Split(compose, "\n") {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if !strings.HasPrefix(line, " ") {
+			in = strings.HasPrefix(line, "services:")
+			continue
+		}
+		if in && strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") {
+			name, rest, ok := strings.Cut(t, ":")
+			if rest = strings.TrimSpace(rest); ok && (rest == "" || strings.HasPrefix(rest, "#")) {
+				out = append(out, strings.Trim(name, `"'`))
+			}
+		}
+	}
+	return out
 }
 
 func New(haClient *ha.Client, stackDir string, dry bool) *Runner {
@@ -77,6 +140,19 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			files = append(files, filepath.Join(dir, filepath.Base(f)))
 			contents = append(contents, x(string(b)))
 		}
+		// Log rotation for every service (docs/practices.md): a generated overlay, only when the Docker daemon
+		// logs to json-file (its default). A daemon set to journald or local keeps the person's own choice.
+		hembOverlay := filepath.Join(dir, "compose.hemb.yaml")
+		logsNote := ""
+		if size := vars["practices.log_max_size"]; size != "" {
+			switch drv := r.logDriver(ctx); {
+			case r.DryRun || drv == "json-file":
+				files = append(files, hembOverlay)
+				contents = append(contents, logOverlay(contents, size, vars["practices.log_max_file"]))
+			case drv != "":
+				logsNote = "; logs left to Docker's " + drv + " driver"
+			}
+		}
 		env := envFile(c, vars)
 		args := []string{"compose", "-p", "hemb-" + c.ID}
 		for _, f := range files {
@@ -99,6 +175,9 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 				return Outcome{Status: Failed, Detail: err.Error()}
 			}
 		}
+		if len(files) == 0 || files[len(files)-1] != hembOverlay {
+			_ = os.Remove(hembOverlay) // log rotation was turned off, or the daemon logs elsewhere
+		}
 		envPath := filepath.Join(dir, ".env")
 		if env != "" {
 			if err := writeIfChanged(envPath, env, 0o600); err != nil {
@@ -111,7 +190,7 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if out, err := r.Exec(ctx, "docker", args...); err != nil {
 			return Outcome{Status: Failed, Detail: "docker compose: " + lastLine(string(out))}
 		}
-		return Outcome{Status: Done, Detail: "running (" + strings.Join(files, " + ") + ")"}
+		return Outcome{Status: Done, Detail: "running (" + strings.Join(files, " + ") + ")" + logsNote}
 
 	case "template":
 		src, err := c.File(s.File)
