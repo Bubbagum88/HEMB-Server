@@ -12,7 +12,8 @@
       "qbittorrent",
       "transmission",
       "nzbget",
-      "deluge"
+      "deluge",
+      "sabnzbd"
     ]
   },
   "params": {
@@ -20,25 +21,36 @@
       "client": "qBittorrent",
       "implementation": "QBittorrent",
       "username": "admin",
-      "password": "{secret:provider.webui_password}"
+      "password": "{secret:provider.webui_password}",
+      "api_key": ""
     },
     "transmission": {
       "client": "Transmission",
       "implementation": "Transmission",
       "username": "",
-      "password": ""
+      "password": "",
+      "api_key": ""
     },
     "nzbget": {
       "client": "NZBGet",
       "implementation": "Nzbget",
       "username": "{provider.opt.nzbget_user}",
-      "password": "{secret:provider.nzbget_pass}"
+      "password": "{secret:provider.nzbget_pass}",
+      "api_key": ""
     },
     "deluge": {
       "client": "Deluge",
       "implementation": "Deluge",
       "username": "",
-      "password": "{secret:provider.web_password}"
+      "password": "{secret:provider.web_password}",
+      "api_key": ""
+    },
+    "sabnzbd": {
+      "client": "SABnzbd",
+      "implementation": "Sabnzbd",
+      "username": "",
+      "password": "",
+      "api_key": "{secret:provider.api_key}"
     },
     "sonarr": {
       "category_field": "tvCategory",
@@ -73,12 +85,13 @@
         "port": "{provider.port}",
         "username": "{param.username}",
         "password": "{param.password}",
-        "{param.category_field}": "{param.category}"
+        "{param.category_field}": "{param.category}",
+        "apiKey": "{param.api_key}"
       },
       "test": "/downloadclient/test",
       "url": "http://{host}:{port}/settings/downloadclients",
       "text": "In {consumer.name}: Settings > Download Clients > + > {param.client}, host {provider.host}, port {provider.port}"
     }
   ],
-  "notes": "Made in the *arr app through its own API (its download-client list, schema and test call), signed in with the API key HEMB gave it at install. The *arr app then talks to the download client directly over the client's own API. The download client is named after the program (qBittorrent), so one a person already added under that name is kept and corrected rather than doubled. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs. Transmission from HEMB has no login; NZBGet's is the login the person chose at install (NZBGET_USER/NZBGET_PASS); Deluge has only a web password (no user name), which HEMB sets at install. Readarr's category field is musicCategory (inherited from Lidarr; confirmed in its QBittorrentSettings.cs and NzbgetSettings.cs)."
+  "notes": "Made in the *arr app through its own API (its download-client list, schema and test call), signed in with the API key HEMB gave it at install. The *arr app then talks to the download client directly over the client's own API. The download client is named after the program (qBittorrent), so one a person already added under that name is kept and corrected rather than doubled. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs. Transmission from HEMB has no login; NZBGet's is the login the person chose at install (NZBGET_USER/NZBGET_PASS); Deluge has only a web password (no user name), which HEMB sets at install; SABnzbd uses only its API key, which HEMB sets at install. Readarr's category field is musicCategory (inherited from Lidarr; confirmed in its QBittorrentSettings.cs and NzbgetSettings.cs)."
 }
