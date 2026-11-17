@@ -1,4 +1,18 @@
 services:
+  # Sets the web password to the one HEMB made (and, on a first start, the download folder, the incoming port and
+  # the Label plugin), then exits; Deluge starts after it. The password reaches it only through .env, and web.conf
+  # only ever holds its salted hash.
+  deluge-login:
+    image: python:3-alpine
+    user: "{puid}:{pgid}"
+    environment:
+      DELUGE_WEB_PASSWORD: ${DELUGE_WEB_PASSWORD}
+      TORRENT_PORT: "{torrent_port}"
+    command: ["python", "/hemb-login.py"]
+    volumes:
+      - {data_dir}/deluge:/config
+      - {data_dir}/deluge/hemb-login.py:/hemb-login.py:ro
+    restart: "no"
   deluge:
     image: lscr.io/linuxserver/deluge:latest
     environment:
@@ -12,4 +26,7 @@ services:
     volumes:
       - {data_dir}/deluge:/config
       - {library_root}:/data
+    depends_on:
+      deluge-login:
+        condition: service_completed_successfully
     restart: unless-stopped
