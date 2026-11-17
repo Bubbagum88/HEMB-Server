@@ -3,6 +3,7 @@ package verbs
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -414,5 +415,104 @@ func TestHAIntegrationHidesSecrets(t *testing.T) {
 	o := (&Runner{HA: ha.New("http://ha:8123", "")}).Run(context.Background(), catalog.Component{}, s, vars)
 	if o.Status != Manual || strings.Contains(o.Text, "pw-123") || !strings.Contains(o.Text, "secrets/jellyfin.admin_password") {
 		t.Fatalf("instructions: %+v", o)
+	}
+}
+
+// fakeMealie answers like Mealie: a form sign-in with its first-start account, tokens listed in /api/users/self
+// without their value, and a new token's value only in the create answer.
+type fakeMealie struct {
+	tokens  []string
+	signins int
+	calls   []string
+}
+
+func (f *fakeMealie) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+	auth := r.Header.Get("Authorization")
+	switch {
+	case r.Method == "POST" && r.URL.Path == "/api/auth/token":
+		if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" || r.FormValue("username") != "changeme@example.com" || r.FormValue("password") != "MyPassword" {
+			w.WriteHeader(401)
+			return
+		}
+		f.signins++
+		fmt.Fprint(w, `{"access_token": "session-1", "token_type": "bearer"}`)
+	case auth != "Bearer session-1" && auth != "Bearer long-1":
+		w.WriteHeader(401)
+	case r.Method == "GET" && r.URL.Path == "/api/users/self":
+		var list []string
+		for i, n := range f.tokens {
+			list = append(list, fmt.Sprintf(`{"name": %q, "id": %d}`, n, i+1))
+		}
+		fmt.Fprintf(w, `{"email": "changeme@example.com", "tokens": [%s]}`, strings.Join(list, ","))
+	case r.Method == "POST" && r.URL.Path == "/api/users/api-tokens":
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.tokens = append(f.tokens, in["name"].(string))
+		w.WriteHeader(201)
+		fmt.Fprint(w, `{"name": "HEMB", "id": 1, "token": "long-1"}`)
+	default:
+		w.WriteHeader(404)
+	}
+}
+
+func TestMealieFirstRun(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := cat.Get("mealie")
+	f := &fakeMealie{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	saved := map[string]string{}
+	r := &Runner{SaveSecret: func(c, name, v string) error { saved[c+"."+name] = v; return nil }}
+	var step catalog.Step
+	for _, s := range m.Install {
+		if s.Verb == "api-ensure" {
+			step = s
+		}
+	}
+	newVars := func() map[string]string {
+		v := map[string]string{"host": host, "port": port, "scheme": "http",
+			"login.header": m.Login.Header, "login.format": m.Login.Format, "login.base": m.Login.Base,
+			"login.session.path": m.Login.Session.Path, "login.session.body": m.Login.Session.Body, "login.session.token": m.Login.Session.Token}
+		if k, ok := saved["mealie.login"]; ok {
+			v[engine.SecretKey("login.key")] = k
+		}
+		return v
+	}
+	if o := r.Run(context.Background(), m, step, newVars()); o.Status != Done {
+		t.Fatalf("first run: %+v (calls %v)", o, f.calls)
+	}
+	if saved["mealie.login"] != "long-1" || len(f.tokens) != 1 || f.signins != 1 {
+		t.Fatalf("token: saved %v, tokens %v, sign-ins %d", saved, f.tokens, f.signins)
+	}
+	// Again: HEMB uses its token, doesn't sign in, and makes nothing.
+	f.calls = nil
+	if o := r.Run(context.Background(), m, step, newVars()); o.Status != Done || f.signins != 1 || len(f.tokens) != 1 {
+		t.Fatalf("second run: %+v, calls %v", o, f.calls)
+	}
+	// The token is in Mealie but HEMB lost its value: Mealie won't show it again, so the person makes a new one.
+	delete(saved, "mealie.login")
+	if o := r.Run(context.Background(), m, step, newVars()); o.Status != Manual || !strings.Contains(o.Text, "hemb login mealie") {
+		t.Fatalf("lost token: %+v", o)
+	}
+	if strings.Contains(fmt.Sprint(f.calls), "long-1") {
+		t.Fatal("token in a URL")
+	}
+}
+
+// A form sign-in body is filled value by value and encoded, so a password can hold & and =.
+func TestSessionBodyForm(t *testing.T) {
+	fill := func(v string) string { return strings.ReplaceAll(v, "{pw}", "a&b=c") }
+	body, ct := sessionBody("username=me&password={pw}", fill)
+	if ct != "application/x-www-form-urlencoded" || body != "password=a%26b%3Dc&username=me" {
+		t.Fatalf("form: %q %q", body, ct)
+	}
+	body, ct = sessionBody(`{"Pw": "{pw}"}`, fill)
+	if ct != "application/json" || body != `{"Pw": "a&b=c"}` {
+		t.Fatalf("json: %q %q", body, ct)
 	}
 }

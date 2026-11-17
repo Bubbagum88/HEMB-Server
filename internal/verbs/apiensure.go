@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -78,17 +79,17 @@ func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars m
 	if path == "" {
 		return "", false
 	}
-	body := engine.Expand(vars[prefix+"login.session.body"], vars)
-	if len(missingIn(body, vars)) > 0 {
+	tmpl := vars[prefix+"login.session.body"]
+	if len(missingIn(engine.Expand(tmpl, vars), vars)) > 0 {
 		return "", false // HEMB doesn't know the password: nothing to sign in with
 	}
-	body = r.fillSecrets(body, vars)
+	body, ctype := sessionBody(tmpl, func(v string) string { return r.fillSecrets(engine.Expand(v, vars), vars) })
 	root := strings.TrimSuffix(t.base, engine.Expand(vars[prefix+"login.base"], vars))
 	req, err := http.NewRequestWithContext(ctx, "POST", root+path, strings.NewReader(body))
 	if err != nil {
 		return "", false
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", ctype)
 	if h := vars[prefix+"login.session.header"]; h != "" && t.header != "" {
 		req.Header.Set(t.header, h)
 	}
@@ -106,6 +107,21 @@ func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars m
 	}
 	token, _ := answer[vars[prefix+"login.session.token"]].(string)
 	return token, token != ""
+}
+
+// sessionBody fills a sign-in body: JSON, or form fields (username={admin_email}&password=...) for programs whose
+// sign-in is a web form (Mealie). Form values are filled one by one and encoded, so a password can hold any
+// character.
+func sessionBody(tmpl string, fill func(string) string) (body, contentType string) {
+	if strings.HasPrefix(strings.TrimSpace(tmpl), "{") {
+		return fill(tmpl), "application/json"
+	}
+	form := url.Values{}
+	for _, pair := range strings.Split(tmpl, "&") {
+		k, v, _ := strings.Cut(pair, "=")
+		form.Set(k, fill(v))
+	}
+	return form.Encode(), "application/x-www-form-urlencoded"
 }
 
 // missingIn lists the {secret:...} names in text that vars has no value for.
@@ -251,16 +267,25 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	if path == "" {
 		path = x(s.Collection)
 	}
-	if _, err := api.do(ctx, "POST", path, obj); err != nil {
+	answer, err := api.do(ctx, "POST", path, obj)
+	if err != nil {
 		return Outcome{Status: Failed, Detail: err.Error()}
 	}
 	if len(s.Save) > 0 {
-		// read it back: some programs answer a create with nothing (Jellyfin's API keys)
+		// Some programs hand a new key over only in the create answer (Mealie's API tokens); others answer with
+		// nothing and list it afterwards (Jellyfin's API keys).
+		var made map[string]any
+		if json.Unmarshal(answer, &made) == nil && hasAll(made, s.Save) {
+			if out, bad := r.save(c, s, made, vars, t.name, what); bad {
+				return out
+			}
+			return Outcome{Status: Done, Detail: fmt.Sprintf("added %s to %s", what, t.name)}
+		}
 		list, err := api.list(ctx, x(s.Collection))
 		if err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
-		made := find(list, match)
+		made = find(list, match)
 		if made == nil {
 			return Outcome{Status: Failed, Detail: fmt.Sprintf("added %s to %s, but can't find it in %s afterwards", what, t.name, s.Collection)}
 		}
@@ -271,11 +296,30 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	return Outcome{Status: Done, Detail: fmt.Sprintf("added %s to %s", what, t.name)}
 }
 
+// hasAll says whether obj has a value for every field save keeps.
+func hasAll(obj map[string]any, save map[string]string) bool {
+	for _, field := range save {
+		if jsonScalar(obj[field]) == "" {
+			return false
+		}
+	}
+	return true
+}
+
 // save keeps fields of the object as the component's secrets (an API key the program made), and puts them in
 // vars for the steps after it in the same run. Saving the same value again changes nothing.
 func (r *Runner) save(c catalog.Component, s catalog.Step, obj map[string]any, vars map[string]string, name, what string) (Outcome, bool) {
 	for secret, field := range s.Save {
 		val := jsonScalar(obj[field])
+		if _, held := vars[engine.SecretKey("secret:consumer."+secret)]; val == "" && (held || (secret == "login" && vars[engine.SecretKey("login.key")] != "")) {
+			continue // the program won't show it again (Mealie), and HEMB already holds it
+		}
+		if val == "" && s.Text != "" {
+			// a program that shows a key only once (Mealie) and made it before HEMB could keep it: the person
+			// makes a new one
+			return Outcome{Status: Manual, Detail: fmt.Sprintf("%s won't show %s's %s again", name, what, field),
+				URL: engine.Expand(s.URL, vars), Text: engine.Expand(s.Text, vars)}, true
+		}
 		if val == "" {
 			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s's %s has no %s to keep", name, what, field)}, true
 		}

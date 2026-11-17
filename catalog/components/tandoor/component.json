@@ -30,7 +30,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Tandoor and create the first (admin) user."
+      "text": "Open Tandoor: its setup page asks you to create the first (admin) user. That account is yours; HEMB doesn't need it, since nothing else connects to Tandoor's API yet."
     }
   ],
   "check": {

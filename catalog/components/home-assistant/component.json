@@ -149,7 +149,8 @@
           "verb": "ha-integration",
           "domain": "mealie",
           "data": {
-            "host": "http://{provider.host}:{provider.port}"
+            "host": "http://{provider.host}:{provider.port}",
+            "api_token": "{secret:provider.login}"
           }
         }
       ],
