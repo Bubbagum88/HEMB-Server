@@ -2,6 +2,7 @@
   "id": "wyoming-openwakeword",
   "name": "openWakeWord",
   "category": "voice",
+  "tier": "service",
   "what": "Local wake word detection (\"okay nabu\", \"hey jarvis\" and custom words)",
   "homepage": "https://github.com/rhasspy/wyoming-openwakeword",
   "requires": {

@@ -2,6 +2,7 @@
   "id": "music-assistant",
   "name": "Music Assistant",
   "category": "media",
+  "tier": "hub",
   "what": "Play music, radio and podcasts by voice on any speaker, including the Echo",
   "homepage": "https://www.music-assistant.io",
   "requires": {

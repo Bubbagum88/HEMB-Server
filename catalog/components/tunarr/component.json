@@ -2,6 +2,7 @@
   "id": "tunarr",
   "name": "Tunarr",
   "category": "tv",
+  "tier": "service",
   "what": "Live TV channels from your Jellyfin, Plex or Emby library (successor to dizqueTV)",
   "homepage": "https://tunarr.com",
   "provides": [

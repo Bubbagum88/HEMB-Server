@@ -2,6 +2,7 @@
   "id": "readarr",
   "name": "Readarr",
   "category": "automation",
+  "tier": "acquisition",
   "what": "Finds, downloads and sorts books and audiobooks (retired by its developers in June 2025)",
   "homepage": "https://readarr.com",
   "provides": [
@@ -16,79 +17,37 @@
       "kind": "download-client",
       "protocol": "qbittorrent",
       "optional": true,
-      "why": "Send downloads to qBittorrent",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Readarr: Settings > Download Clients > + > qBittorrent, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to qBittorrent"
     },
     {
       "kind": "download-client",
       "protocol": "transmission",
       "optional": true,
-      "why": "Send downloads to Transmission",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Readarr: Settings > Download Clients > + > Transmission, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to Transmission"
     },
     {
       "kind": "download-client",
       "protocol": "deluge",
       "optional": true,
-      "why": "Send downloads to Deluge",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Readarr: Settings > Download Clients > + > Deluge, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to Deluge"
     },
     {
       "kind": "download-client",
       "protocol": "sabnzbd",
       "optional": true,
-      "why": "Send downloads to SABnzbd",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Readarr: Settings > Download Clients > + > SABnzbd, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to SABnzbd"
     },
     {
       "kind": "download-client",
       "protocol": "nzbget",
       "optional": true,
-      "why": "Send downloads to NZBGet",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Readarr: Settings > Download Clients > + > NZBGet, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to NZBGet"
     },
     {
       "kind": "indexers",
       "protocol": "arr",
       "optional": true,
-      "why": "Get indexers from Prowlarr",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Prowlarr: Settings > Apps > + > Readarr, at http://{host}:{port} with Readarr's API key"
-        }
-      ]
+      "why": "Get indexers from Prowlarr"
     }
   ],
   "check": {

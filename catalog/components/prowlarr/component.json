@@ -2,6 +2,7 @@
   "id": "prowlarr",
   "name": "Prowlarr",
   "category": "automation",
+  "tier": "acquisition",
   "what": "One place to manage indexers for Sonarr, Radarr, Lidarr and Readarr",
   "homepage": "https://prowlarr.com",
   "requires": {

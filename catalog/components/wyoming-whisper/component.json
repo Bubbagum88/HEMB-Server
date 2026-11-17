@@ -2,6 +2,7 @@
   "id": "wyoming-whisper",
   "name": "Whisper",
   "category": "voice",
+  "tier": "service",
   "what": "Accurate local speech-to-text (faster-whisper)",
   "homepage": "https://github.com/rhasspy/wyoming-faster-whisper",
   "requires": {

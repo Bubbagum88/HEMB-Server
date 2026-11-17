@@ -2,6 +2,7 @@
   "id": "syncthing",
   "name": "Syncthing",
   "category": "home",
+  "tier": "service",
   "what": "Keeps phone photos and videos copied into the media library automatically",
   "homepage": "https://syncthing.net",
   "requires": {

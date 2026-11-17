@@ -2,6 +2,7 @@
   "id": "mosquitto",
   "name": "Mosquitto (MQTT broker)",
   "category": "hub",
+  "tier": "hub",
   "what": "The message broker devices and add-ons use to talk to Home Assistant",
   "homepage": "https://github.com/home-assistant/addons/tree/master/mosquitto",
   "provides": [

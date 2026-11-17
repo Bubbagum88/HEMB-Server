@@ -2,6 +2,7 @@
   "id": "calibre-web",
   "name": "Calibre-Web",
   "category": "books",
+  "tier": "service",
   "what": "Web reader and library for an existing Calibre e-book collection",
   "homepage": "https://github.com/janeczku/calibre-web",
   "requires": {

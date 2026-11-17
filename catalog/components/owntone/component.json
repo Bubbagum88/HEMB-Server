@@ -2,6 +2,7 @@
   "id": "owntone",
   "name": "OwnTone",
   "category": "music",
+  "tier": "device",
   "what": "Music server for AirPlay and Chromecast speakers, iTunes/Music sharing (DAAP) and MPD apps",
   "homepage": "https://owntone.github.io/owntone-server/",
   "provides": [

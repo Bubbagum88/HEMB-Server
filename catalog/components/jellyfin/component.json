@@ -2,6 +2,7 @@
   "id": "jellyfin",
   "name": "Jellyfin",
   "category": "media",
+  "tier": "service",
   "what": "Your movies, TV, music, home videos and photos, streamed to any device",
   "homepage": "https://jellyfin.org",
   "requires": {

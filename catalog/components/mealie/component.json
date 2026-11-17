@@ -2,6 +2,7 @@
   "id": "mealie",
   "name": "Mealie",
   "category": "home",
+  "tier": "service",
   "what": "Recipes (import from any website), meal plans and a shopping list",
   "homepage": "https://mealie.io",
   "requires": {

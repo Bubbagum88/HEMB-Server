@@ -2,6 +2,7 @@
   "id": "snapcast",
   "name": "Snapcast",
   "category": "music",
+  "tier": "hub",
   "what": "Plays the same audio in sync on speakers all over the house",
   "homepage": "https://github.com/badaix/snapcast",
   "provides": [

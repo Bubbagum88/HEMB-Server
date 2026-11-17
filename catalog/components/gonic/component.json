@@ -2,6 +2,7 @@
   "id": "gonic",
   "name": "gonic",
   "category": "music",
+  "tier": "service",
   "what": "Lightweight Subsonic-compatible music server",
   "homepage": "https://github.com/sentriz/gonic",
   "requires": {

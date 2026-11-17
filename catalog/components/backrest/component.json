@@ -2,6 +2,7 @@
   "id": "backrest",
   "name": "Backrest",
   "category": "backup",
+  "tier": "utility",
   "what": "Backups with a web page: scheduled, encrypted restic backups of your media to another computer or drive, with browsing and restores",
   "homepage": "https://github.com/garethgeorge/backrest",
   "requires": {

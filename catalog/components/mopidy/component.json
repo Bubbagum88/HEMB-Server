@@ -2,6 +2,7 @@
   "id": "mopidy",
   "name": "Mopidy",
   "category": "music",
+  "tier": "device",
   "what": "Extensible music server: local files, radio, podcasts; controlled over HTTP or MPD",
   "homepage": "https://mopidy.com",
   "provides": [

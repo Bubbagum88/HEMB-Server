@@ -2,6 +2,7 @@
   "id": "bazarr",
   "name": "Bazarr",
   "category": "automation",
+  "tier": "acquisition",
   "what": "Downloads subtitles for what Sonarr and Radarr manage",
   "homepage": "https://www.bazarr.media",
   "requires": {

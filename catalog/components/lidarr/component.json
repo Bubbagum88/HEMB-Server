@@ -2,6 +2,7 @@
   "id": "lidarr",
   "name": "Lidarr",
   "category": "automation",
+  "tier": "acquisition",
   "what": "Finds, downloads and sorts music",
   "homepage": "https://lidarr.audio",
   "requires": {
@@ -20,79 +21,37 @@
       "kind": "download-client",
       "protocol": "qbittorrent",
       "optional": true,
-      "why": "Send downloads to qBittorrent",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Lidarr: Settings > Download Clients > + > qBittorrent, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to qBittorrent"
     },
     {
       "kind": "download-client",
       "protocol": "transmission",
       "optional": true,
-      "why": "Send downloads to Transmission",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Lidarr: Settings > Download Clients > + > Transmission, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to Transmission"
     },
     {
       "kind": "download-client",
       "protocol": "deluge",
       "optional": true,
-      "why": "Send downloads to Deluge",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Lidarr: Settings > Download Clients > + > Deluge, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to Deluge"
     },
     {
       "kind": "download-client",
       "protocol": "sabnzbd",
       "optional": true,
-      "why": "Send downloads to SABnzbd",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Lidarr: Settings > Download Clients > + > SABnzbd, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to SABnzbd"
     },
     {
       "kind": "download-client",
       "protocol": "nzbget",
       "optional": true,
-      "why": "Send downloads to NZBGet",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Lidarr: Settings > Download Clients > + > NZBGet, host {provider.host}, port {provider.port}"
-        }
-      ]
+      "why": "Send downloads to NZBGet"
     },
     {
       "kind": "indexers",
       "protocol": "arr",
       "optional": true,
-      "why": "Get indexers from Prowlarr",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:{port}/",
-          "text": "In Prowlarr: Settings > Apps > + > Lidarr, at http://{host}:{port} with Lidarr's API key"
-        }
-      ]
+      "why": "Get indexers from Prowlarr"
     }
   ],
   "install": [

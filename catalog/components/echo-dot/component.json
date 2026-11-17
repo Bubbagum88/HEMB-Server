@@ -2,6 +2,7 @@
   "id": "echo-dot",
   "name": "Rooted Echo Dot",
   "category": "device",
+  "tier": "device",
   "what": "An Echo Dot running open firmware: microphone, speaker and light ring for the voice assistant",
   "provides": [
     {

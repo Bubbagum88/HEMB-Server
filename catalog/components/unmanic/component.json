@@ -2,6 +2,7 @@
   "id": "unmanic",
   "name": "Unmanic",
   "category": "automation",
+  "tier": "utility",
   "what": "Simple automatic library transcoder",
   "homepage": "https://unmanic.app",
   "requires": {

@@ -2,6 +2,7 @@
   "id": "lyrion",
   "name": "Lyrion Music Server",
   "category": "music",
+  "tier": "service",
   "what": "Squeezebox music server (formerly Logitech Media Server) for multi-room players",
   "homepage": "https://lyrion.org",
   "requires": {

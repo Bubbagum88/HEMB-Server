@@ -2,6 +2,7 @@
   "id": "glances",
   "name": "Glances",
   "category": "system",
+  "tier": "utility",
   "what": "CPU, memory, disk, temperature and container stats, as Home Assistant sensors",
   "homepage": "https://nicolargo.github.io/glances/",
   "requires": {

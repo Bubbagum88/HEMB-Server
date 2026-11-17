@@ -1,6 +1,8 @@
 # Writing a component
 
 A component is a folder `catalog/components/<id>/` with a `component.json` and any files its steps use.
+The rules every app follows (tiers, connection templates, reconcile, and HEMB never sitting between programs) are
+in [APP_STANDARD.md](APP_STANDARD.md); this page is the field reference.
 No Go code. `go test ./catalog` validates every component (unknown fields, verbs and probes, missing files,
 needs nobody can meet), and CI runs it on every push.
 
@@ -8,14 +10,17 @@ needs nobody can meet), and CI runs it on every push.
 
 1. **id** = the folder name, lowercase with dashes.
 2. **name, category, what**: what a person sees. `category`: hub, device, voice, media, music, photos, books,
-   tv, automation, downloads, home, files, backup or system.
+   tv, automation, downloads, home, files, backup or system. **tier**: the role it plays, one of platform, hub,
+   service, acquisition, utility or device ([APP_STANDARD.md](APP_STANDARD.md#tiers-and-categories)).
 3. **provides**: every endpoint others can use: `kind` (what it is), `protocol` (how to talk to it), `port`.
    Reuse existing kinds and protocols so it matches what's already in the catalog: `stt`, `tts`, `wake` over
    `wyoming`; `mqtt`; `media-library` over `jellyfin`; `music` over `music-assistant`; `calendar` over `caldav`;
    `voice-hub` over `http`.
-4. **needs**: what it uses from others, each with a `why`, and `link` steps that connect it (prefer
-   `ha-integration` when Home Assistant has an integration for it, otherwise `manual` with the exact settings page).
-   Add `verify` when the consumer side can be checked.
+4. **needs**: what it uses from others, each with a `why`. When a connection template in `catalog/connections/`
+   covers the need (an *arr app's download client, its Prowlarr link), that's all: the template supplies the steps.
+   Otherwise give `link` steps that connect it (prefer `ha-integration` when Home Assistant has an integration for
+   it, otherwise `manual` with the exact settings page), `verify` when the consumer side can be checked, and `undo`
+   when the link is automatic. See [APP_STANDARD.md](APP_STANDARD.md#2-connections-one-template-per-type).
 5. **install** (only if HEMB can install it): an `install` step with a `compose.yaml` next to the manifest, then
    `wait-for`, then any `manual` first-run step (create an account, pick folders).
 6. **check**: a probe that proves it's up, in its real protocol when possible (`wyoming`, `mqtt`), else `http`.

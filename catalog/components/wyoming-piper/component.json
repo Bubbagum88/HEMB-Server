@@ -2,6 +2,7 @@
   "id": "wyoming-piper",
   "name": "Piper",
   "category": "voice",
+  "tier": "service",
   "what": "Fast local voices (text-to-speech), many languages and voices",
   "homepage": "https://github.com/rhasspy/wyoming-piper",
   "requires": {

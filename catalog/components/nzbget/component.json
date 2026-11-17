@@ -2,6 +2,7 @@
   "id": "nzbget",
   "name": "NZBGet",
   "category": "downloads",
+  "tier": "acquisition",
   "what": "Fast, light Usenet downloader",
   "homepage": "https://nzbget.com",
   "requires": {
