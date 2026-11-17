@@ -2,6 +2,7 @@
   "id": "kavita",
   "name": "Kavita",
   "category": "books",
+  "tier": "service",
   "what": "Reading server for books, comics and manga, with OPDS for e-reader apps",
   "homepage": "https://www.kavitareader.com",
   "requires": {

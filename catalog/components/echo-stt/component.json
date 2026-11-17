@@ -2,6 +2,7 @@
   "id": "echo-stt",
   "name": "Echo speech bridge",
   "category": "voice",
+  "tier": "service",
   "what": "Local speech-to-text (Parakeet) and voices (Piper, Kokoro) in one Wyoming service, tuned for old CPUs",
   "homepage": "https://github.com/Bubbagum88/HEMB-Server/tree/main/voice",
   "requires": {

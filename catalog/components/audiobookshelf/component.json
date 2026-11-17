@@ -2,6 +2,7 @@
   "id": "audiobookshelf",
   "name": "Audiobookshelf",
   "category": "books",
+  "tier": "service",
   "what": "Audiobook and podcast server with phone apps that remember your place",
   "homepage": "https://www.audiobookshelf.org",
   "requires": {

@@ -1,0 +1,23 @@
+{
+  "id": "prowlarr-arr-app",
+  "name": "*arr app in Prowlarr",
+  "what": "Prowlarr keeps the *arr app's indexers in step, so they're added once, in Prowlarr",
+  "consumer": {
+    "tier": "acquisition",
+    "protocol": "arr"
+  },
+  "need": {
+    "kind": "indexers",
+    "protocols": [
+      "arr"
+    ]
+  },
+  "connect": [
+    {
+      "verb": "manual",
+      "url": "http://{provider.host}:{provider.port}/",
+      "text": "In Prowlarr: Settings > Apps > + > {consumer.name}, at http://{host}:{port} with {consumer.name}'s API key"
+    }
+  ],
+  "notes": "The link is made in Prowlarr (the provider), which then pushes indexers into the *arr app through the app's own API."
+}

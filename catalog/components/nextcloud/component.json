@@ -2,6 +2,7 @@
   "id": "nextcloud",
   "name": "Nextcloud",
   "category": "files",
+  "tier": "service",
   "what": "Files, photos, calendar and contacts in one self-hosted cloud",
   "homepage": "https://nextcloud.com",
   "requires": {

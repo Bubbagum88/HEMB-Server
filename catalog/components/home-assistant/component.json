@@ -2,6 +2,7 @@
   "id": "home-assistant",
   "name": "Home Assistant",
   "category": "hub",
+  "tier": "hub",
   "what": "The hub everything connects to: voice assistant pipelines, devices, automations, dashboards",
   "homepage": "https://www.home-assistant.io",
   "provides": [

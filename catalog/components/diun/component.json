@@ -2,6 +2,7 @@
   "id": "diun",
   "name": "Diun",
   "category": "system",
+  "tier": "utility",
   "what": "Tells you when a new version of an app is out (in Home Assistant or on your phone through ntfy). It only sends a notice: it never updates anything, so updates stay your choice",
   "homepage": "https://crazymax.dev/diun/",
   "requires": {

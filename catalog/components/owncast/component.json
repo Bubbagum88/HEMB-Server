@@ -2,6 +2,7 @@
   "id": "owncast",
   "name": "Owncast",
   "category": "media",
+  "tier": "service",
   "what": "Your own live-streaming server (self-hosted Twitch)",
   "homepage": "https://owncast.online",
   "requires": {

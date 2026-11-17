@@ -2,6 +2,7 @@
   "id": "sabnzbd",
   "name": "SABnzbd",
   "category": "downloads",
+  "tier": "acquisition",
   "what": "Usenet downloader",
   "homepage": "https://sabnzbd.org",
   "requires": {

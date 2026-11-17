@@ -41,7 +41,7 @@ func (l Level) cell() string {
 const SupportMax = 3
 
 // autoVerbs are the link verbs HEMB carries out itself (manual is the person's job).
-var autoVerbs = map[string]bool{"http": true, "ha-integration": true, "run": true, "template": true}
+var autoVerbs = map[string]bool{"http": true, "ha-integration": true, "run": true, "template": true, "api-ensure": true}
 
 func installs(c Component) bool {
 	for _, s := range c.Install {
@@ -326,20 +326,67 @@ func (cat *Catalog) SupportMarkdown() string {
 		p("| %s | %d | %d | %d | %d |\n", a, n[0], n[1], n[2], n[3])
 	}
 
+	tierRank := map[string]int{}
+	for i, t := range TierOrder {
+		tierRank[t] = i
+	}
 	list := append([]Component(nil), cat.List...)
 	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].Tier != list[j].Tier {
+			return tierRank[list[i].Tier] < tierRank[list[j].Tier]
+		}
 		if list[i].Category != list[j].Category {
 			return list[i].Category < list[j].Category
 		}
 		return list[i].ID < list[j].ID
 	})
-	p("\n## Every program\n\n")
-	p("| Program | Category | Setup | Settings | API | Removal | Integration | Score |\n|---|---|---|---|---|---|---|---|\n")
-	for _, c := range list {
-		s := sup[c.ID]
-		got, max := s.score()
-		p("| %s (`%s`) | %s | %s | %s | %s | %s | %s | %d/%d |\n", c.Name, c.ID, c.Category,
-			s.Setup.cell(), s.Settings.cell(), s.API.cell(), s.Removal.cell(), s.Integration.cell(), got, max)
+	p("\n## Every program, by tier\n")
+	for _, tier := range TierOrder {
+		var rows []Component
+		for _, c := range list {
+			if c.Tier == tier {
+				rows = append(rows, c)
+			}
+		}
+		p("\n### %s%s\n\n%s%s.", strings.ToUpper(tier[:1]), tier[1:], strings.ToUpper(Tiers[tier][:1]), Tiers[tier][1:])
+		if len(rows) == 0 {
+			p(" None in the catalog yet.\n")
+			continue
+		}
+		p("\n\n| Program | Category | Setup | Settings | API | Removal | Integration | Score |\n|---|---|---|---|---|---|---|---|\n")
+		for _, c := range rows {
+			s := sup[c.ID]
+			got, max := s.score()
+			p("| %s (`%s`) | %s | %s | %s | %s | %s | %s | %d/%d |\n", c.Name, c.ID, c.Category,
+				s.Setup.cell(), s.Settings.cell(), s.API.cell(), s.Removal.cell(), s.Integration.cell(), got, max)
+		}
+	}
+
+	p("\n## Connection templates\n\n")
+	p("One template per type of connection (catalog/connections/), covering every pair of programs it fits. ")
+	p("Connections not listed here are written out in the consumer's own manifest.\n\n")
+	p("| Template | Consumer → provider | Routes | Made by |\n|---|---|---|---|\n")
+	for _, t := range cat.Connections {
+		n, pairs := 0, map[string]bool{}
+		made := "hand"
+		for _, r := range cat.routes() {
+			if r.need.Template != t.ID {
+				continue
+			}
+			n++
+			c, _ := cat.Get(r.consumer)
+			pr, _ := cat.Get(r.provider)
+			pairs[c.Tier+" → "+pr.Tier] = true
+			if linkKind(r.need) == "auto" {
+				made = "HEMB"
+			}
+		}
+		var tiers []string
+		for k := range pairs {
+			tiers = append(tiers, k)
+		}
+		sort.Strings(tiers)
+		p("| %s (`%s`) | %s | %d | %s |\n", t.Name, t.ID, strings.Join(tiers, ", "), n, made)
 	}
 
 	p("\n## Worklist order\n\n")
@@ -369,7 +416,7 @@ func (cat *Catalog) SupportMarkdown() string {
 	p("which no program has yet.\n")
 	for _, c := range list {
 		p("\n### %s\n\n", c.Name)
-		p("<a id=\"%s\"></a>`%s` · %s · %s\n\n", c.ID, c.ID, c.Category, c.What)
+		p("<a id=\"%s\"></a>`%s` · %s · %s · %s\n\n", c.ID, c.ID, c.Tier, c.Category, c.What)
 		gaps := cat.gaps(c, sup[c.ID])
 		if len(gaps) == 0 {
 			p("Gaps: none.\n")

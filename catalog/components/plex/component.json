@@ -2,6 +2,7 @@
   "id": "plex",
   "name": "Plex Media Server",
   "category": "media",
+  "tier": "service",
   "what": "Media server for movies, TV, music and photos, with apps on every TV",
   "homepage": "https://www.plex.tv",
   "requires": {

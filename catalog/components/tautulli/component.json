@@ -2,6 +2,7 @@
   "id": "tautulli",
   "name": "Tautulli",
   "category": "automation",
+  "tier": "utility",
   "what": "Watch statistics, history and notifications for Plex",
   "homepage": "https://tautulli.com",
   "requires": {

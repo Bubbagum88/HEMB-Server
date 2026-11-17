@@ -2,6 +2,7 @@
   "id": "duplicati",
   "name": "Duplicati",
   "category": "backup",
+  "tier": "utility",
   "what": "Encrypted backups to cloud storage or another disk, with a web interface",
   "homepage": "https://duplicati.com",
   "requires": {

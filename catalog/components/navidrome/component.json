@@ -2,6 +2,7 @@
   "id": "navidrome",
   "name": "Navidrome",
   "category": "music",
+  "tier": "service",
   "what": "Music server with the Subsonic API, so dozens of phone and desktop apps can play your library",
   "homepage": "https://www.navidrome.org",
   "requires": {

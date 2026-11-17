@@ -277,15 +277,63 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 		for k, val := range n.Instance.Vars {
 			v[k] = val
 		}
+		p.apiVars(v, "", n)
 	}
 	if provider != nil {
 		v["provider.id"], v["provider.name"], v["provider.host"] = provider.Component.ID, provider.Component.Name, provider.Host
+		v["provider.scheme"], v["provider.base_path"] = "http", ""
+		if u := provider.Instance.ParsedURL(); u != nil {
+			v["provider.scheme"], v["provider.base_path"] = u.Scheme, strings.TrimRight(u.Path, "/")
+		}
 		if ep != nil {
 			v["provider.port"] = strconv.Itoa(ep.Port)
 			v["provider.path"] = ep.Path
 		}
+		p.apiVars(v, "provider.", provider)
 	}
 	return v
+}
+
+// apiVars adds what the api-ensure verb needs to use n's API: its login header, format and base path, and,
+// under names no template can spell (SecretKey), its API key and its secret options for {secret:...} values.
+func (p *Plan) apiVars(v map[string]string, prefix string, n *Node) {
+	role := "consumer."
+	if prefix != "" {
+		role = prefix
+	}
+	for _, o := range n.Component.Options {
+		if o.Type == "secret" {
+			if val, ok := p.Cfg.Secret(n.Component.ID, o.Name); ok {
+				v[SecretKey("secret:"+role+o.Name)] = val
+			}
+		}
+	}
+	l := n.Component.Login
+	if l == nil {
+		return
+	}
+	v[prefix+"login.header"], v[prefix+"login.format"], v[prefix+"login.base"] = l.Header, l.Format, l.Base
+	if key, ok := p.LoginKey(n); ok {
+		v[SecretKey(prefix+"login.key")] = key
+	}
+}
+
+// LoginSecret is the name a program's API key is saved under by hemb login (secrets/<id>.login).
+const LoginSecret = "login"
+
+// LoginKey is the key HEMB uses for n's API: the generated secret its login names (passed to the program when
+// HEMB installs it), else the key saved with hemb login.
+func (p *Plan) LoginKey(n *Node) (string, bool) {
+	l := n.Component.Login
+	if l == nil {
+		return "", false
+	}
+	if l.Secret != "" {
+		if key, ok := p.Cfg.Secret(n.Component.ID, l.Secret); ok {
+			return key, true
+		}
+	}
+	return p.Cfg.Secret(n.Component.ID, LoginSecret)
 }
 
 // SecretKey is where a secret's value sits in the vars map: under a name no template can spell, so a

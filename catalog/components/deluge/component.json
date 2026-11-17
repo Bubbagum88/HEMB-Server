@@ -2,6 +2,7 @@
   "id": "deluge",
   "name": "Deluge",
   "category": "downloads",
+  "tier": "acquisition",
   "what": "Torrent client with a web interface",
   "homepage": "https://deluge-torrent.org",
   "requires": {
