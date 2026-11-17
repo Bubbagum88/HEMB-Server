@@ -1,0 +1,36 @@
+{
+  "id": "arr-download-client-by-hand",
+  "name": "Download client in an *arr app, set by hand",
+  "what": "The same connection for the download clients whose login HEMB doesn't set yet (Deluge, SABnzbd, NZBGet)",
+  "consumer": {
+    "tier": "acquisition",
+    "protocol": "arr"
+  },
+  "need": {
+    "kind": "download-client",
+    "protocols": [
+      "deluge",
+      "sabnzbd",
+      "nzbget"
+    ]
+  },
+  "params": {
+    "deluge": {
+      "client": "Deluge"
+    },
+    "sabnzbd": {
+      "client": "SABnzbd"
+    },
+    "nzbget": {
+      "client": "NZBGet"
+    }
+  },
+  "connect": [
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/settings/downloadclients",
+      "text": "In {consumer.name}: Settings > Download Clients > + > {param.client}, host {provider.host}, port {provider.port}"
+    }
+  ],
+  "notes": "Each of these moves to arr-download-client once HEMB sets the client's login or API key at install (Deluge's password, SABnzbd's API key, NZBGet's login), one app at a time."
+}

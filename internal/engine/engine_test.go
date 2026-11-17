@@ -251,3 +251,42 @@ func TestClashWithHostNetwork(t *testing.T) {
 		t.Fatalf("want advice to move Emby, got %q", w)
 	}
 }
+
+// The api-ensure verb gets each side's login and secrets under names no template can spell: Sonarr's generated
+// API key is its login key, and qBittorrent's generated password is {secret:provider.webui_password}.
+func TestAPIVars(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := home(config.Instance{ID: "sonarr", Install: true}, config.Instance{ID: "qbittorrent", Install: true}).WithPath(filepath.Join(t.TempDir(), "hemb.json"))
+	if err := cfg.SetSecret("sonarr", "api_key", "sonarr-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetSecret("qbittorrent", "webui_password", "qbt-pw"); err != nil {
+		t.Fatal(err)
+	}
+	p := Build(cfg, cat, sysinfo.Info{})
+	var rt *Route
+	for i := range p.Routes {
+		if p.Routes[i].Need.Kind == "download-client" && p.Routes[i].Consumer.Component.ID == "sonarr" {
+			rt = &p.Routes[i]
+		}
+	}
+	if rt == nil {
+		t.Fatal("no sonarr download-client route")
+	}
+	v := p.Vars(rt.Consumer, rt.Provider, &rt.Endpoint)
+	for key, want := range map[string]string{
+		SecretKey("login.key"): "sonarr-key", SecretKey("secret:consumer.login"): "sonarr-key",
+		SecretKey("secret:consumer.api_key"): "sonarr-key", SecretKey("secret:provider.webui_password"): "qbt-pw",
+		"login.base": "/api/v3", "login.header": "X-Api-Key", "provider.name": "qBittorrent",
+	} {
+		if v[key] != want {
+			t.Errorf("vars[%q] = %q, want %q", key, v[key], want)
+		}
+	}
+	if got := Expand("{secret:provider.webui_password}", v); got != "{secret:provider.webui_password}" {
+		t.Errorf("a template could spell a secret: %q", got)
+	}
+}

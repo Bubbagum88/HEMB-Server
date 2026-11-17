@@ -160,6 +160,20 @@ These programs share default ports, so a port alone never identifies anything:
 - **Keys with admin power:** Jellyfin API keys act as an administrator. HEMB should prefer HA's integration flow
   (HA stores the credential) over holding keys itself.
 - **CSRF handshakes:** Transmission needs the 409 → session-id retry, and qBittorrent needs a matching `Referer`.
+- **Keys and logins HEMB sets before first start** (used by the `api-ensure` links, [APP_STANDARD.md](APP_STANDARD.md)):
+  - Sonarr, Radarr, Lidarr, Prowlarr: `<APP>__AUTH__APIKEY` (for example `SONARR__AUTH__APIKEY`) sets the API key;
+    the apps bind their `Auth` settings section from the environment with `__` between levels (confirmed in
+    source, [research](research/app-operations-2026-11-16.md) section 2). An existing install given the variable
+    switches to that key, so programs holding the old key need it again.
+  - qBittorrent: `WebUI\Password_PBKDF2="@ByteArray(<salt base64>:<hash base64>)"` under `[Preferences]` in
+    `qBittorrent.conf`, PBKDF2-HMAC-SHA512, 100,000 rounds, 16-byte salt (algorithm from `src/base/utils/password.cpp`;
+    the string layout confirmed by reproducing the well-known hash of the old default password `adminadmin`
+    with salt `ARQ77eY1NUZaQsuDHbIMCA==`).
+  - *arr download-client fields: `host`, `port`, `username`, `password`, and the category field `tvCategory`
+    (Sonarr), `movieCategory` (Radarr), `musicCategory` (Lidarr; Readarr *(to confirm)*). Prowlarr applications:
+    `prowlarrUrl`, `baseUrl`, `apiKey`, with top-level `syncLevel: fullSync` *(the schema's default level to confirm)*.
+  - Jellyfin libraries: `GET /Library/VirtualFolders`, `POST /Library/VirtualFolders?name=&collectionType=&paths=`,
+    `DELETE /Library/VirtualFolders?name=`.
 - **API churn:** Immich removed `/api/server-info/*` in 1.118. Identify paths need a test against real installs
   and should be easy to fix in data, which manifests already allow.
 

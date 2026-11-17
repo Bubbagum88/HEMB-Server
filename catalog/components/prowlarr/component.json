@@ -30,7 +30,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Prowlarr, set a login (Settings > General > Authentication), then Settings > Apps: add Sonarr, Radarr and Lidarr (their API keys are under Settings > General in each)."
+      "text": "Open Prowlarr, set a login (Settings > General > Authentication), and add your indexers (Indexers > Add Indexer). HEMB adds Sonarr, Radarr and Lidarr under Settings > Apps itself, and Prowlarr then hands them the indexers."
     }
   ],
   "check": {
@@ -44,7 +44,9 @@
   "login": {
     "header": "X-Api-Key",
     "path": "/api/v1/system/status",
-    "where": "Prowlarr: Settings > General > Security > API Key"
+    "where": "Prowlarr: Settings > General > Security > API Key",
+    "base": "/api/v1",
+    "secret": "api_key"
   },
   "identify": {
     "probe": "http",
@@ -53,5 +55,15 @@
       "Prowlarr"
     ]
   },
-  "notes": "API /api/v1 with X-Api-Key. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
+  "notes": "API /api/v1 with X-Api-Key. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "options": [
+    {
+      "name": "api_key",
+      "label": "Prowlarr API key",
+      "type": "secret",
+      "env": "PROWLARR__AUTH__APIKEY",
+      "generate": true,
+      "help": "HEMB makes it and passes it to Prowlarr before it first starts, so it can connect Prowlarr to the other programs through Prowlarr's own API without anyone copying a key."
+    }
+  ]
 }

@@ -5,6 +5,7 @@ services:
       PUID: "{puid}"
       PGID: "{pgid}"
       TZ: {tz}
+      LIDARR__AUTH__APIKEY: ${LIDARR__AUTH__APIKEY}
     ports:
       - "{port}:8686"
     volumes:

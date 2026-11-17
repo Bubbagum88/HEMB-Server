@@ -20,4 +20,5 @@ services:
     network_mode: "service:gluetun"
     ports: !reset []
     depends_on:
-      - gluetun
+      gluetun:
+        condition: service_started

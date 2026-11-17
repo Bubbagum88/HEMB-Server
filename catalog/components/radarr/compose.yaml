@@ -5,6 +5,7 @@ services:
       PUID: "{puid}"
       PGID: "{pgid}"
       TZ: {tz}
+      RADARR__AUTH__APIKEY: ${RADARR__AUTH__APIKEY}
     ports:
       - "{port}:7878"
     volumes:

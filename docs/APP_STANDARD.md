@@ -220,7 +220,8 @@ so HEMB never removes them.
 | Piece | State |
 |---|---|
 | Tiers and categories in every manifest; schema rules above | done |
-| Connection templates (`catalog/connections/`), first two: `arr-download-client`, `prowlarr-arr-app` (still manual steps) | done |
+| Connection templates (`catalog/connections/`) | done |
 | Tracker grouped by tier, with a templates table | done |
 | `api-ensure` verb; reconcile in apply and check; links ledger, left-over links in check, `hemb apply --prune` | done |
-| *arr, qBittorrent and Jellyfin links converted to `api-ensure` | after that, one app at a time in the tracker's order |
+| First apps: Sonarr, Radarr, Lidarr and Prowlarr get their API key from HEMB and their root folders by API; qBittorrent gets a HEMB-set login; *arr to qBittorrent/Transmission and *arr to Prowlarr are automatic; Jellyfin's libraries are added by API | done |
+| Deluge, SABnzbd, NZBGet logins set at install (moves them to the automatic template); Jellyfin's first run and API key by its startup API; *arr to Jellyfin rescans | next, one app at a time in the tracker's order |

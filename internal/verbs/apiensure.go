@@ -122,6 +122,21 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	}
 
 	data, secret := r.expandData(s.Data, vars)
+	if missing := r.missingSecrets(c, s, vars); len(missing) > 0 {
+		detail := fmt.Sprintf("HEMB doesn't know %s yet", strings.Join(missing, ", "))
+		if mode == apiCheck && found != nil {
+			// the object is there; what HEMB can't fill in, it can't compare either
+			data = map[string]string{}
+		} else if mode == apiCheck {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s has no %s", t.name, what)}
+		} else {
+			text := x(s.Text)
+			if text == "" {
+				text = fmt.Sprintf("In %s, add %s.", t.name, what)
+			}
+			return Outcome{Status: Manual, Detail: detail, URL: x(s.URL), Text: text}
+		}
+	}
 	if found != nil {
 		diff := differences(found, data, secret)
 		if len(diff) == 0 {
@@ -205,6 +220,37 @@ func (r *Runner) expandData(in map[string]string, vars map[string]string) (map[s
 		out[k] = r.fillSecrets(engine.Expand(v, vars), vars)
 	}
 	return out, secret
+}
+
+// missingSecrets names the {secret:...} values in the step's data and body that have no value: a key nobody has
+// given HEMB yet (a program it didn't install, before hemb login).
+func (r *Runner) missingSecrets(c catalog.Component, s catalog.Step, vars map[string]string) []string {
+	var out []string
+	texts := []string{s.Body}
+	for _, v := range s.Data {
+		texts = append(texts, v)
+	}
+	seen := map[string]bool{}
+	for _, t := range texts {
+		for _, ref := range secretRef.FindAllString(engine.Expand(t, vars), -1) {
+			name := ref[len("{secret:") : len(ref)-1]
+			if _, ok := vars[engine.SecretKey("secret:"+name)]; !ok && !seen[name] {
+				seen[name] = true
+				who, opt, _ := strings.Cut(name, ".")
+				label, id := c.Name, c.ID
+				if who == "provider" {
+					label, id = vars["provider.name"], vars["provider.id"]
+				}
+				if opt == "login" {
+					out = append(out, label+"'s API key (hemb login "+id+")")
+				} else {
+					out = append(out, label+"'s "+opt)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (r *Runner) fillSecrets(v string, vars map[string]string) string {

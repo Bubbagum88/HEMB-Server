@@ -315,6 +315,7 @@ func (p *Plan) apiVars(v map[string]string, prefix string, n *Node) {
 	v[prefix+"login.header"], v[prefix+"login.format"], v[prefix+"login.base"] = l.Header, l.Format, l.Base
 	if key, ok := p.LoginKey(n); ok {
 		v[SecretKey(prefix+"login.key")] = key
+		v[SecretKey("secret:"+role+"login")] = key // {secret:consumer.login}: the program's API key, wherever it came from
 	}
 }
 
