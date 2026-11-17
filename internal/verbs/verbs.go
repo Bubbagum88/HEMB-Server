@@ -1,4 +1,4 @@
-// Package verbs runs steps: the eight actions every install and link is built from. A step that can't
+// Package verbs runs steps: the nine actions every install and link is built from. A step that can't
 // be done automatically becomes a "needs you" step (plain instructions plus the settings page to open),
 // never a silent failure.
 package verbs
@@ -43,6 +43,7 @@ type Runner struct {
 	StackDir string
 	DryRun   bool
 	Exec     func(ctx context.Context, name string, args ...string) ([]byte, error) // replaceable in tests
+	HTTP     *http.Client                                                           // for api-ensure (nil: 20 s timeout)
 }
 
 func New(haClient *ha.Client, stackDir string, dry bool) *Runner {
@@ -249,10 +250,29 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			time.Sleep(3 * time.Second)
 		}
 
+	case "api-ensure":
+		return r.apiRun(ctx, c, s, vars, apiEnsure)
+
 	case "manual":
 		return Outcome{Status: Manual, Detail: "needs you", URL: x(s.URL), Text: x(s.Text)}
 	}
 	return Outcome{Status: Failed, Detail: "unknown verb " + s.Verb}
+}
+
+// Verify checks one verify step without changing anything: a probe (test, wait-for: one try), or an api-ensure
+// step in check mode (one read of the program's list, plus the program's own test call if the step names one).
+// Done means the link is in place; Manual means it can't be checked yet (no API key).
+func (r *Runner) Verify(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string) Outcome {
+	if s.Verb == "api-ensure" {
+		dry := *r
+		dry.DryRun = false
+		return dry.apiRun(ctx, c, s, vars, apiCheck)
+	}
+	res := probe.Run(ctx, r.Target(s, vars))
+	if res.OK {
+		return Outcome{Status: Done, Detail: res.Detail}
+	}
+	return Outcome{Status: Failed, Detail: res.Detail}
 }
 
 // Target turns a probe step into a probe target.

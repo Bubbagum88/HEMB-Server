@@ -264,7 +264,7 @@ func (cat *Catalog) validateConnections() []error {
 		if used[t.ID] == 0 {
 			bad("applies to no need in the catalog")
 		}
-		if linkAutomated(t.Connect) && !hasHAIntegration(t.Connect) {
+		if linkAutomated(t.Connect) && !hasHAIntegration(t.Connect) && !SelfChecking(t.Connect) {
 			if t.Verify == nil {
 				bad("connect is automatic, so it needs verify (how check tells the link is still in place)")
 			}

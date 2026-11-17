@@ -76,7 +76,10 @@ needs nobody can meet), and CI runs it on every push.
 15. **login** (programs with an API): `{"header": "X-Api-Key", "path": "/api/v3/system/status", "where":
     "Sonarr: Settings > General > Security > API Key"}`. `format` builds the header's value when it isn't the bare
     key (`Bearer {key}`, Jellyfin's `MediaBrowser Token="{key}"`). `path` must need the key, so a 2xx proves it
-    works. Verify the header and path in the program's API docs (protocols.md).
+    works. Verify the header and path in the program's API docs (protocols.md). `base` is the API's base path
+    (`/api/v3`) that `api-ensure` steps' paths go under; `secret` names a generated secret option that *is* the key,
+    passed to the program at install (the *arr apps' `<APP>__AUTH__APIKEY`), so HEMB can use the API with no
+    `hemb login`.
 16. **network**: leave it out for Docker's bridge (the default: only the listed ports are published, and
     `ports` in the config can move them). Programs that find or announce devices by broadcast or multicast
     (DLNA, Squeezebox players, Cast and AirPlay speakers, Plex's GDM) get `"network": {"mode": "host", "why":
