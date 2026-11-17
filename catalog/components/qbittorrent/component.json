@@ -2,6 +2,7 @@
   "id": "qbittorrent",
   "name": "qBittorrent",
   "category": "downloads",
+  "tier": "acquisition",
   "what": "Torrent client with a web interface",
   "homepage": "https://www.qbittorrent.org",
   "requires": {

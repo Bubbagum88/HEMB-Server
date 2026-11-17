@@ -2,6 +2,7 @@
   "id": "gerbera",
   "name": "Gerbera",
   "category": "media",
+  "tier": "service",
   "what": "Full-featured UPnP/DLNA media server",
   "homepage": "https://gerbera.io",
   "requires": {

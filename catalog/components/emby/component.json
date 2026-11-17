@@ -2,6 +2,7 @@
   "id": "emby",
   "name": "Emby",
   "category": "media",
+  "tier": "service",
   "what": "Media server for movies, TV, music and photos (Jellyfin's commercial ancestor)",
   "homepage": "https://emby.media",
   "requires": {

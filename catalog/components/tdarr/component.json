@@ -2,6 +2,7 @@
   "id": "tdarr",
   "name": "Tdarr",
   "category": "automation",
+  "tier": "utility",
   "what": "Transcodes and remuxes the library automatically, across several machines if you like",
   "homepage": "https://tdarr.io",
   "requires": {

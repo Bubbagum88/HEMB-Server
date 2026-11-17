@@ -2,6 +2,7 @@
   "id": "transmission",
   "name": "Transmission",
   "category": "downloads",
+  "tier": "acquisition",
   "what": "Light torrent client",
   "homepage": "https://transmissionbt.com",
   "requires": {

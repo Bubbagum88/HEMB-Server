@@ -2,6 +2,7 @@
   "id": "minidlna",
   "name": "ReadyMedia (MiniDLNA)",
   "category": "media",
+  "tier": "service",
   "what": "Simple DLNA server so TVs and consoles can play files over the network",
   "homepage": "https://sourceforge.net/projects/minidlna/",
   "provides": [

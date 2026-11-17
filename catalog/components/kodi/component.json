@@ -2,6 +2,7 @@
   "id": "kodi",
   "name": "Kodi",
   "category": "media",
+  "tier": "device",
   "what": "Media center and player for TVs; plays from Jellyfin, Plex or files",
   "homepage": "https://kodi.tv",
   "provides": [

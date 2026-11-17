@@ -29,14 +29,15 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-//go:embed components help
+//go:embed components help connections
 var files embed.FS
 
 // Component is one piece of software HEMB knows how to install, connect and check.
 type Component struct {
 	ID       string     `json:"id"`
 	Name     string     `json:"name"`
-	Category string     `json:"category"` // voice, media, hub, home, backup, system, device
+	Category string     `json:"category"` // what it's about: one of Categories
+	Tier     string     `json:"tier"`     // the role it plays in the home: one of Tiers
 	What     string     `json:"what"`
 	Homepage string     `json:"homepage,omitempty"`
 	Requires Requires   `json:"requires,omitempty"`
@@ -99,7 +100,31 @@ type Need struct {
 	Why      string `json:"why,omitempty"`
 	Link     []Step `json:"link,omitempty"`   // steps that wire this consumer to the chosen provider
 	Verify   *Step  `json:"verify,omitempty"` // consumer-side check that the link is in place
+	Undo     []Step `json:"undo,omitempty"`   // steps that take the link down again (hemb remove, a provider swapped)
+
+	// Template is the connection template the link, verify and undo steps came from (catalog/connections/),
+	// filled in when the catalog loads; empty for a need that spells out its own steps.
+	Template string `json:"-"`
 }
+
+// Tiers are the roles a program plays in a home, from the bottom of the stack up. Connection templates match on
+// them, and the docs group programs by them.
+var Tiers = map[string]string{
+	"platform":    "what everything else runs on: a hypervisor, a NAS system, Home Assistant OS",
+	"hub":         "ties the other programs together: Home Assistant, the MQTT broker, Music Assistant",
+	"service":     "a program people use directly: media servers, photos, files, recipes, voice services",
+	"acquisition": "fetches media for the services: download clients, the *arr apps, request apps",
+	"utility":     "helps around the others: statistics, transcoding, backups, system monitoring",
+	"device":      "a player or speaker in a room: a voice satellite, Kodi, MPD",
+}
+
+// TierOrder is the order tiers are listed in.
+var TierOrder = []string{"platform", "hub", "service", "acquisition", "utility", "device"}
+
+// Categories are what a program is about, shown to people in lists.
+var Categories = map[string]bool{"hub": true, "device": true, "voice": true, "media": true, "music": true,
+	"photos": true, "books": true, "tv": true, "automation": true, "downloads": true, "home": true, "files": true,
+	"backup": true, "system": true}
 
 // Identify is how `hemb scan` tells this software apart from anything else answering on the same port:
 // it asks in the given protocol and looks for words in the answer.
@@ -175,6 +200,16 @@ type Step struct {
 	Once    bool              `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
 }
 
+// answersOnPort says whether the component offers anything on a port, so there is something to check.
+func answersOnPort(c Component) bool {
+	for _, e := range c.Provides {
+		if e.Port != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Applies says whether the step runs with these vars (its when condition, if any, holds).
 func (s Step) Applies(vars map[string]string) bool { return applies(s.When, vars) }
 
@@ -206,9 +241,10 @@ func (c Component) File(name string) ([]byte, error) {
 }
 
 type Catalog struct {
-	List   []Component
-	Topics []Topic // the help topics (help/topics.json), in the order they're listed
-	byID   map[string]int
+	List        []Component
+	Topics      []Topic      // the help topics (help/topics.json), in the order they're listed
+	Connections []Connection // the connection templates (connections/*.json), by id
+	byID        map[string]int
 }
 
 // Load reads every components/*/component.json.
@@ -256,6 +292,14 @@ func load(fsys fs.FS) (*Catalog, error) {
 		return nil, err
 	}
 	cat.Topics = topics
+	conns, err := loadConnections(fsys)
+	if err != nil {
+		return nil, err
+	}
+	cat.Connections = conns
+	if err := cat.applyConnections(); err != nil {
+		return nil, err
+	}
 	return cat, nil
 }
 
@@ -326,9 +370,30 @@ func (cat *Catalog) Validate() []error {
 		}
 	}
 	errs = append(errs, cat.validateHelp()...)
+	errs = append(errs, cat.validateConnections()...)
 	for _, c := range cat.List {
 		if c.Name == "" || c.What == "" || c.Category == "" {
 			bad(c, "name, what and category are required")
+		}
+		if c.Category != "" && !Categories[c.Category] {
+			bad(c, "unknown category %q (one of: hub, device, voice, media, music, photos, books, tv, automation, downloads, home, files, backup, system)", c.Category)
+		}
+		if Tiers[c.Tier] == "" {
+			bad(c, "tier must be one of %s, not %q", strings.Join(TierOrder, ", "), c.Tier)
+		}
+		if installs(c) && answersOnPort(c) {
+			// A program with no port (Diun only sends notices) has nothing to probe, and nothing waits for it.
+			if c.Check == nil {
+				bad(c, "installed by HEMB and answers on a port, so it needs a check (how HEMB tells it's up)")
+			}
+			started, waited := false, false
+			for _, s := range c.Install {
+				started = started || s.Verb == "install"
+				waited = waited || (started && s.Verb == "wait-for")
+			}
+			if !waited {
+				bad(c, "install: a wait-for step must follow the install step, so later steps and links don't run before it answers")
+			}
 		}
 		for i, s := range c.Install {
 			checkStep(c, fmt.Sprintf("install[%d]", i), s)
@@ -440,6 +505,17 @@ func (cat *Catalog) Validate() []error {
 			}
 			if n.Verify != nil && !Probes[n.Verify.Probe] {
 				bad(c, "needs %s verify: unknown probe %q", n.Kind, n.Verify.Probe)
+			}
+			for i, s := range n.Undo {
+				checkStep(c, fmt.Sprintf("needs %s undo[%d]", n.Kind, i), s)
+			}
+			if n.Template == "" && linkAutomated(n.Link) && !hasHAIntegration(n.Link) {
+				if n.Verify == nil {
+					bad(c, "needs %s/%s: the link is automatic, so it needs verify", n.Kind, n.Protocol)
+				}
+				if len(n.Undo) == 0 {
+					bad(c, "needs %s/%s: the link is automatic, so it needs undo", n.Kind, n.Protocol)
+				}
 			}
 		}
 	}

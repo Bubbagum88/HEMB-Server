@@ -2,6 +2,7 @@
   "id": "ombi",
   "name": "Ombi",
   "category": "automation",
+  "tier": "acquisition",
   "what": "Media requests for Plex, Emby and Jellyfin households",
   "homepage": "https://ombi.io",
   "requires": {

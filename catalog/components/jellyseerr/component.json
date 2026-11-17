@@ -2,6 +2,7 @@
   "id": "jellyseerr",
   "name": "Jellyseerr / Seerr",
   "category": "automation",
+  "tier": "acquisition",
   "what": "Lets the household request movies and shows; sends them to Sonarr and Radarr",
   "homepage": "https://seerr.dev",
   "requires": {

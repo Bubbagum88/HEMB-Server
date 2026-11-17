@@ -2,6 +2,7 @@
   "id": "photoprism",
   "name": "PhotoPrism",
   "category": "photos",
+  "tier": "service",
   "what": "Photo library with automatic tagging, places and faces",
   "homepage": "https://www.photoprism.app",
   "requires": {

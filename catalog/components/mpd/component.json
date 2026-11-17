@@ -2,6 +2,7 @@
   "id": "mpd",
   "name": "MPD",
   "category": "music",
+  "tier": "device",
   "what": "Music Player Daemon: plays your library on the machine's speakers, controlled from many apps",
   "homepage": "https://www.musicpd.org",
   "provides": [

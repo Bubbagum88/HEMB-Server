@@ -2,6 +2,7 @@
   "id": "grocy",
   "name": "Grocy",
   "category": "home",
+  "tier": "service",
   "what": "Groceries, pantry stock, chores and meal plans",
   "homepage": "https://grocy.info",
   "requires": {

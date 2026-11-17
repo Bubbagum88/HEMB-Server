@@ -1,0 +1,37 @@
+{
+  "id": "arr-download-client",
+  "name": "Download client in an *arr app",
+  "what": "The *arr app sends what it finds to the download client, and picks up the finished files from it",
+  "consumer": {
+    "tier": "acquisition",
+    "protocol": "arr"
+  },
+  "need": {
+    "kind": "download-client"
+  },
+  "params": {
+    "qbittorrent": {
+      "client": "qBittorrent"
+    },
+    "transmission": {
+      "client": "Transmission"
+    },
+    "deluge": {
+      "client": "Deluge"
+    },
+    "sabnzbd": {
+      "client": "SABnzbd"
+    },
+    "nzbget": {
+      "client": "NZBGet"
+    }
+  },
+  "connect": [
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "In {consumer.name}: Settings > Download Clients > + > {param.client}, host {provider.host}, port {provider.port}"
+    }
+  ],
+  "notes": "The *arr app then talks to the download client directly over the client's own API. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs."
+}

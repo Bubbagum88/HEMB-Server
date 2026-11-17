@@ -2,6 +2,7 @@
   "id": "radicale",
   "name": "Radicale",
   "category": "home",
+  "tier": "service",
   "what": "Shared calendars and contacts for phones, computers and Home Assistant (CalDAV)",
   "homepage": "https://radicale.org",
   "requires": {

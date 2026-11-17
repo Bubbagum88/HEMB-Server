@@ -2,6 +2,7 @@
   "id": "immich",
   "name": "Immich",
   "category": "photos",
+  "tier": "service",
   "what": "Photo and video backup from phones, with face and search features (self-hosted Google Photos)",
   "homepage": "https://immich.app",
   "requires": {

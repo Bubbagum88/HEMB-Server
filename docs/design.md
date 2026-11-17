@@ -36,6 +36,7 @@ web / CLI                                the map, the checks, "needs you", setti
   "id": "wyoming-piper",
   "name": "Piper",
   "category": "voice",
+  "tier": "service",
   "what": "Fast local voices (text-to-speech)",
   "requires": {"ram_mb": 300, "docker": true},
   "provides": [{"kind": "tts", "protocol": "wyoming", "port": 10200}],
@@ -53,6 +54,11 @@ A consumer describes how to connect to a provider in its `needs`:
  "link":   [{"verb": "ha-integration", "domain": "wyoming", "data": {"host": "{provider.host}", "port": "{provider.port}"}}],
  "verify": {"verb": "test", "probe": "ha-entry", "domain": "wyoming"}}
 ```
+
+Connections that many pairs of programs share are written once as a **connection template**
+(`catalog/connections/<id>.json`): which consumers and needs it applies to, and its `connect`, `verify` and `undo`
+steps with `{param.*}` values per program. The catalog copies a template's steps into every need it matches when it
+loads. The rules, and the tiers templates match on, are in [APP_STANDARD.md](APP_STANDARD.md).
 
 ### Routes
 

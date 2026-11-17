@@ -108,7 +108,8 @@ the download client, logins. Answer them in `hemb setup` or `hemb add <id>`, cha
    settings page is. Adding software to HEMB = adding a folder.
 2. **Routes are found, not hand-written.** HEMB matches every *need* to a *provider* that speaks the same protocol.
    Describe each program once; every combination falls out of the matching. Swap Piper for the Echo bridge and the
-   routes rewire themselves.
+   routes rewire themselves. A connection many pairs share (an *arr app's download client) is one **connection
+   template** in [`catalog/connections/`](catalog/connections), not one set of steps per pair.
 3. **Eight verbs do all the work:** `install` (compose up), `template` (write a config file), `run`, `http`,
    `ha-integration` (add an integration through Home Assistant's own setup flow), `wait-for`, `test`, and `manual`.
 4. **"Needs you" instead of guessing.** When a step can't be automated (a login, a personal choice, a device button),
@@ -152,7 +153,8 @@ MiniDLNA (no official container image), Tunarr, and Readarr (retired in 2025).
 How each one speaks
 (ports, APIs, logins): [docs/protocols.md](docs/protocols.md).
 
-Adding one: [docs/writing-components.md](docs/writing-components.md).
+Adding one: [docs/APP_STANDARD.md](docs/APP_STANDARD.md) (the standard every app follows: tiers, connection
+templates, reconcile, and HEMB never sitting between programs), then [docs/writing-components.md](docs/writing-components.md).
 
 How fully HEMB handles each one (setup, settings, API, removal, connections), with each app's gaps: [docs/APP_SUPPORT.md](docs/APP_SUPPORT.md).
 
@@ -164,7 +166,7 @@ How fully HEMB handles each one (setup, settings, API, removal, connections), wi
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
-| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [app support tracker](docs/APP_SUPPORT.md), [server practices and security baseline](docs/practices.md), [research notes](docs/research/README.md) |
+| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [app standard](docs/APP_STANDARD.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [app support tracker](docs/APP_SUPPORT.md), [server practices and security baseline](docs/practices.md), [research notes](docs/research/README.md) |
 
 Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
 Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web

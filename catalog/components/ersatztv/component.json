@@ -2,6 +2,7 @@
   "id": "ersatztv",
   "name": "ErsatzTV",
   "category": "tv",
+  "tier": "service",
   "what": "Turns your library into scheduled 24/7 live TV channels",
   "homepage": "https://ersatztv.org",
   "requires": {

@@ -2,6 +2,7 @@
   "id": "jellystat",
   "name": "Jellystat",
   "category": "automation",
+  "tier": "utility",
   "what": "Watch statistics and history for Jellyfin",
   "homepage": "https://github.com/CyferShepard/Jellystat",
   "requires": {

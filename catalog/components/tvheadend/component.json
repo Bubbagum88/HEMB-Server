@@ -2,6 +2,7 @@
   "id": "tvheadend",
   "name": "Tvheadend",
   "category": "tv",
+  "tier": "service",
   "what": "TV tuner server and DVR for antenna, cable, satellite and IPTV",
   "homepage": "https://tvheadend.org",
   "requires": {
