@@ -56,6 +56,18 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{media_dir}/movies"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -66,9 +78,18 @@
       "timeout": 300
     },
     {
+      "verb": "api-ensure",
+      "collection": "/rootfolder",
+      "match": {
+        "path": "/data/media/movies"
+      },
+      "url": "http://{host}:{port}/settings/mediamanagement",
+      "text": "In Radarr: Settings > Media Management > Root Folders: add /data/media/movies"
+    },
+    {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Radarr, set a login (Settings > General > Authentication), then Settings > Media Management > Root Folders: add /data/media/movies. Then Settings > Download Clients."
+      "text": "Open Radarr and set a login (Settings > General > Authentication). HEMB has already added /data/media/movies as its root folder and connects its download client."
     }
   ],
   "check": {
@@ -82,7 +103,9 @@
   "login": {
     "header": "X-Api-Key",
     "path": "/api/v3/system/status",
-    "where": "Radarr: Settings > General > Security > API Key"
+    "where": "Radarr: Settings > General > Security > API Key",
+    "base": "/api/v3",
+    "secret": "api_key"
   },
   "identify": {
     "probe": "http",
@@ -91,5 +114,15 @@
       "Radarr"
     ]
   },
-  "notes": "API /api/v3 with X-Api-Key. Its rename feature is what HEMB's migrate will use for movies. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
+  "notes": "API /api/v3 with X-Api-Key. Its rename feature is what HEMB's migrate will use for movies. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "options": [
+    {
+      "name": "api_key",
+      "label": "Radarr API key",
+      "type": "secret",
+      "env": "RADARR__AUTH__APIKEY",
+      "generate": true,
+      "help": "HEMB makes it and passes it to Radarr before it first starts, so it can connect Radarr to the other programs through Radarr's own API without anyone copying a key."
+    }
+  ]
 }

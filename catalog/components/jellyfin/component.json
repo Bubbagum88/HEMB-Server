@@ -28,7 +28,11 @@
         "-g",
         "{pgid}",
         "{data_dir}/jellyfin/config",
-        "{data_dir}/jellyfin/cache"
+        "{data_dir}/jellyfin/cache",
+        "{media_dir}/movies",
+        "{media_dir}/tv",
+        "{media_dir}/music",
+        "{media_dir}/photos"
       ]
     },
     {
@@ -44,7 +48,55 @@
     {
       "verb": "manual",
       "url": "http://{host}:8096/",
-      "text": "Open Jellyfin, create your admin account, and add libraries for /data/media/movies, /data/media/tv, /data/media/music and /data/media/photos (your {media_dir}; every program HEMB installs sees it at /data/media, so Sonarr and Radarr can ask Jellyfin to rescan a folder by its path)."
+      "text": "Open Jellyfin and create your admin account. Then make an API key for HEMB (Dashboard > API Keys > +, name it HEMB) and save it with: hemb login jellyfin. HEMB then adds the Movies, Shows, Music and Photos libraries itself, for /data/media/movies, /data/media/tv, /data/media/music and /data/media/photos (your {media_dir}; every program HEMB installs sees it at /data/media, so Sonarr and Radarr can ask Jellyfin to rescan a folder by its path)."
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/Library/VirtualFolders",
+      "match": {
+        "Name": "Movies"
+      },
+      "create": "/Library/VirtualFolders?name=Movies&collectionType=movies&paths=%2Fdata%2Fmedia%2Fmovies&refreshLibrary=true",
+      "body": "{\"LibraryOptions\": {}}",
+      "delete": "/Library/VirtualFolders?name=Movies&refreshLibrary=true",
+      "url": "http://{host}:8096/web/#/dashboard/libraries",
+      "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type movies, display name Movies, folder /data/media/movies"
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/Library/VirtualFolders",
+      "match": {
+        "Name": "Shows"
+      },
+      "create": "/Library/VirtualFolders?name=Shows&collectionType=tvshows&paths=%2Fdata%2Fmedia%2Ftv&refreshLibrary=true",
+      "body": "{\"LibraryOptions\": {}}",
+      "delete": "/Library/VirtualFolders?name=Shows&refreshLibrary=true",
+      "url": "http://{host}:8096/web/#/dashboard/libraries",
+      "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type tvshows, display name Shows, folder /data/media/tv"
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/Library/VirtualFolders",
+      "match": {
+        "Name": "Music"
+      },
+      "create": "/Library/VirtualFolders?name=Music&collectionType=music&paths=%2Fdata%2Fmedia%2Fmusic&refreshLibrary=true",
+      "body": "{\"LibraryOptions\": {}}",
+      "delete": "/Library/VirtualFolders?name=Music&refreshLibrary=true",
+      "url": "http://{host}:8096/web/#/dashboard/libraries",
+      "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type music, display name Music, folder /data/media/music"
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/Library/VirtualFolders",
+      "match": {
+        "Name": "Photos"
+      },
+      "create": "/Library/VirtualFolders?name=Photos&collectionType=homevideos&paths=%2Fdata%2Fmedia%2Fphotos&refreshLibrary=true",
+      "body": "{\"LibraryOptions\": {}}",
+      "delete": "/Library/VirtualFolders?name=Photos&refreshLibrary=true",
+      "url": "http://{host}:8096/web/#/dashboard/libraries",
+      "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type homevideos, display name Photos, folder /data/media/photos"
     }
   ],
   "check": {

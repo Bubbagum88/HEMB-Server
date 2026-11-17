@@ -7,31 +7,64 @@
     "protocol": "arr"
   },
   "need": {
-    "kind": "download-client"
+    "kind": "download-client",
+    "protocols": [
+      "qbittorrent",
+      "transmission"
+    ]
   },
   "params": {
     "qbittorrent": {
-      "client": "qBittorrent"
+      "client": "qBittorrent",
+      "implementation": "QBittorrent",
+      "username": "admin",
+      "password": "{secret:provider.webui_password}"
     },
     "transmission": {
-      "client": "Transmission"
+      "client": "Transmission",
+      "implementation": "Transmission",
+      "username": "",
+      "password": ""
     },
-    "deluge": {
-      "client": "Deluge"
+    "sonarr": {
+      "category_field": "tvCategory",
+      "category": "tv"
     },
-    "sabnzbd": {
-      "client": "SABnzbd"
+    "radarr": {
+      "category_field": "movieCategory",
+      "category": "movies"
     },
-    "nzbget": {
-      "client": "NZBGet"
+    "lidarr": {
+      "category_field": "musicCategory",
+      "category": "music"
+    },
+    "readarr": {
+      "category_field": "musicCategory",
+      "category": "books"
     }
   },
   "connect": [
     {
-      "verb": "manual",
-      "url": "http://{host}:{port}/",
+      "verb": "api-ensure",
+      "collection": "/downloadclient",
+      "match": {
+        "name": "{provider.name}"
+      },
+      "schema": "/downloadclient/schema",
+      "pick": {
+        "implementation": "{param.implementation}"
+      },
+      "data": {
+        "host": "{provider.host}",
+        "port": "{provider.port}",
+        "username": "{param.username}",
+        "password": "{param.password}",
+        "{param.category_field}": "{param.category}"
+      },
+      "test": "/downloadclient/test",
+      "url": "http://{host}:{port}/settings/downloadclients",
       "text": "In {consumer.name}: Settings > Download Clients > + > {param.client}, host {provider.host}, port {provider.port}"
     }
   ],
-  "notes": "The *arr app then talks to the download client directly over the client's own API. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs."
+  "notes": "Made in the *arr app through its own API (its download-client list, schema and test call), signed in with the API key HEMB gave it at install. The *arr app then talks to the download client directly over the client's own API. The download client is named after the program (qBittorrent), so one a person already added under that name is kept and corrected rather than doubled. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs. Transmission from HEMB has no login. The category field for Readarr (musicCategory, inherited from Lidarr) is to confirm."
 }

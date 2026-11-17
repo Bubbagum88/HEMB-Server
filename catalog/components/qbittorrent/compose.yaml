@@ -1,4 +1,16 @@
 services:
+  # Sets the web login (user admin) to the password HEMB made, then exits; qBittorrent starts after it. The
+  # password reaches it only through .env, and qBittorrent.conf only ever holds its hash.
+  qbittorrent-login:
+    image: python:3-alpine
+    user: "{puid}:{pgid}"
+    environment:
+      WEBUI_PASSWORD: ${QBT_WEBUI_PASSWORD}
+    command: ["python", "/hemb-login.py"]
+    volumes:
+      - {data_dir}/qbittorrent:/config
+      - {data_dir}/qbittorrent/hemb-login.py:/hemb-login.py:ro
+    restart: "no"
   qbittorrent:
     image: lscr.io/linuxserver/qbittorrent:latest
     environment:
@@ -14,4 +26,7 @@ services:
     volumes:
       - {data_dir}/qbittorrent:/config
       - {library_root}:/data
+    depends_on:
+      qbittorrent-login:
+        condition: service_completed_successfully
     restart: unless-stopped

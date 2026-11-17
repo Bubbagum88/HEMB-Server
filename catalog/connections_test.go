@@ -17,6 +17,9 @@ func TestConnectionsApplied(t *testing.T) {
 		c, _ := cat.Get(id)
 		for _, n := range c.Needs {
 			want := map[string]string{"download-client": "arr-download-client", "indexers": "prowlarr-arr-app"}[n.Kind]
+			if n.Protocol == "deluge" || n.Protocol == "sabnzbd" || n.Protocol == "nzbget" {
+				want = "arr-download-client-by-hand"
+			}
 			if n.Template != want {
 				t.Errorf("%s needs %s/%s: template %q, want %q", id, n.Kind, n.Protocol, n.Template, want)
 			}
@@ -27,11 +30,21 @@ func TestConnectionsApplied(t *testing.T) {
 			}
 		}
 	}
-	sonarr, _ := cat.Get("sonarr")
-	for _, n := range sonarr.Needs {
-		if n.Protocol == "transmission" {
-			if got, want := n.Link[0].Text, "In Sonarr: Settings > Download Clients > + > Transmission, host {provider.host}, port {provider.port}"; got != want {
-				t.Errorf("filled text:\n got %q\nwant %q", got, want)
+	// Each consumer's own category field and each client's own implementation are filled in.
+	for _, id := range []string{"sonarr", "radarr"} {
+		c, _ := cat.Get(id)
+		for _, n := range c.Needs {
+			if n.Protocol != "qbittorrent" {
+				continue
+			}
+			s := n.Link[0]
+			field := map[string]string{"sonarr": "tvCategory", "radarr": "movieCategory"}[id]
+			if s.Verb != "api-ensure" || s.Pick["implementation"] != "QBittorrent" || s.Data[field] == "" ||
+				s.Data["password"] != "{secret:provider.webui_password}" || !strings.HasPrefix(s.Text, "In "+c.Name+":") {
+				t.Errorf("%s qBittorrent link: %+v", id, s)
+			}
+			if u := n.UndoSteps(); len(u) != 1 || !u[0].Absent {
+				t.Errorf("%s qBittorrent undo: %+v", id, u)
 			}
 		}
 	}

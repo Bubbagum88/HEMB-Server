@@ -18,6 +18,23 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/qbittorrent/qBittorrent"
+      ]
+    },
+    {
+      "verb": "template",
+      "file": "hemb-login.py",
+      "dest": "{data_dir}/qbittorrent/hemb-login.py"
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -25,11 +42,6 @@
       "verb": "wait-for",
       "probe": "tcp",
       "timeout": 300
-    },
-    {
-      "verb": "manual",
-      "url": "http://{host}:{port}/",
-      "text": "Open qBittorrent. User: admin. The first password is temporary and printed in its log: sudo docker compose -p hemb-qbittorrent logs qbittorrent | grep -i password. Change it under Tools > Options > Web UI, and set the default save path to /data/downloads."
     }
   ],
   "check": {
@@ -47,8 +59,16 @@
       "qBittorrent"
     ]
   },
-  "notes": "Web API /api/v2 with a cookie login; Referer must match the host. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "notes": "Web API /api/v2 with a cookie login; Referer must match the host. Sign in as admin with the password in secrets/qbittorrent.webui_password beside hemb.json: HEMB sets it before first start (a one-off container writes its PBKDF2 hash into qBittorrent.conf), so there's no temporary password to find in the log. Torrents go to /data/downloads/torrents. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
   "options": [
+    {
+      "name": "webui_password",
+      "label": "qBittorrent web login password (user admin)",
+      "type": "secret",
+      "env": "QBT_WEBUI_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes it and sets it before qBittorrent first starts, and gives it to Sonarr, Radarr and Lidarr when it connects them. It's kept in secrets/qbittorrent.webui_password beside hemb.json."
+    },
     {
       "name": "vpn",
       "label": "Send all torrent traffic through a VPN",

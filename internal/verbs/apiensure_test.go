@@ -254,3 +254,20 @@ func TestAPIEnsurePlainBody(t *testing.T) {
 		t.Fatalf("plain create: %+v, %s", o, created)
 	}
 }
+
+// A {secret:...} HEMB doesn't have (Readarr's key before hemb login) turns the step into its manual instructions
+// instead of creating an object that can't work.
+func TestAPIEnsureMissingSecret(t *testing.T) {
+	f := &fakeArr{key: "k123"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	s := arrStep
+	s.Data = map[string]string{"apiKey": "{secret:consumer.login}"}
+	o := (&Runner{}).Run(context.Background(), catalog.Component{ID: "readarr", Name: "Readarr"}, s, arrVars(t, srv, true))
+	if o.Status != Manual || !strings.Contains(o.Detail, "Readarr's API key (hemb login readarr)") || o.Text != s.Text {
+		t.Fatalf("missing secret: %+v", o)
+	}
+	if f.writes() != 0 {
+		t.Fatalf("wrote with a missing secret: %v", f.calls)
+	}
+}

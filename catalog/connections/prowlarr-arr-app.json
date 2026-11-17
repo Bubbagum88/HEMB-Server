@@ -12,12 +12,42 @@
       "arr"
     ]
   },
+  "params": {
+    "sonarr": {
+      "implementation": "Sonarr"
+    },
+    "radarr": {
+      "implementation": "Radarr"
+    },
+    "lidarr": {
+      "implementation": "Lidarr"
+    },
+    "readarr": {
+      "implementation": "Readarr"
+    }
+  },
   "connect": [
     {
-      "verb": "manual",
-      "url": "http://{provider.host}:{provider.port}/",
+      "verb": "api-ensure",
+      "on": "provider",
+      "collection": "/applications",
+      "match": {
+        "name": "{consumer.name}"
+      },
+      "schema": "/applications/schema",
+      "pick": {
+        "implementation": "{param.implementation}"
+      },
+      "data": {
+        "prowlarrUrl": "http://{provider.host}:{provider.port}",
+        "baseUrl": "http://{host}:{port}",
+        "apiKey": "{secret:consumer.login}",
+        "syncLevel": "fullSync"
+      },
+      "test": "/applications/test",
+      "url": "http://{provider.host}:{provider.port}/settings/applications",
       "text": "In Prowlarr: Settings > Apps > + > {consumer.name}, at http://{host}:{port} with {consumer.name}'s API key"
     }
   ],
-  "notes": "The link is made in Prowlarr (the provider), which then pushes indexers into the *arr app through the app's own API."
+  "notes": "Made in Prowlarr (the provider) through its own API, with the *arr app's API key. Prowlarr then pushes indexers into the *arr app itself. Programs HEMB installs are in separate Compose projects, so both addresses are the LAN ones."
 }

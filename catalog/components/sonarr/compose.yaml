@@ -5,6 +5,7 @@ services:
       PUID: "{puid}"
       PGID: "{pgid}"
       TZ: {tz}
+      SONARR__AUTH__APIKEY: ${SONARR__AUTH__APIKEY}
     ports:
       - "{port}:8989"
     volumes:

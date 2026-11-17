@@ -56,6 +56,18 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{media_dir}/tv"
+      ]
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -66,9 +78,18 @@
       "timeout": 300
     },
     {
+      "verb": "api-ensure",
+      "collection": "/rootfolder",
+      "match": {
+        "path": "/data/media/tv"
+      },
+      "url": "http://{host}:{port}/settings/mediamanagement",
+      "text": "In Sonarr: Settings > Media Management > Root Folders: add /data/media/tv"
+    },
+    {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Sonarr, set a login (Settings > General > Authentication), then Settings > Media Management > Root Folders: add /data/media/tv. Then Settings > Download Clients."
+      "text": "Open Sonarr and set a login (Settings > General > Authentication). HEMB has already added /data/media/tv as its root folder and connects its download client."
     }
   ],
   "check": {
@@ -82,7 +103,9 @@
   "login": {
     "header": "X-Api-Key",
     "path": "/api/v3/system/status",
-    "where": "Sonarr: Settings > General > Security > API Key"
+    "where": "Sonarr: Settings > General > Security > API Key",
+    "base": "/api/v3",
+    "secret": "api_key"
   },
   "identify": {
     "probe": "http",
@@ -91,5 +114,15 @@
       "Sonarr"
     ]
   },
-  "notes": "API /api/v3 with X-Api-Key; /ping needs no key. Its rename feature is what HEMB's migrate will use for TV. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
+  "notes": "API /api/v3 with X-Api-Key; /ping needs no key. Its rename feature is what HEMB's migrate will use for TV. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "options": [
+    {
+      "name": "api_key",
+      "label": "Sonarr API key",
+      "type": "secret",
+      "env": "SONARR__AUTH__APIKEY",
+      "generate": true,
+      "help": "HEMB makes it and passes it to Sonarr before it first starts, so it can connect Sonarr to the other programs through Sonarr's own API without anyone copying a key."
+    }
+  ]
 }

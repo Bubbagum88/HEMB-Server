@@ -61,7 +61,8 @@
   "login": {
     "header": "X-Api-Key",
     "path": "/api/v1/system/status",
-    "where": "Readarr: Settings > General > Security > API Key"
+    "where": "Readarr: Settings > General > Security > API Key",
+    "base": "/api/v1"
   },
   "identify": {
     "probe": "http",

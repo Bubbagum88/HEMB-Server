@@ -93,7 +93,15 @@ func (cat *Catalog) Support() map[string]Support {
 	for _, c := range cat.List {
 		var s Support
 		s.Setup = setupLevel(c)
-		s.Settings = settingsLevel(c)
+		onProvider := false // links other programs make inside this one, through its API (Prowlarr's apps)
+		for _, r := range routes {
+			if r.provider == c.ID {
+				for _, st := range r.need.Link {
+					onProvider = onProvider || (st.Verb == "api-ensure" && st.On == "provider")
+				}
+			}
+		}
+		s.Settings = settingsLevel(c, onProvider)
 		s.API = apiLevel(c)
 
 		haLinks := 0
@@ -156,7 +164,7 @@ func setupLevel(c Component) Level {
 // Settings (features and interface): 0 nothing known, 1 HEMB knows where its settings are, 2 HEMB can change
 // install choices itself (hemb options) or walks the person through settings (help topics), 3 HEMB changes
 // settings in the running program through its API.
-func settingsLevel(c Component) Level {
+func settingsLevel(c Component, onProvider bool) Level {
 	var bits []string
 	if n := len(c.Options); n > 0 {
 		bits = append(bits, plural(n, "option"))
@@ -164,15 +172,16 @@ func settingsLevel(c Component) Level {
 	if n := len(c.Help); n > 0 {
 		bits = append(bits, plural(n, "help topic"))
 	}
-	// HEMB changing the running program itself: an http step in its install, or link steps that call its API
-	// (Home Assistant's config flows, which HEMB starts for every integration it adds).
-	apiChange := false
+	// HEMB changing the running program itself: an http or api-ensure step in its install, link steps that call
+	// its API (Home Assistant's config flows, which HEMB starts for every integration it adds; api-ensure on the
+	// consumer), or links other programs make inside it.
+	apiChange := onProvider
 	for _, s := range c.Install {
-		apiChange = apiChange || s.Verb == "http"
+		apiChange = apiChange || s.Verb == "http" || s.Verb == "api-ensure"
 	}
 	for _, n := range c.Needs {
 		for _, s := range n.Link {
-			apiChange = apiChange || s.Verb == "http" || s.Verb == "ha-integration"
+			apiChange = apiChange || s.Verb == "http" || s.Verb == "ha-integration" || (s.Verb == "api-ensure" && s.On != "provider")
 		}
 	}
 	switch {
