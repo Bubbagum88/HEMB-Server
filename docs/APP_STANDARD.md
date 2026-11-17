@@ -152,14 +152,16 @@ its own:
 | `test` | the program's own test call, sent the object |
 | `absent` | make sure it doesn't exist: the undo |
 | `items` | the answer's field holding the list, when the answer isn't a bare list (Jellyfin: `Items`) |
-| `save` | secret option (or `login`) ← field of the object: keeps a key the program made (Jellyfin's API key) beside the config, for later runs and the steps after it |
+| `save` | secret option (or `login`) ← field of the object: keeps a key the program made (Jellyfin's API key) beside the config, for later runs and the steps after it. Taken from the create answer when it holds the field (Mealie shows a new token only there), else read back from the list |
 | `url`, `text` | the settings page and the exact instructions, used when HEMB has no API key for the program yet |
 
 - It signs in with the program's `login`: `header` and `format` as for `hemb login`, `base` for the API's base
   path (`/api/v3`), and the key from the generated secret `login.secret` names (HEMB passes it to the program at
   install, like `SONARR__AUTH__APIKEY`) or else the one saved with `hemb login`.
 - With no key yet, `login.session` signs in with a user and password HEMB set (Jellyfin's admin, made in its
-  first run): a sign-in call whose answer holds a token, used for that run only. A `save` then keeps a real key.
+  first run) or the program's documented first-start account (Mealie's `changeme@example.com`): a sign-in call
+  whose answer holds a token, used for that run only. A `save` then keeps a real key. The body is JSON, or form
+  fields (`username=...&password=...`) for a web-form sign-in; form values are encoded one by one.
 - `{secret:consumer.<option>}` and `{secret:provider.<option>}` put one of the two programs' secret options into
   a `data` or `body` value (`{secret:<side>.login}` is the program's API key, however HEMB got it). The same works
   in an `http` step's body and an `ha-integration` step's data, so Home Assistant gets the password HEMB set in
@@ -184,6 +186,13 @@ first-run API where it has one, and checking first like everything else:
 
 Jellyfin is the worked example: `GET`/`POST /Startup/User` and `POST /Startup/Complete` with `unless`, then an
 `api-ensure` on `/Auth/Keys` that signs in through `login.session` and saves the key, then the libraries.
+
+Mealie has no first-run API: it starts with a fixed admin (`changeme@example.com` / `MyPassword`) and its own setup
+page asks the person for their email and password on first sign-in. HEMB signs in with that first-start account
+once, makes its own API token (`api-ensure` on `/users/self`'s `tokens`, created at `/users/api-tokens`, saved from
+the create answer), and leaves the account to the person: it's their login, and HEMB never needs it again. A
+program that shows a key only once and already has one named HEMB that HEMB lost becomes "needs you": delete it
+and make a new one.
 
 ## 3. Reconcile: desired state, then fix the difference
 
@@ -248,4 +257,5 @@ so HEMB never removes them.
 | `api-ensure` verb; reconcile in apply and check; links ledger, left-over links in check, `hemb apply --prune` | done |
 | First apps: Sonarr, Radarr, Lidarr and Prowlarr get their API key from HEMB and their root folders by API; qBittorrent gets a HEMB-set login; *arr to qBittorrent/Transmission and *arr to Prowlarr are automatic; Jellyfin's libraries are added by API | done |
 | Jellyfin's first run and API key by its startup API; Home Assistant's Jellyfin integration with the admin HEMB made; *arr to Jellyfin/Emby rescans (`arr-media-server-rescan`) | done |
-| Recipe apps, photo apps and Home Assistant's other integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |
+| Mealie's API token from its first-start account; Home Assistant's Mealie integration with it. Tandoor has no Home Assistant integration and nothing else uses its API, so its first account stays the person's own setup page | done |
+| Photo apps and Home Assistant's other integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |

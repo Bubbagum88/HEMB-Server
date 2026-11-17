@@ -74,7 +74,7 @@ type Login struct {
 // Session is a sign-in call that answers with a token.
 type Session struct {
 	Path   string `json:"path"`             // the sign-in call, from the program's root (/Users/AuthenticateByName)
-	Body   string `json:"body"`             // JSON; {secret:consumer.<option>} for the password
+	Body   string `json:"body"`             // JSON, or form fields (a=b&c=d); {secret:consumer.<option>} for the password
 	Header string `json:"header,omitempty"` // the login header's value for the sign-in itself (Jellyfin: the client's name)
 	Token  string `json:"token"`            // the answer's field holding the token (AccessToken)
 }

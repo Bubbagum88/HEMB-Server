@@ -86,7 +86,7 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
 | Setup | 12 | 35 | 0 | 11 |
-| Settings | 0 | 21 | 29 | 8 |
+| Settings | 0 | 20 | 29 | 9 |
 | API | 1 | 0 | 39 | 18 |
 | Removal | 0 | 46 | 0 | 0 |
 | Integration | 17 | 8 | 14 | 19 |
@@ -120,7 +120,7 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 | Komga (`komga`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
 | Nextcloud (`nextcloud`) | files | 1 · first run by hand | 2 · 4 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 9/15 |
 | Grocy (`grocy`) | home | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Mealie (`mealie`) | home | 1 · first run by hand | 1 · settings page | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 9/15 |
+| Mealie (`mealie`) | home | 1 · first run by hand | 3 · API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 11/15 |
 | Radicale (`radicale`) | home | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 11/15 |
 | Syncthing (`syncthing`) | home | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 7/15 |
 | Tandoor Recipes (`tandoor`) | home | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
@@ -237,10 +237,10 @@ Programs that most others depend on come first (connections, either side), then 
 30. [OwnTone](#owntone): 6/12, 1 connection
 31. [Audiobookshelf](#audiobookshelf): 8/15, 1 connection
 32. [Nextcloud](#nextcloud): 9/15, 1 connection
-33. [Mealie](#mealie): 9/15, 1 connection
-34. [PhotoPrism](#photoprism): 9/15, 1 connection
-35. [Immich](#immich): 10/15, 1 connection
-36. [Glances](#glances): 10/15, 1 connection
+33. [PhotoPrism](#photoprism): 9/15, 1 connection
+34. [Immich](#immich): 10/15, 1 connection
+35. [Glances](#glances): 10/15, 1 connection
+36. [Mealie](#mealie): 11/15, 1 connection
 37. [Radicale](#radicale): 11/15, 1 connection
 38. [Rooted Echo Dot](#echo-dot): 9/12, 1 connection
 39. [openWakeWord](#wyoming-openwakeword): 12/15, 1 connection
@@ -437,8 +437,7 @@ Variations:
 <a id="mealie"></a>`mealie` · service · home · Recipes (import from any website), meal plans and a shopping list
 
 Gaps:
-- Setup: first run by hand: "Open Mealie and sign in with changeme@example.com / MyPassword, then change that password right away."
-- Settings: no install options or help topics yet.
+- Setup: first run by hand: "Open Mealie and sign in with changeme@example.com / MyPassword."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 
 Variations:
@@ -482,7 +481,7 @@ Variations:
 <a id="tandoor"></a>`tandoor` · service · home · Recipe manager, meal planner and shopping list
 
 Gaps:
-- Setup: first run by hand: "Open Tandoor and create the first (admin) user."
+- Setup: first run by hand: "Open Tandoor: its setup page asks you to create the first (admin) user."
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).

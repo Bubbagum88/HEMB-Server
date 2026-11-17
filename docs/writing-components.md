@@ -80,7 +80,9 @@ needs nobody can meet), and CI runs it on every push.
     (`/api/v3`) that `api-ensure` steps' paths go under; `secret` names a generated secret option that *is* the key,
     passed to the program at install (the *arr apps' `<APP>__AUTH__APIKEY`), so HEMB can use the API with no
     `hemb login`. `session` (`path`, `body`, `header`, `token`) signs in with a user and password HEMB set when it
-    has no key yet, as Jellyfin does with the admin it made in its first run.
+    has no key yet, as Jellyfin does with the admin it made in its first run, or with the program's documented
+    first-start account (Mealie). `body` is JSON, or form fields (`username=...&password=...`) for a web-form
+    sign-in.
 16. **network**: leave it out for Docker's bridge (the default: only the listed ports are published, and
     `ports` in the config can move them). Programs that find or announce devices by broadcast or multicast
     (DLNA, Squeezebox players, Cast and AirPlay speakers, Plex's GDM) get `"network": {"mode": "host", "why":

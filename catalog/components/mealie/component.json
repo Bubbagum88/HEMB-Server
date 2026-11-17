@@ -24,12 +24,27 @@
     {
       "verb": "wait-for",
       "probe": "http",
+      "path": "/api/app/about",
       "timeout": 300
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/users/self",
+      "items": "tokens",
+      "match": {
+        "name": "HEMB"
+      },
+      "create": "/users/api-tokens",
+      "save": {
+        "login": "token"
+      },
+      "url": "http://{host}:9000/user/profile/api-tokens",
+      "text": "HEMB couldn't sign in to Mealie with its first-start account (it was already set up), or its old HEMB token is lost. In Mealie, open your profile > API Tokens, delete any token named HEMB, generate a new one named HEMB, and save it with: hemb login mealie."
     },
     {
       "verb": "manual",
       "url": "http://{host}:9000/",
-      "text": "Open Mealie and sign in with changeme@example.com / MyPassword, then change that password right away."
+      "text": "Open Mealie and sign in with changeme@example.com / MyPassword. Mealie's own first-run setup then asks for your email and a new password: that account is yours, and HEMB doesn't need it (it already has its own API token)."
     }
   ],
   "check": {
@@ -44,7 +59,13 @@
     "header": "Authorization",
     "format": "Bearer {key}",
     "path": "/api/users/self",
-    "where": "Mealie: your profile > API Tokens > Generate"
+    "where": "Mealie: your profile > API Tokens > Generate",
+    "base": "/api",
+    "session": {
+      "path": "/api/auth/token",
+      "body": "username=changeme@example.com&password=MyPassword",
+      "token": "access_token"
+    }
   },
   "identify": {
     "probe": "http",
