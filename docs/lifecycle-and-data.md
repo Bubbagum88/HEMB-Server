@@ -413,12 +413,18 @@ before the target is checked.
 | `transfer` blocks and `hemb move` | **S9–S10** | Same machinery as migrate |
 | Roles mapped to Unraid shares, Synology shared folders, TrueNAS datasets (snapshots there) | **S12** | NAS presets |
 
-## 5. Questions for isaac
+## 5. Decisions (isaac, 2026-11-17)
 
-1. **Vault location:** a separate tree (`/srv/family`, proposed, so it can be its own disk or share) or inside the
-   media folder as today (`{media_dir}/photos`)? Existing installs keep working either way.
-2. **Filing:** should HEMB file inbox photos by date automatically (the `file` verb), or only show a "To file"
-   list for a person to sort?
-3. **M1 scope:** bring folder creation, `hemb remove` and leftover warnings into S2 (recommended), or keep S2 as it
-   is and start in S3?
-4. **Trash retention:** 30 days by default?
+isaac accepted the proposal as written. That settles the four open questions:
+
+1. **Vault location:** a separate tree, `/srv/family` by default, so it can be its own disk or share. Existing
+   installs keep working: the `photos` role defaults to today's path until the person moves it.
+2. **Filing:** both, as proposed. The dashboard's "To file" card lists what is in the inboxes for a person to sort,
+   and the scheduled `file` step files photos and home videos by date. Anything it can't place stays in the inbox.
+3. **M1 scope:** folder creation with the right owner, `hemb remove` and leftover warnings move into **S2**, before
+   the field test (added to the [roadmap](ROADMAP.md#s2-existing-setups-and-the-field-test-kit-nov-30--dec-11)).
+4. **Trash retention:** 30 days by default.
+
+Since this doc was written, the [app standard](APP_STANDARD.md) added a links ledger (`state/links.json`), `undo`
+steps on connections and `hemb apply --prune`. Those cover §2.5: removing an app takes its links down through the
+same `undo` steps, and the component ledger in §2.2 sits beside the links ledger rather than replacing it.
