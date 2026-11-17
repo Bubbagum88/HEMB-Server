@@ -40,7 +40,8 @@ func hostChecks(ctx context.Context, p *engine.Plan) []HostCheck {
 		return nil
 	}
 	var out []HostCheck
-	out = append(out, dockerCheck(readDocker(ctx)))
+	d := readDocker(ctx)
+	out = append(out, dockerCheck(d))
 	if free := sysinfo.FreeGB(p.Cfg.DataDir); free >= 0 {
 		c := HostCheck{Name: "Free space for app data", OK: free >= MinFreeGB, Detail: fmt.Sprintf("%d GB free at %s", free, p.Cfg.DataDir)}
 		if !c.OK {
@@ -67,7 +68,7 @@ func hostChecks(ctx context.Context, p *engine.Plan) []HostCheck {
 		}
 		out = append(out, c)
 	}
-	return out
+	return append(out, safetyChecks(ctx, p, local, d)...)
 }
 
 func dockerCheck(d sysinfo.Docker) HostCheck {

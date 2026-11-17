@@ -43,6 +43,7 @@ func TestHostChecks(t *testing.T) {
 		return sysinfo.Docker{Installed: true, Reachable: true, Version: "27.3", Compose: "2.29.7"}
 	}
 	defer func() { readDocker = sysinfo.ReadDocker }()
+	defer stubSafety(t, "", nil)()
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
 	cfg.Components = []config.Instance{{ID: "jellyfin", Install: true, Vars: map[string]string{"gpu": "intel-amd"}}}
