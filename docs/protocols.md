@@ -167,6 +167,7 @@ HA's default.
 | `jellyfin` | `url`, `username`, `password` |
 | `mealie` | `host` (a URL), `api_token`, `verify_ssl`; Mealie v3.2.0 or newer |
 | `immich` | `url`, `api_key`, `verify_ssl` |
+| `nzbget` | `host`, `username`, `password` (both optional), `port` (int, default 6789), `ssl`; section `more_options` with `verify_ssl` |
 
 ## Gotchas found
 

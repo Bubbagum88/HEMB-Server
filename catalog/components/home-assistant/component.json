@@ -493,7 +493,9 @@
           "domain": "nzbget",
           "data": {
             "host": "{provider.host}",
-            "port": "{provider.port}"
+            "port": "{provider.port}",
+            "username": "{provider.opt.nzbget_user}",
+            "password": "{secret:provider.nzbget_pass}"
           }
         }
       ],
