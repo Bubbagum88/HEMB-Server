@@ -44,6 +44,14 @@ done for any item:
 Releases are published by a person from GitHub's Releases page ([releasing.md](releasing.md)); nothing is tagged
 without asking first.
 
+### Running alongside: server practices
+
+The standard ways people run home servers (log rotation, update notices, health checks, 3-2-1 backups, a reverse
+proxy, VPN access) become optional settings in a `practices` section of the config, with safe defaults for a home
+network that is trusted. The design, a security baseline checklist and the sprint for each practice are in
+[practices.md](practices.md): the small pieces land in S1/S2, then S3 (health checks, bind address), S4 (backup
+rule, restore tests, Docker secrets) and S5 (Caddy, Tailscale).
+
 ### Running alongside: help and control from HEMB
 
 A "how do I…" help for each home ([help.md](help.md)) grows with the milestones rather than in a sprint of its own:
