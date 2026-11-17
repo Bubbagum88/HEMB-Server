@@ -1,0 +1,431 @@
+package verbs
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+)
+
+// The api-ensure verb makes sure one named object exists in a program, through the program's own API: a
+// download client in Sonarr, an app in Prowlarr, a library in Jellyfin. It reads the program's list, finds the
+// object by its match fields, and only then creates it (missing), updates it (different) or leaves it alone
+// (already right). The same step run in check mode is the link's verify (one read, no change), and with absent
+// it is the undo. It never stands between the two programs: it writes the setting a person would type into the
+// program's settings page, and the programs then talk to each other directly.
+
+type apiMode int
+
+const (
+	apiEnsure apiMode = iota // make it so
+	apiCheck                 // only look
+)
+
+var secretRef = regexp.MustCompile(`\{secret:[a-z_]+\.[a-z0-9_]+\}`)
+
+// apiTarget is the program an api-ensure step talks to.
+type apiTarget struct {
+	name, base, header, value string
+}
+
+func (r *Runner) apiTarget(c catalog.Component, s catalog.Step, vars map[string]string) (apiTarget, bool) {
+	x := func(v string) string { return engine.Expand(v, vars) }
+	prefix := ""
+	t := apiTarget{name: c.Name}
+	host, port, scheme, basePath := vars["host"], vars["port"], vars["scheme"], vars["base_path"]
+	if s.On == "provider" {
+		prefix = "provider."
+		t.name = vars["provider.name"]
+		host, port, scheme, basePath = vars["provider.host"], vars["provider.port"], vars["provider.scheme"], vars["provider.base_path"]
+	}
+	if scheme == "" {
+		scheme = "http"
+	}
+	t.base = scheme + "://" + host
+	if port != "" {
+		t.base += ":" + port
+	}
+	t.base += basePath + x(vars[prefix+"login.base"])
+	key, ok := vars[engine.SecretKey(prefix+"login.key")]
+	if !ok {
+		return t, false
+	}
+	t.header = vars[prefix+"login.header"]
+	t.value = key
+	if f := vars[prefix+"login.format"]; f != "" {
+		t.value = strings.ReplaceAll(f, "{key}", key)
+	}
+	return t, true
+}
+
+// apiRun carries out one api-ensure step.
+func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string, mode apiMode) Outcome {
+	x := func(v string) string { return engine.Expand(v, vars) }
+	match := expandMap(s.Match, vars)
+	what := describe(match)
+	t, haveKey := r.apiTarget(c, s, vars)
+	if r.DryRun {
+		switch {
+		case s.Absent:
+			return Outcome{Status: Planned, Detail: fmt.Sprintf("make sure %s has no %s in %s", t.name, what, s.Collection)}
+		default:
+			return Outcome{Status: Planned, Detail: fmt.Sprintf("make sure %s has %s in %s", t.name, what, s.Collection)}
+		}
+	}
+	if !haveKey {
+		detail := fmt.Sprintf("HEMB has no API key for %s yet (hemb login, or let HEMB install it so it makes one)", t.name)
+		if mode == apiCheck {
+			return Outcome{Status: Manual, Detail: "can't check: " + detail}
+		}
+		text := x(s.Text)
+		if text == "" {
+			text = fmt.Sprintf("In %s, add %s.", t.name, what)
+		}
+		return Outcome{Status: Manual, Detail: detail, URL: x(s.URL), Text: text}
+	}
+	api := &apiClient{t: t, http: r.httpClient()}
+	list, err := api.list(ctx, x(s.Collection))
+	if err != nil {
+		return Outcome{Status: Failed, Detail: err.Error()}
+	}
+	found := find(list, match)
+
+	if s.Absent {
+		if found == nil {
+			return Outcome{Status: Done, Detail: fmt.Sprintf("%s has no %s (nothing to remove)", t.name, what)}
+		}
+		if mode == apiCheck {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s still has %s", t.name, what)}
+		}
+		path := x(s.Delete)
+		if path == "" {
+			id, ok := found["id"]
+			if !ok {
+				return Outcome{Status: Failed, Detail: fmt.Sprintf("can't remove %s from %s: it has no id and the step gives no delete path", what, t.name)}
+			}
+			path = x(s.Collection) + "/" + jsonScalar(id)
+		}
+		if _, err := api.do(ctx, "DELETE", path, nil); err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		return Outcome{Status: Done, Detail: fmt.Sprintf("removed %s from %s", what, t.name)}
+	}
+
+	data, secret := r.expandData(s.Data, vars)
+	if found != nil {
+		diff := differences(found, data, secret)
+		if len(diff) == 0 {
+			if out, bad := api.test(ctx, x(s.Test), found, t.name, what); bad {
+				return out
+			}
+			return Outcome{Status: Done, Detail: fmt.Sprintf("%s already has %s", t.name, what)}
+		}
+		if mode == apiCheck {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s has %s, but %s", t.name, what, strings.Join(diff, ", "))}
+		}
+		id, ok := found["id"]
+		if !ok {
+			return Outcome{Status: Manual, Detail: fmt.Sprintf("%s has %s, but %s, and its API can't change it", t.name, what, strings.Join(diff, ", ")),
+				URL: x(s.URL), Text: x(s.Text)}
+		}
+		apply(found, data)
+		if out, bad := api.test(ctx, x(s.Test), found, t.name, what); bad {
+			return out
+		}
+		if _, err := api.do(ctx, "PUT", x(s.Collection)+"/"+jsonScalar(id), found); err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		return Outcome{Status: Done, Detail: fmt.Sprintf("updated %s in %s (%s)", what, t.name, strings.Join(diff, ", "))}
+	}
+	if mode == apiCheck {
+		return Outcome{Status: Failed, Detail: fmt.Sprintf("%s has no %s", t.name, what)}
+	}
+
+	// Missing: build it from the program's blank object (schema) or the step's body, then the match and data fields.
+	obj := map[string]any{}
+	if s.Schema != "" {
+		blanks, err := api.list(ctx, x(s.Schema))
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		blank := find(blanks, expandMap(s.Pick, vars))
+		if blank == nil {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s offers no %s in %s (an older version?)", t.name, describe(expandMap(s.Pick, vars)), s.Schema)}
+		}
+		obj = blank
+		delete(obj, "id")
+	} else if s.Body != "" {
+		if err := json.Unmarshal([]byte(r.fillSecrets(x(s.Body), vars)), &obj); err != nil {
+			return Outcome{Status: Failed, Detail: "api-ensure body: " + err.Error()}
+		}
+	}
+	for k, v := range match {
+		obj[k] = v
+	}
+	apply(obj, data)
+	if out, bad := api.test(ctx, x(s.Test), obj, t.name, what); bad {
+		return out
+	}
+	path := x(s.Create)
+	if path == "" {
+		path = x(s.Collection)
+	}
+	if _, err := api.do(ctx, "POST", path, obj); err != nil {
+		return Outcome{Status: Failed, Detail: err.Error()}
+	}
+	return Outcome{Status: Done, Detail: fmt.Sprintf("added %s to %s", what, t.name)}
+}
+
+func (r *Runner) httpClient() *http.Client {
+	if r.HTTP != nil {
+		return r.HTTP
+	}
+	return &http.Client{Timeout: 20 * time.Second}
+}
+
+// expandData fills the step's data values. {secret:consumer.x} and {secret:provider.x} are the two programs'
+// secret options; they're only ever sent to the program's API, never shown, and never compared (APIs hand
+// passwords back masked), so secret lists the fields that hold one.
+func (r *Runner) expandData(in map[string]string, vars map[string]string) (map[string]string, map[string]bool) {
+	out, secret := map[string]string{}, map[string]bool{}
+	for k, v := range in {
+		if secretRef.MatchString(v) {
+			secret[k] = true
+		}
+		out[k] = r.fillSecrets(engine.Expand(v, vars), vars)
+	}
+	return out, secret
+}
+
+func (r *Runner) fillSecrets(v string, vars map[string]string) string {
+	return secretRef.ReplaceAllStringFunc(v, func(ref string) string {
+		if val, ok := vars[engine.SecretKey(ref[1:len(ref)-1])]; ok {
+			return val
+		}
+		return ""
+	})
+}
+
+func expandMap(in map[string]string, vars map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = engine.Expand(v, vars)
+	}
+	return out
+}
+
+// describe names an object by its match fields: "name qBittorrent (HEMB)".
+func describe(match map[string]string) string {
+	keys := make([]string, 0, len(match))
+	for k := range match {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + " " + match[k]
+	}
+	return strings.Join(parts, ", ")
+}
+
+// find returns the first object whose fields equal every match value.
+func find(list []map[string]any, match map[string]string) map[string]any {
+	for _, o := range list {
+		ok := true
+		for k, v := range match {
+			got, has := o[k]
+			ok = ok && has && jsonScalar(got) == v
+		}
+		if ok {
+			return o
+		}
+	}
+	return nil
+}
+
+// fieldList is the *arr shape: settings in "fields": [{"name": ..., "value": ...}]. A data key that names one of
+// those fields sets its value; any other key is a top-level field of the object.
+func fieldList(o map[string]any) []any {
+	f, _ := o["fields"].([]any)
+	return f
+}
+
+func getField(o map[string]any, k string) (any, bool) {
+	for _, f := range fieldList(o) {
+		if m, ok := f.(map[string]any); ok && m["name"] == k {
+			return m["value"], true
+		}
+	}
+	v, ok := o[k]
+	return v, ok
+}
+
+// differences lists the data fields whose value in the program isn't the wanted one (secrets aside).
+func differences(o map[string]any, data map[string]string, secret map[string]bool) []string {
+	var out []string
+	keys := make([]string, 0, len(data))
+	for k := range data {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if secret[k] {
+			continue
+		}
+		got, _ := getField(o, k)
+		if jsonScalar(got) != data[k] {
+			out = append(out, fmt.Sprintf("%s is %q, not %q", k, jsonScalar(got), data[k]))
+		}
+	}
+	return out
+}
+
+// apply writes data into the object, keeping each field's JSON type (a port stays a number).
+func apply(o map[string]any, data map[string]string) {
+	for k, v := range data {
+		set := false
+		for _, f := range fieldList(o) {
+			if m, ok := f.(map[string]any); ok && m["name"] == k {
+				m["value"] = typed(m["value"], v)
+				set = true
+			}
+		}
+		if !set {
+			o[k] = typed(o[k], v)
+		}
+	}
+}
+
+// typed converts v to the type of old: a number, a bool, or (by default) a string.
+func typed(old any, v string) any {
+	switch old.(type) {
+	case float64:
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return n
+		}
+	case bool:
+		if b, err := strconv.ParseBool(v); err == nil {
+			return b
+		}
+	case []any:
+		var list []any
+		if json.Unmarshal([]byte(v), &list) == nil {
+			return list
+		}
+	}
+	return v
+}
+
+// jsonScalar is a JSON value as text, the way a manifest writes it: 8080, true, a string as is.
+func jsonScalar(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return t
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(t)
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+type apiClient struct {
+	t    apiTarget
+	http *http.Client
+}
+
+func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]byte, error) {
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, a.t.base+path, rd)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Accept", "application/json")
+	if a.t.header != "" {
+		req.Header.Set(a.t.header, a.t.value)
+	}
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", a.t.name, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if resp.StatusCode/100 != 2 {
+		// never echo the request: it may hold a password; the program's answer says what it didn't like
+		return b, fmt.Errorf("%s: %s %s answered %d%s", a.t.name, method, path, resp.StatusCode, problem(b))
+	}
+	return b, nil
+}
+
+func (a *apiClient) list(ctx context.Context, path string) ([]map[string]any, error) {
+	b, err := a.do(ctx, "GET", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	var list []map[string]any
+	if err := json.Unmarshal(b, &list); err != nil {
+		return nil, fmt.Errorf("%s: %s isn't a list: %v", a.t.name, path, err)
+	}
+	return list, nil
+}
+
+// test runs the program's own test call for the object, so "connected" means the program itself reached the
+// other one with these settings. bad is true when it failed.
+func (a *apiClient) test(ctx context.Context, path string, obj map[string]any, name, what string) (Outcome, bool) {
+	if path == "" {
+		return Outcome{}, false
+	}
+	if _, err := a.do(ctx, "POST", path, obj); err != nil {
+		return Outcome{Status: Failed, Detail: fmt.Sprintf("%s's own test of %s failed: %v", name, what, err)}, true
+	}
+	return Outcome{}, false
+}
+
+// problem pulls the message out of an API's error answer (*arr: [{"errorMessage": ...}], others: message, title).
+func problem(b []byte) string {
+	var list []map[string]any
+	if json.Unmarshal(b, &list) == nil && len(list) > 0 {
+		if m, ok := list[0]["errorMessage"].(string); ok {
+			return ": " + m
+		}
+	}
+	var obj map[string]any
+	if json.Unmarshal(b, &obj) == nil {
+		for _, k := range []string{"message", "title", "error"} {
+			if m, ok := obj[k].(string); ok {
+				return ": " + m
+			}
+		}
+	}
+	s := strings.TrimSpace(string(b))
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	if s == "" {
+		return ""
+	}
+	return ": " + s
+}

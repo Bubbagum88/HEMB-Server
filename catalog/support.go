@@ -41,7 +41,7 @@ func (l Level) cell() string {
 const SupportMax = 3
 
 // autoVerbs are the link verbs HEMB carries out itself (manual is the person's job).
-var autoVerbs = map[string]bool{"http": true, "ha-integration": true, "run": true, "template": true}
+var autoVerbs = map[string]bool{"http": true, "ha-integration": true, "run": true, "template": true, "api-ensure": true}
 
 func installs(c Component) bool {
 	for _, s := range c.Install {

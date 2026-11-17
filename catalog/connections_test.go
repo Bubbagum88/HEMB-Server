@@ -155,3 +155,52 @@ func TestSchemaRules(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIEnsureRules(t *testing.T) {
+	ensure := `, "link": [{"verb": "api-ensure", "collection": "/downloadclient", "match": {"name": "x"}%s}]`
+	cases := []struct {
+		name, needExtra string
+		files           map[string]string
+		want            string
+	}{
+		{"no login", strings.Replace(ensure, "%s", "", 1), nil, "api-ensure on app-a needs a login"},
+		{"provider without login", strings.Replace(ensure, "%s", `, "on": "provider"`, 1), nil, "api-ensure on the provider, but app-b has no login"},
+		{"schema without pick", strings.Replace(ensure, "%s", `, "schema": "/s"`, 1), nil, "schema and pick go together"},
+		{"no collection", `, "link": [{"verb": "api-ensure", "match": {"name": "x"}}]`, nil, "needs a collection"},
+		{"api-ensure fields on another verb", `, "link": [{"verb": "manual", "text": "t", "collection": "/x"}]`, nil, "are for api-ensure steps"},
+	}
+	for _, tc := range cases {
+		cat, err := loadTest(t, tc.needExtra, tc.files)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		var all []string
+		for _, e := range cat.Validate() {
+			all = append(all, e.Error())
+		}
+		if !strings.Contains(strings.Join(all, "\n"), tc.want) {
+			t.Errorf("%s: no error with %q in %v", tc.name, tc.want, all)
+		}
+	}
+
+	// A link made only of api-ensure steps checks itself: no separate verify or undo needed, and they're derived.
+	withLogin := strings.Replace(appA, `"what": "a",`, `"what": "a", "login": {"header": "X-Api-Key", "path": "/api", "where": "w"},`, 1)
+	cat, err := load(testFS(map[string]string{
+		"components/app-a/component.json": strings.Replace(withLogin, "%s", strings.Replace(ensure, "%s", "", 1)+`, "why": "w"`, 1),
+		"components/app-b/component.json": appB,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := cat.Validate(); len(errs) > 0 {
+		t.Fatalf("self-checking link: %v", errs)
+	}
+	a, _ := cat.Get("app-a")
+	n := a.Needs[0]
+	if v := n.VerifySteps(); len(v) != 1 || v[0].Verb != "api-ensure" || v[0].Absent {
+		t.Errorf("derived verify: %+v", v)
+	}
+	if u := n.UndoSteps(); len(u) != 1 || !u[0].Absent || n.Link[0].Absent {
+		t.Errorf("derived undo: %+v (link must stay unchanged: %+v)", u, n.Link[0])
+	}
+}

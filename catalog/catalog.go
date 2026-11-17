@@ -63,6 +63,8 @@ type Login struct {
 	Format string `json:"format,omitempty"` // the header's value, with {key} for the key (default: just the key)
 	Path   string `json:"path"`             // an API call that needs the key: 2xx means the key works
 	Where  string `json:"where"`            // where the person makes or finds the key, in the program's own words
+	Base   string `json:"base,omitempty"`   // the API's base path, put before an api-ensure step's paths (/api/v3)
+	Secret string `json:"secret,omitempty"` // a generated secret option that is the key, passed to the program at install
 }
 
 // Network is how a component's container reaches the home network. Bridge (the default) publishes only the
@@ -198,6 +200,67 @@ type Step struct {
 	Text    string            `json:"text,omitempty"`    // manual: what the person does; run: what to do when the command fails
 	When    string            `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp")
 	Once    bool              `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
+
+	// api-ensure: make sure one named object exists in a program, through its own API (see APP_STANDARD.md).
+	On         string            `json:"on,omitempty"`         // whose API: consumer (default) or provider
+	Collection string            `json:"collection,omitempty"` // the list to look in, under the API's base (/downloadclient)
+	Match      map[string]string `json:"match,omitempty"`      // fields that identify the object ({"name": "qBittorrent (HEMB)"})
+	Schema     string            `json:"schema,omitempty"`     // a list of blank objects to start from (*arr: /downloadclient/schema)
+	Pick       map[string]string `json:"pick,omitempty"`       // which blank object ({"implementation": "QBittorrent"})
+	Create     string            `json:"create,omitempty"`     // where to send a new one, when it isn't a POST to the collection
+	Delete     string            `json:"delete,omitempty"`     // where to delete it, when it isn't DELETE collection/{id}
+	Test       string            `json:"test,omitempty"`       // the program's own test call for the object (*arr: /downloadclient/test)
+	Absent     bool              `json:"absent,omitempty"`     // make sure it doesn't exist (undo)
+}
+
+// SelfChecking says whether every step HEMB carries out is an api-ensure step: those check before they change
+// anything, so the link's verify is the same steps in check mode and its undo the same steps with absent.
+func SelfChecking(steps []Step) bool {
+	found := false
+	for _, s := range steps {
+		switch s.Verb {
+		case "manual":
+		case "api-ensure":
+			found = true
+		default:
+			return false
+		}
+	}
+	return found
+}
+
+// VerifySteps are the read-only checks that a need's link is in place: its verify step, or for a self-checking
+// link its api-ensure steps (run in check mode).
+func (n Need) VerifySteps() []Step {
+	if n.Verify != nil {
+		return []Step{*n.Verify}
+	}
+	if !SelfChecking(n.Link) {
+		return nil
+	}
+	var out []Step
+	for _, s := range n.Link {
+		if s.Verb == "api-ensure" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// UndoSteps are the steps that take a need's link down: its own undo steps, or for a self-checking link its
+// api-ensure steps with absent, last made first undone.
+func (n Need) UndoSteps() []Step {
+	if len(n.Undo) > 0 || !SelfChecking(n.Link) {
+		return n.Undo
+	}
+	var out []Step
+	for i := len(n.Link) - 1; i >= 0; i-- {
+		if s := n.Link[i]; s.Verb == "api-ensure" {
+			s.Absent = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // answersOnPort says whether the component offers anything on a port, so there is something to check.
@@ -326,7 +389,7 @@ func (cat *Catalog) Providers(kind, protocol string) []Component {
 }
 
 var Verbs = map[string]bool{"install": true, "template": true, "run": true, "http": true, "ha-integration": true,
-	"wait-for": true, "test": true, "manual": true}
+	"wait-for": true, "test": true, "manual": true, "api-ensure": true}
 
 var Probes = map[string]bool{"tcp": true, "http": true, "wyoming": true, "mqtt": true, "esphome": true, "ha": true, "ha-entry": true}
 
@@ -353,6 +416,23 @@ func (cat *Catalog) Validate() []error {
 		}
 		if s.Verb == "ha-integration" && s.Domain == "" {
 			bad(c, "%s: ha-integration without domain", where)
+		}
+		if s.Verb == "api-ensure" {
+			if !strings.HasPrefix(s.Collection, "/") || len(s.Match) == 0 {
+				bad(c, "%s: api-ensure needs a collection (starting with /) and match fields", where)
+			}
+			if s.On != "" && s.On != "consumer" && s.On != "provider" {
+				bad(c, "%s: on must be consumer or provider", where)
+			}
+			if (s.Schema == "") != (len(s.Pick) == 0) {
+				bad(c, "%s: schema and pick go together", where)
+			}
+			if s.On != "provider" && c.Login == nil {
+				bad(c, "%s: api-ensure on %s needs a login in its manifest (how HEMB uses its API)", where, c.ID)
+			}
+		}
+		if s.Verb != "api-ensure" && (s.On != "" || s.Collection != "" || len(s.Match) > 0 || s.Schema != "" || s.Test != "" || s.Absent) {
+			bad(c, "%s: on, collection, match, schema, test and absent are for api-ensure steps", where)
 		}
 		if s.Once && s.Verb != "template" {
 			bad(c, "%s: once is for template steps", where)
@@ -420,6 +500,18 @@ func (cat *Catalog) Validate() []error {
 			}
 			if l.Format != "" && !strings.Contains(l.Format, "{key}") {
 				bad(c, "login: format must contain {key}")
+			}
+			if l.Base != "" && !strings.HasPrefix(l.Base, "/") {
+				bad(c, "login: base must start with /")
+			}
+			if l.Secret != "" {
+				ok := false
+				for _, o := range c.Options {
+					ok = ok || (o.Name == l.Secret && o.Type == "secret" && o.Generate)
+				}
+				if !ok {
+					bad(c, "login: secret %q must name a generated secret option", l.Secret)
+				}
 			}
 		}
 		switch c.Network.Mode {
@@ -503,13 +595,25 @@ func (cat *Catalog) Validate() []error {
 			for i, s := range n.Link {
 				checkStep(c, fmt.Sprintf("needs %s link[%d]", n.Kind, i), s)
 			}
-			if n.Verify != nil && !Probes[n.Verify.Probe] {
+			if n.Verify != nil && n.Verify.Verb == "api-ensure" {
+				checkStep(c, fmt.Sprintf("needs %s verify", n.Kind), *n.Verify)
+			} else if n.Verify != nil && !Probes[n.Verify.Probe] {
 				bad(c, "needs %s verify: unknown probe %q", n.Kind, n.Verify.Probe)
 			}
 			for i, s := range n.Undo {
 				checkStep(c, fmt.Sprintf("needs %s undo[%d]", n.Kind, i), s)
 			}
-			if n.Template == "" && linkAutomated(n.Link) && !hasHAIntegration(n.Link) {
+			for i, s := range n.Link {
+				if s.Verb != "api-ensure" || s.On != "provider" {
+					continue
+				}
+				for _, p := range cat.Providers(n.Kind, n.Protocol) {
+					if p.Login == nil {
+						bad(c, "needs %s link[%d]: api-ensure on the provider, but %s has no login", n.Kind, i, p.ID)
+					}
+				}
+			}
+			if n.Template == "" && linkAutomated(n.Link) && !hasHAIntegration(n.Link) && !SelfChecking(n.Link) {
 				if n.Verify == nil {
 					bad(c, "needs %s/%s: the link is automatic, so it needs verify", n.Kind, n.Protocol)
 				}

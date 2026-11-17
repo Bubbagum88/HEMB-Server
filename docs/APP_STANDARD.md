@@ -109,22 +109,58 @@ Rules:
   down), but should get a `verify` as soon as there's a way to read it.
 - **Use the programs' own APIs and Home Assistant's integrations, with as little custom code as possible.** A link
   is data: verbs that already exist, filled from parameters. New Go code is only for a verb many templates need
-  (see the `api-ensure` verb below), never for one pair of programs.
+  (the `api-ensure` verb below is the one built for this), never for one pair of programs.
 - **A step that can't run automatically falls back to exact instructions**: a `manual` step, or the `text` and
   `url` on an automatic step for when HEMB has no key for the program yet.
 
 When the catalog loads, each template's steps are copied into every need it applies to, so the engine, `hemb
 apply` and `hemb check` work with ordinary link, verify and undo steps. `hemb plan` shows the filled-in steps.
 
-### The `api-ensure` verb (next step)
+### The `api-ensure` verb
 
 Nearly every connection between two programs is "make sure an object with this name exists in the program, with
 these values": a download client in Sonarr, an app in Prowlarr, a library in Jellyfin. One verb does that from data
-(research: [app-operations](research/app-operations-2026-11-16.md) section 3.3): read the program's list, find the
-object by name, create it if it's missing, update it if it differs, and run the program's own test call. Run in
-check mode it is the template's `verify` (one read, no change); run with `absent` it is the `undo`. It signs in
-with the program's `login`. It lands with the reconcile flow below and turns the *arr, Prowlarr and Jellyfin
-links from manual into automatic.
+(research: [app-operations](research/app-operations-2026-11-16.md) section 3.3), so no program needs a wrapper of
+its own:
+
+1. Read the program's list (`collection`) and find the object by its `match` fields.
+2. Missing: build it from the program's own blank object (`schema` + `pick`, the *arr way) or from `body`, add
+   the `match` and `data` fields, run the program's `test` call, then create it (`POST` to the collection, or to
+   `create`).
+3. There but different: change the differing `data` fields in place (`PUT collection/{id}`), after the `test` call.
+4. Already right: change nothing, and still run the `test` call, so "connected" means the program itself reached
+   the other one.
+
+```json
+{"verb": "api-ensure",
+ "collection": "/downloadclient", "match": {"name": "{provider.name} (HEMB)"},
+ "schema": "/downloadclient/schema", "pick": {"implementation": "QBittorrent"},
+ "data": {"host": "{provider.host}", "port": "{provider.port}", "username": "admin",
+          "password": "{secret:provider.webui_password}"},
+ "test": "/downloadclient/test",
+ "url": "http://{host}:{port}/settings/downloadclients",
+ "text": "In Sonarr: Settings > Download Clients > + > qBittorrent, host {provider.host}, port {provider.port}"}
+```
+
+| Field | Meaning |
+|---|---|
+| `on` | whose API: `consumer` (default) or `provider` (Prowlarr's apps are made in Prowlarr) |
+| `collection`, `match` | the list to look in, under the program's API base, and the fields that identify the object |
+| `schema`, `pick` | where the program lists blank objects, and which one to start from |
+| `body`, `create`, `delete` | a plain starting object, and where to create or delete when it isn't the collection |
+| `data` | the values to make sure of. A data key that names one of the object's `fields` (the *arr shape) sets that field; any other key is a top-level field. Each value keeps the type the program uses (a port stays a number) |
+| `test` | the program's own test call, sent the object |
+| `absent` | make sure it doesn't exist: the undo |
+| `url`, `text` | the settings page and the exact instructions, used when HEMB has no API key for the program yet |
+
+- It signs in with the program's `login`: `header` and `format` as for `hemb login`, `base` for the API's base
+  path (`/api/v3`), and the key from the generated secret `login.secret` names (HEMB passes it to the program at
+  install, like `SONARR__AUTH__APIKEY`) or else the one saved with `hemb login`.
+- `{secret:consumer.<option>}` and `{secret:provider.<option>}` put one of the two programs' secret options into
+  a `data` or `body` value. They're only ever sent to the program's API: never shown, never logged, and never
+  compared (APIs hand passwords back masked).
+- A link made only of `api-ensure` steps checks itself: its `verify` is the same steps in check mode (one read, no
+  change) and its `undo` the same steps with `absent`, last made first undone. Such a link needs neither written out.
 
 ## 3. Reconcile: desired state, then fix the difference
 
@@ -134,19 +170,27 @@ it with what's actually there and changes only the difference.
 
 For each route, `hemb apply`:
 
-1. **Checks first** with the link's `verify`. If the link is already in place, nothing is changed and the step
-   reports "already connected".
-2. Otherwise runs the `connect` steps. A step that needs a person becomes a "needs you" item with the page to open.
-3. **Checks again**, and reports the route as connected, waiting on the person, or broken (with the side that's
-   broken and its settings page).
+1. **Checks first.** `api-ensure` steps look before they change anything, and a link whose `verify` is an
+   `api-ensure` step is skipped when that check passes. Either way an existing link that's right is reported as
+   "already connected" and nothing is written.
+2. Otherwise makes the link. A step that needs a person becomes a "needs you" item with the page to open.
+3. Records a link it made itself (every step automatic and done) in the links ledger, `state/links.json` beside
+   the config: which programs, the provider's address and the template, never a key.
 
-`hemb check` runs only the first part, the read-only checks, so it can be run as often as wanted and never changes
-anything. Because each step checks before it acts and "already configured" counts as success, running apply ten
-times does what running it once does.
+`hemb check` runs only the read-only checks: for each route, the provider answers in its own protocol, then each of
+the link's verify steps. It can run as often as wanted and never changes anything. Because each step checks before
+it acts and "already configured" counts as success, running apply ten times does what running it once does.
 
-Links HEMB made that are no longer wanted (a provider removed, or swapped for another) are reported as left
-over. They're taken down with their `undo` steps when the program is removed (`hemb remove`, see
-[lifecycle-and-data.md](lifecycle-and-data.md) section 2.5), never silently.
+A verify step should identify the exact link. A Home Assistant `ha-entry` check knows the integration's domain but
+not which service it points at (the Wyoming entries for Piper and Whisper share a domain), so apply never skips a
+link because of one; it runs the integration's setup flow, which answers "already configured" by itself.
+
+**Left-over links.** A link in the ledger that no route wants any more (its provider was removed from the config,
+or swapped for another) is listed by `hemb check` under "Left over", with the consumer's settings page. HEMB never
+takes one down on its own: `hemb apply --prune` runs its `undo` steps (or says what to remove by hand when there
+are none) and drops it from the ledger. `hemb remove` will do the same for one program
+([lifecycle-and-data.md](lifecycle-and-data.md) section 2.5). Links a person made by hand are never in the ledger,
+so HEMB never removes them.
 
 ## 4. Adding a program, step by step
 
@@ -178,5 +222,5 @@ over. They're taken down with their `undo` steps when the program is removed (`h
 | Tiers and categories in every manifest; schema rules above | done |
 | Connection templates (`catalog/connections/`), first two: `arr-download-client`, `prowlarr-arr-app` (still manual steps) | done |
 | Tracker grouped by tier, with a templates table | done |
-| `api-ensure` verb; reconcile in apply and check; left-over links reported | next |
+| `api-ensure` verb; reconcile in apply and check; links ledger, left-over links in check, `hemb apply --prune` | done |
 | *arr, qBittorrent and Jellyfin links converted to `api-ensure` | after that, one app at a time in the tracker's order |

@@ -71,15 +71,30 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		}
 		ep := rt.Endpoint
 		vars := p.Vars(rt.Consumer, rt.Provider, &ep)
+		// Reconcile: a link with a verify that names the exact object (api-ensure) is checked first, and left
+		// alone when it's already in place. api-ensure link steps check before they change anything themselves.
+		if v := rt.Need.Verify; v != nil && v.Verb == "api-ensure" && !r.DryRun {
+			if o := r.Verify(ctx, rt.Consumer.Component, *v, vars); o.Status == verbs.Done {
+				emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), verbs.Outcome{Status: verbs.Done, Detail: "already connected: " + o.Detail}})
+				recordLink(p.Cfg, routeRecord(rt))
+				continue
+			}
+		}
+		allDone, automated := true, false
 		for _, s := range rt.Need.Link {
 			if !s.Applies(vars) {
 				continue
 			}
 			o := r.Run(ctx, rt.Consumer.Component, s, vars)
 			emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), o})
+			automated = automated || s.Verb != "manual"
+			allDone = allDone && o.Status == verbs.Done
 			if o.Status == verbs.Failed || o.Waits {
 				break
 			}
+		}
+		if allDone && automated && !r.DryRun {
+			recordLink(p.Cfg, routeRecord(rt))
 		}
 	}
 	return out
@@ -127,14 +142,15 @@ type Report struct {
 	Time     time.Time     `json:"time"`
 	Nodes    []NodeStatus  `json:"nodes"`
 	Routes   []RouteStatus `json:"routes"`
-	Host     []HostCheck   `json:"host"` // this machine: Docker, free space, graphics
+	Host     []HostCheck   `json:"host"`               // this machine: Docker, free space, graphics
+	Leftover []Leftover    `json:"leftover,omitempty"` // links HEMB made that nothing wants any more
 	Warnings []string      `json:"warnings"`
 	Unknown  []string      `json:"unknown"`
 }
 
 // Check tests every component and route (in parallel; a slow machine doesn't hold up the rest).
 func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
-	rep := Report{Time: time.Now(), Warnings: p.Warnings, Unknown: p.Unknown}
+	rep := Report{Time: time.Now(), Warnings: p.Warnings, Unknown: p.Unknown, Leftover: Leftovers(p)}
 	rep.Nodes = make([]NodeStatus, len(p.Nodes))
 	rep.Routes = make([]RouteStatus, len(p.Routes))
 	var wg sync.WaitGroup
@@ -183,7 +199,7 @@ func LoginTarget(p *engine.Plan, r *verbs.Runner, n *engine.Node) (probe.Target,
 	if l == nil {
 		return probe.Target{}, false
 	}
-	key, ok := p.Cfg.Secret(n.Component.ID, LoginSecret)
+	key, ok := p.LoginKey(n)
 	if !ok {
 		return probe.Target{}, false
 	}
@@ -197,7 +213,7 @@ func LoginTarget(p *engine.Plan, r *verbs.Runner, n *engine.Node) (probe.Target,
 }
 
 // LoginSecret is the name a program's API key is saved under (secrets/<id>.login beside the config).
-const LoginSecret = "login"
+const LoginSecret = engine.LoginSecret
 
 func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.Route) RouteStatus {
 	rs := RouteStatus{Name: rt.Name(), Kind: rt.Need.Kind, Protocol: rt.Need.Protocol, Consumer: rt.Consumer.Component.Name,
@@ -211,30 +227,39 @@ func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.
 	ep := rt.Endpoint
 	vars := p.Vars(rt.Consumer, rt.Provider, &ep)
 	providerVars := p.Vars(rt.Provider, nil, nil)
-	steps := []struct {
+	// The provider answering in its own protocol, then each check that the consumer is set up to use it. All
+	// read-only and one call each: check never changes anything, and never sits between the two programs.
+	type link struct {
 		label string
-		step  catalog.Step
+		run   func() probe.Result
 		fix   string
-	}{{fmt.Sprintf("%s answers (%s on %s:%d)", rt.Provider.Component.Name, ep.Protocol, rt.Provider.Host, ep.Port), engine.ProbeFor(ep),
+	}
+	links := []link{{fmt.Sprintf("%s answers (%s on %s:%d)", rt.Provider.Component.Name, ep.Protocol, rt.Provider.Host, ep.Port),
+		func() probe.Result { return probe.Run(ctx, r.Target(engine.ProbeFor(ep), vars)) },
 		engine.Expand(rt.Provider.Component.Settings.URL, providerVars)}}
-	if rt.Need.Verify != nil {
-		steps = append(steps, struct {
-			label string
-			step  catalog.Step
-			fix   string
-		}{fmt.Sprintf("%s is connected to it", rt.Consumer.Component.Name), *rt.Need.Verify,
-			engine.Expand(rt.Consumer.Component.Settings.URL, consumerVars)})
+	for _, v := range rt.Need.VerifySteps() {
+		v := v
+		links = append(links, link{fmt.Sprintf("%s is connected to it", rt.Consumer.Component.Name), func() probe.Result {
+			o := r.Verify(ctx, rt.Consumer.Component, v, vars)
+			switch o.Status {
+			case verbs.Done:
+				return probe.Result{OK: true, Detail: o.Detail}
+			case verbs.Manual: // no API key yet: the link can't be read, which isn't the same as broken
+				return probe.Result{OK: true, Detail: "not checked: " + strings.TrimPrefix(o.Detail, "can't check: ")}
+			}
+			return probe.Result{Detail: o.Detail}
+		}, engine.Expand(rt.Consumer.Component.Settings.URL, consumerVars)})
 	}
 	rs.OK = true
-	for _, s := range steps {
+	for _, l := range links {
 		if !rs.OK { // an earlier link is broken: testing this one would only add noise
-			rs.Links = append(rs.Links, Link{Label: s.label, Result: probe.Result{Detail: "not checked: fix the step above first"}})
+			rs.Links = append(rs.Links, Link{Label: l.label, Result: probe.Result{Detail: "not checked: fix the step above first"}})
 			continue
 		}
-		res := probe.Run(ctx, r.Target(s.step, vars))
-		rs.Links = append(rs.Links, Link{Label: s.label, Result: res})
-		if !res.OK && rs.OK {
-			rs.OK, rs.BrokenAt, rs.FixURL = false, s.label, s.fix
+		res := l.run()
+		rs.Links = append(rs.Links, Link{Label: l.label, Result: res})
+		if !res.OK {
+			rs.OK, rs.BrokenAt, rs.FixURL = false, l.label, l.fix
 		}
 	}
 	return rs

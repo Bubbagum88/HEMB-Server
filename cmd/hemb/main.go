@@ -4,7 +4,7 @@
 //	hemb scan                 find the pieces already on the home network [--write] [192.168.1.0/24]
 //	hemb plan                 the components and the routes between them
 //	hemb check                test every component and route; says which link is broken
-//	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run]
+//	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run] [--prune]
 //	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
 //	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
@@ -161,7 +161,7 @@ func usage(w io.Writer) {
                        --adopt asks, one by one, whether HEMB should connect to them (it never changes them)
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
-  sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run]
+  sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run] [--prune]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
@@ -289,6 +289,12 @@ func cmdCheck(path string, args []string) error {
 			}
 		}
 	}
+	if len(rep.Leftover) > 0 {
+		fmt.Println("\nLeft over (links HEMB made that nothing wants any more; hemb apply --prune takes them down):")
+		for _, l := range rep.Leftover {
+			fmt.Printf("  • %s → %s %s: %s\n", l.Provider, l.Consumer, l.Kind, l.Why)
+		}
+	}
 	for _, w := range rep.Warnings {
 		fmt.Println("\nwarning:", w)
 	}
@@ -309,10 +315,11 @@ func mark(ok bool) string {
 func cmdApply(path string, args []string) error {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "show what would happen, change nothing")
+	prune := fs.Bool("prune", false, "also take down links HEMB made that nothing wants any more (hemb check lists them)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	_, _, p, r, err := load(path)
+	_, cat, p, r, err := load(path)
 	if err != nil {
 		return err
 	}
@@ -335,7 +342,7 @@ func cmdApply(path string, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var manual int
-	results := ops.Apply(ctx, p, r, func(s ops.StepResult) {
+	show := func(s ops.StepResult) {
 		fmt.Printf("%-10s %s: %s\n      %s\n", s.Outcome.Status, s.Component, s.Label, s.Outcome.Detail)
 		if s.Outcome.Status == verbs.Manual {
 			manual++
@@ -346,7 +353,13 @@ func cmdApply(path string, args []string) error {
 				fmt.Printf("      → open %s\n", s.Outcome.URL)
 			}
 		}
-	})
+	}
+	results := ops.Apply(ctx, p, r, show)
+	if *prune {
+		results = append(results, ops.Prune(ctx, p, r, cat, show)...)
+	} else if left := ops.Leftovers(p); len(left) > 0 {
+		fmt.Printf("\n%d link(s) HEMB made aren't wanted any more (hemb check lists them); hemb apply --prune takes them down.\n", len(left))
+	}
 	if !*dry {
 		if b, err := json.MarshalIndent(results, "", "  "); err == nil {
 			_ = os.MkdirAll(filepath.Dir(web.LastApplyFile), 0o755)

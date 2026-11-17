@@ -110,8 +110,10 @@ the download client, logins. Answer them in `hemb setup` or `hemb add <id>`, cha
    Describe each program once; every combination falls out of the matching. Swap Piper for the Echo bridge and the
    routes rewire themselves. A connection many pairs share (an *arr app's download client) is one **connection
    template** in [`catalog/connections/`](catalog/connections), not one set of steps per pair.
-3. **Eight verbs do all the work:** `install` (compose up), `template` (write a config file), `run`, `http`,
-   `ha-integration` (add an integration through Home Assistant's own setup flow), `wait-for`, `test`, and `manual`.
+3. **Nine verbs do all the work:** `install` (compose up), `template` (write a config file), `run`, `http`,
+   `ha-integration` (add an integration through Home Assistant's own setup flow), `api-ensure` (make sure a named
+   setting exists in a program, through its own API), `wait-for`, `test`, and `manual`. Each looks before it acts,
+   so apply only changes what differs.
 4. **"Needs you" instead of guessing.** When a step can't be automated (a login, a personal choice, a device button),
    HEMB shows plain instructions, a button that opens the right settings page, and a **Check again** button.
 5. **Testing connections is the main feature.** Every route has a chain of checks, for example *the speech bridge answers
@@ -119,7 +121,9 @@ the download client, logins. Answer them in `hemb setup` or `hemb add <id>`, cha
    broken side.
 
 Standards and Home Assistant do the heavy lifting: Wyoming (speech), MQTT, HTTP, CalDAV, and HA's thousands of
-integrations. The only API HEMB talks to directly is Home Assistant's setup flow. More in [docs/design.md](docs/design.md).
+integrations. Beyond Home Assistant's setup flow, HEMB uses a program's own API only to write a setting a person
+would otherwise type in (one generic verb, no per-program code), and never sits between programs. More in
+[docs/design.md](docs/design.md) and [docs/APP_STANDARD.md](docs/APP_STANDARD.md).
 
 ## What's in the catalog
 
