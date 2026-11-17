@@ -89,6 +89,9 @@ an image or homepage moved") when one is gone. Run it yourself after changing an
 ## Rules
 
 - Official images and sources only; no mirrors.
+- Container safety (`catalog/safety_test.go`): every service has a `restart:` policy (`"no"` only for a helper that
+  runs once and exits), no `privileged: true` (pass the one device or capability instead), no named volumes (bind
+  mounts under `{data_dir}/<id>`), and the Docker socket only read-only, only in components listed with a reason.
 - Compose files use `{data_dir}/<id>` for the program's data and `{media_dir}` at `/data/media` (read-only where
   possible) for media.
 - `manual` text says exactly what to click, in that program's own words.
