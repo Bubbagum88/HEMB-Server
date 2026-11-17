@@ -41,5 +41,9 @@
     "contains": [
       "Glances"
     ]
+  },
+  "network": {
+    "mode": "host",
+    "why": "it reports the machine's own network traffic, which a container on Docker's bridge can't see"
   }
 }

@@ -46,5 +46,9 @@
       "Gerbera"
     ]
   },
+  "network": {
+    "mode": "host",
+    "why": "TVs find it by DLNA, which announces itself by multicast (SSDP)"
+  },
   "notes": "Runs on the host network so TVs can find it (DLNA announces itself by multicast)."
 }

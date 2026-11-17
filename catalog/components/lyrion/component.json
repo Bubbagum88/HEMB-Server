@@ -53,6 +53,10 @@
       "Logitech Media Server"
     ]
   },
+  "network": {
+    "mode": "host",
+    "why": "Squeezebox players find it by broadcast on port 3483"
+  },
   "notes": "JSON-RPC at /jsonrpc.js on 9000, CLI on 9090, players on 3483. Ports must stay 1:1 in Docker. Home Assistant: squeezebox. Runs on the host network: players find it on port 3483, and 9000/9090/3483 can't be moved.",
   "options": [
     {

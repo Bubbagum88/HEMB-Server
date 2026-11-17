@@ -53,6 +53,10 @@
       "machineIdentifier"
     ]
   },
+  "network": {
+    "mode": "host",
+    "why": "Plex apps find it by GDM broadcast (UDP 32410-32414), and TVs by DLNA"
+  },
   "notes": "API needs an X-Plex-Token from plex.tv. Local discovery (GDM) uses UDP 32410-32414.",
   "options": [
     {

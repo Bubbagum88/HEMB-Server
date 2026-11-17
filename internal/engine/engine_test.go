@@ -237,3 +237,17 @@ func TestExistingProgramByURL(t *testing.T) {
 		t.Error("a program with a url is not on this machine")
 	}
 }
+
+// A port clash with a program on the host's network suggests moving the other one: HEMB can't remap a port
+// that isn't published through Docker.
+func TestClashWithHostNetwork(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Build(home(config.Instance{ID: "emby", Install: true}, config.Instance{ID: "jellyfin", Install: true}), cat, sysinfo.Info{})
+	w := strings.Join(p.Warnings, "\n")
+	if !strings.Contains(w, "Jellyfin runs on the host's network") || !strings.Contains(w, "move Emby") {
+		t.Fatalf("want advice to move Emby, got %q", w)
+	}
+}
