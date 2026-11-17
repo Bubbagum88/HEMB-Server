@@ -110,6 +110,14 @@ is `/data/media` in every program HEMB installs; `hemb check` tests that a downl
 Install options answered for a component go in its `vars`; secrets never do (they live in `secrets/` beside the
 config, mode 0600, and reach Docker Compose through a `.env` file).
 
+**Server practices** (`practices`, optional): the standard ways of running Docker at home, as settings named after
+the practice, each with a safe default for a home network that is trusted (the full list and their sprints:
+[practices.md](practices.md)). Today: `log_rotation` caps every container's log through a generated `compose.hemb.yaml`
+overlay (Docker's `json-file` driver, `max-size` 10m and `max-file` 3 by default; `false` turns it off, or
+`{"max_size": "50m", "max_file": 5}`). It is only added when the Docker daemon logs to `json-file`, its default; a
+daemon set to journald or local keeps its own setting. Other practice settings are refused until the feature that
+uses them exists, so a typo is never silently ignored.
+
 `install: true` means "HEMB installs it on this machine". Everything else already exists somewhere; HEMB connects
 to it. `ports` moves an endpoint when the default is taken.
 

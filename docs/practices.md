@@ -228,7 +228,7 @@ advice of the CIS Docker Benchmark and the OWASP Docker Security Cheat Sheet, sc
 2. **Safety group in `hemb check`** (SB-2, SB-4, SB-11, SB-16): secret file modes, Watchtower detection, apps running
    as root, the page's network lock. Read-only checks; it changes nothing on the machine.
 3. **`practices` in the config with log rotation** (SB-8): the config section, the generated overlay, docs. Other
-   settings are accepted and documented as "not yet" so configs can be written ahead.
+   settings are refused until the feature that uses them exists, so a typo is never silently ignored.
 4. **Diun component** (SB-14): notify-only update watcher, with its notice going to Home Assistant or ntfy.
 
 **Later, by sprint:**

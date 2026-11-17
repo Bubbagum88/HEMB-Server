@@ -248,6 +248,10 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 		"ha_url": c.HA.URL, "ha_host": hostOf(c.HA.URL),
 		"render_gid": renderGID(p.Sys),
 	}
+	// Server practices that change every install (the install verb reads these; docs/practices.md).
+	if size, files, on := c.Logs(); on {
+		v["practices.log_max_size"], v["practices.log_max_file"] = size, strconv.Itoa(files)
+	}
 	for k, val := range c.Vars {
 		v[k] = val
 	}

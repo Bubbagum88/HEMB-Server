@@ -67,6 +67,9 @@ func TestEveryInstallIsValidCompose(t *testing.T) {
 				r := New(nil, t.TempDir(), false)
 				var got string
 				r.Exec = func(ctx context.Context, bin string, args ...string) ([]byte, error) {
+					if args[0] == "info" { // the daemon's log driver: the default, so the log rotation overlay is validated too
+						return []byte("json-file\n"), nil
+					}
 					// swap "up -d --remove-orphans" for "config -q": validate, don't start anything
 					for i, a := range args {
 						if a == "up" {
