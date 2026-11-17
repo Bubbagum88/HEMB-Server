@@ -185,11 +185,28 @@ func TestRequiredSecretHoldsTheInstall(t *testing.T) {
 	}
 	c, _ := cat.Get("photoprism")
 	cfg := config.Default().WithPath(t.TempDir() + "/hemb.json")
-	if m := missingSecrets(cfg, c); len(m) != 1 || m[0] != "admin_password" {
+	if m := missingSecrets(cfg, c, nil); len(m) != 1 || m[0] != "admin_password" {
 		t.Fatalf("want admin_password missing, got %v", m)
 	}
 	_ = cfg.SetSecret("photoprism", "admin_password", "long enough")
-	if m := missingSecrets(cfg, c); len(m) != 0 {
+	if m := missingSecrets(cfg, c, nil); len(m) != 0 {
 		t.Fatalf("still missing %v", m)
+	}
+}
+
+// A required secret behind a when is only required for the answers that ask it (Diun's ntfy topic only when
+// notices go to ntfy).
+func TestRequiredSecretFollowsWhen(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := cat.Get("diun")
+	cfg := config.Default().WithPath(t.TempDir() + "/hemb.json")
+	if m := missingSecrets(cfg, c, map[string]string{"notify": "home-assistant"}); len(m) != 1 || m[0] != "ha_webhook_id" {
+		t.Fatalf("home-assistant: want ha_webhook_id missing, got %v", m)
+	}
+	if m := missingSecrets(cfg, c, map[string]string{"notify": "ntfy"}); len(m) != 1 || m[0] != "ntfy_topic" {
+		t.Fatalf("ntfy: want ntfy_topic missing, got %v", m)
 	}
 }

@@ -41,7 +41,7 @@ needs nobody can meet), and CI runs it on every push.
     - `secret` with `env`: never in a template, `hemb.json` or the repo. It's kept in `secrets/<id>.<name>` beside
       the config and handed to Compose in a `.env` file (mode 0600); the compose file reads `${ENV}`.
       `"generate": true` makes a random one on first install (database passwords) and never changes it.
-    - `when: "vpn=true"` asks it only when another option has that value; `advanced` skips it during setup.
+    - `when: "vpn=true"` asks it only when another option has that value (and a `required` secret is only required then); `advanced` skips it during setup.
     - `required` on a secret the person sets (a login password): `apply` waits with a "needs you" step until it's set.
 11. **Folder layout**: download clients and the *arr apps mount `{library_root}:/data`, so the library is
     `/data/media` and downloads `/data/downloads` inside every container (moves become instant renames and
@@ -89,6 +89,9 @@ an image or homepage moved") when one is gone. Run it yourself after changing an
 ## Rules
 
 - Official images and sources only; no mirrors.
+- Container safety (`catalog/safety_test.go`): every service has a `restart:` policy (`"no"` only for a helper that
+  runs once and exits), no `privileged: true` (pass the one device or capability instead), no named volumes (bind
+  mounts under `{data_dir}/<id>`), and the Docker socket only read-only, only in components listed with a reason.
 - Compose files use `{data_dir}/<id>` for the program's data and `{media_dir}` at `/data/media` (read-only where
   possible) for media.
 - `manual` text says exactly what to click, in that program's own words.

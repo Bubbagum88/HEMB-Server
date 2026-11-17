@@ -176,14 +176,19 @@ type Step struct {
 }
 
 // Applies says whether the step runs with these vars (its when condition, if any, holds).
-func (s Step) Applies(vars map[string]string) bool {
-	if s.When == "" {
+func (s Step) Applies(vars map[string]string) bool { return applies(s.When, vars) }
+
+// Applies reports whether the option is asked for these answers (its when, like vpn=true, holds).
+func (o Option) Applies(vars map[string]string) bool { return applies(o.When, vars) }
+
+func applies(when string, vars map[string]string) bool {
+	if when == "" {
 		return true
 	}
-	if on, val, ok := strings.Cut(s.When, "!="); ok {
+	if on, val, ok := strings.Cut(when, "!="); ok {
 		return vars[on] != val
 	}
-	on, val, _ := strings.Cut(s.When, "=")
+	on, val, _ := strings.Cut(when, "=")
 	return vars[on] == val
 }
 

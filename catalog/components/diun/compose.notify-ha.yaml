@@ -1,0 +1,7 @@
+services:
+  diun:
+    environment:
+      DIUN_NOTIF_WEBHOOK_ENDPOINT: {ha_url}/api/webhook/${DIUN_HA_WEBHOOK_ID}
+      DIUN_NOTIF_WEBHOOK_METHOD: POST
+      DIUN_NOTIF_WEBHOOK_HEADERS_CONTENT-TYPE: application/json
+      DIUN_NOTIF_WEBHOOK_TIMEOUT: 10s

@@ -1,0 +1,5 @@
+services:
+  diun:
+    environment:
+      DIUN_NOTIF_NTFY_ENDPOINT: {ntfy_server}
+      DIUN_NOTIF_NTFY_TOPIC: ${DIUN_NOTIF_NTFY_TOPIC}
