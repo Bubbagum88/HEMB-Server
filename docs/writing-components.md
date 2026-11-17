@@ -93,3 +93,6 @@ an image or homepage moved") when one is gone. Run it yourself after changing an
   possible) for media.
 - `manual` text says exactly what to click, in that program's own words.
 - No secrets in the manifest; ask for them through config `vars` (the web setup will prompt).
+
+A manifest change usually moves the program's row in the app support tracker. Regenerate it in the same commit:
+`go test ./catalog -run TestSupportDoc -update` ([APP_SUPPORT.md](APP_SUPPORT.md)); `go test ./catalog` fails until you do.
