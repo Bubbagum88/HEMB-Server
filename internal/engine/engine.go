@@ -289,6 +289,12 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 			v["provider.port"] = strconv.Itoa(ep.Port)
 			v["provider.path"] = ep.Path
 		}
+		// The provider's install answers, for links that need them (the admin user HEMB made in it).
+		for _, o := range provider.Component.Options {
+			if o.Type != "secret" {
+				v["provider.opt."+o.Name] = OptionValue(provider, o.Name)
+			}
+		}
 		p.apiVars(v, "provider.", provider)
 	}
 	return v
@@ -313,6 +319,10 @@ func (p *Plan) apiVars(v map[string]string, prefix string, n *Node) {
 		return
 	}
 	v[prefix+"login.header"], v[prefix+"login.format"], v[prefix+"login.base"] = l.Header, l.Format, l.Base
+	if ss := l.Session; ss != nil {
+		v[prefix+"login.session.path"], v[prefix+"login.session.body"] = ss.Path, ss.Body
+		v[prefix+"login.session.header"], v[prefix+"login.session.token"] = ss.Header, ss.Token
+	}
 	if key, ok := p.LoginKey(n); ok {
 		v[SecretKey(prefix+"login.key")] = key
 		v[SecretKey("secret:"+role+"login")] = key // {secret:consumer.login}: the program's API key, wherever it came from

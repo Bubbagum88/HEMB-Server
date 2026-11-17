@@ -38,7 +38,7 @@ type apiTarget struct {
 	name, base, header, value string
 }
 
-func (r *Runner) apiTarget(c catalog.Component, s catalog.Step, vars map[string]string) (apiTarget, bool) {
+func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string) (apiTarget, bool) {
 	x := func(v string) string { return engine.Expand(v, vars) }
 	prefix := ""
 	t := apiTarget{name: c.Name}
@@ -56,11 +56,14 @@ func (r *Runner) apiTarget(c catalog.Component, s catalog.Step, vars map[string]
 		t.base += ":" + port
 	}
 	t.base += basePath + x(vars[prefix+"login.base"])
+	t.header = vars[prefix+"login.header"]
 	key, ok := vars[engine.SecretKey(prefix+"login.key")]
+	if !ok && !r.DryRun {
+		key, ok = r.session(ctx, t, prefix, vars)
+	}
 	if !ok {
 		return t, false
 	}
-	t.header = vars[prefix+"login.header"]
 	t.value = key
 	if f := vars[prefix+"login.format"]; f != "" {
 		t.value = strings.ReplaceAll(f, "{key}", key)
@@ -68,12 +71,60 @@ func (r *Runner) apiTarget(c catalog.Component, s catalog.Step, vars map[string]
 	return t, true
 }
 
+// session signs in with the program's user and password (login.session) and returns the token, when HEMB has
+// no key for it yet. The token is used for this run only; a step's save keeps a lasting key.
+func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars map[string]string) (string, bool) {
+	path := vars[prefix+"login.session.path"]
+	if path == "" {
+		return "", false
+	}
+	body := engine.Expand(vars[prefix+"login.session.body"], vars)
+	if len(missingIn(body, vars)) > 0 {
+		return "", false // HEMB doesn't know the password: nothing to sign in with
+	}
+	body = r.fillSecrets(body, vars)
+	root := strings.TrimSuffix(t.base, engine.Expand(vars[prefix+"login.base"], vars))
+	req, err := http.NewRequestWithContext(ctx, "POST", root+path, strings.NewReader(body))
+	if err != nil {
+		return "", false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if h := vars[prefix+"login.session.header"]; h != "" && t.header != "" {
+		req.Header.Set(t.header, h)
+	}
+	resp, err := r.httpClient().Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return "", false
+	}
+	var answer map[string]any
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil {
+		return "", false
+	}
+	token, _ := answer[vars[prefix+"login.session.token"]].(string)
+	return token, token != ""
+}
+
+// missingIn lists the {secret:...} names in text that vars has no value for.
+func missingIn(text string, vars map[string]string) []string {
+	var out []string
+	for _, ref := range secretRef.FindAllString(text, -1) {
+		if _, ok := vars[engine.SecretKey(ref[1:len(ref)-1])]; !ok {
+			out = append(out, ref[len("{secret:"):len(ref)-1])
+		}
+	}
+	return out
+}
+
 // apiRun carries out one api-ensure step.
 func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string, mode apiMode) Outcome {
 	x := func(v string) string { return engine.Expand(v, vars) }
 	match := expandMap(s.Match, vars)
 	what := describe(match)
-	t, haveKey := r.apiTarget(c, s, vars)
+	t, haveKey := r.apiTarget(ctx, c, s, vars)
 	if r.DryRun {
 		switch {
 		case s.Absent:
@@ -93,7 +144,7 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 		}
 		return Outcome{Status: Manual, Detail: detail, URL: x(s.URL), Text: text}
 	}
-	api := &apiClient{t: t, http: r.httpClient()}
+	api := &apiClient{t: t, http: r.httpClient(), items: s.Items}
 	list, err := api.list(ctx, x(s.Collection))
 	if err != nil {
 		return Outcome{Status: Failed, Detail: err.Error()}
@@ -142,6 +193,11 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 		if len(diff) == 0 {
 			if out, bad := api.test(ctx, x(s.Test), found, t.name, what); bad {
 				return out
+			}
+			if mode == apiEnsure {
+				if out, bad := r.save(c, s, found, vars, t.name, what); bad {
+					return out
+				}
 			}
 			return Outcome{Status: Done, Detail: fmt.Sprintf("%s already has %s", t.name, what)}
 		}
@@ -198,7 +254,47 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	if _, err := api.do(ctx, "POST", path, obj); err != nil {
 		return Outcome{Status: Failed, Detail: err.Error()}
 	}
+	if len(s.Save) > 0 {
+		// read it back: some programs answer a create with nothing (Jellyfin's API keys)
+		list, err := api.list(ctx, x(s.Collection))
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		made := find(list, match)
+		if made == nil {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("added %s to %s, but can't find it in %s afterwards", what, t.name, s.Collection)}
+		}
+		if out, bad := r.save(c, s, made, vars, t.name, what); bad {
+			return out
+		}
+	}
 	return Outcome{Status: Done, Detail: fmt.Sprintf("added %s to %s", what, t.name)}
+}
+
+// save keeps fields of the object as the component's secrets (an API key the program made), and puts them in
+// vars for the steps after it in the same run. Saving the same value again changes nothing.
+func (r *Runner) save(c catalog.Component, s catalog.Step, obj map[string]any, vars map[string]string, name, what string) (Outcome, bool) {
+	for secret, field := range s.Save {
+		val := jsonScalar(obj[field])
+		if val == "" {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s's %s has no %s to keep", name, what, field)}, true
+		}
+		if old, ok := vars[engine.SecretKey("secret:consumer."+secret)]; ok && old == val {
+			continue
+		}
+		if r.SaveSecret == nil {
+			return Outcome{Status: Failed, Detail: "HEMB can't save secrets in this run"}, true
+		}
+		if err := r.SaveSecret(c.ID, secret, val); err != nil {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("couldn't save %s's %s: %v", c.Name, secret, err)}, true
+		}
+		vars[engine.SecretKey("secret:consumer."+secret)] = val
+		if secret == "login" || (c.Login != nil && c.Login.Secret == secret) {
+			vars[engine.SecretKey("login.key")] = val
+			vars[engine.SecretKey("secret:consumer.login")] = val
+		}
+	}
+	return Outcome{}, false
 }
 
 func (r *Runner) httpClient() *http.Client {
@@ -389,8 +485,9 @@ func jsonScalar(v any) string {
 }
 
 type apiClient struct {
-	t    apiTarget
-	http *http.Client
+	t     apiTarget
+	http  *http.Client
+	items string // the answer's field holding the list ("" : the answer is the list)
 }
 
 func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]byte, error) {
@@ -432,6 +529,16 @@ func (a *apiClient) list(ctx context.Context, path string) ([]map[string]any, er
 		return nil, err
 	}
 	var list []map[string]any
+	if a.items != "" {
+		var wrapped map[string]json.RawMessage
+		if err := json.Unmarshal(b, &wrapped); err != nil {
+			return nil, fmt.Errorf("%s: %s isn't an object: %v", a.t.name, path, err)
+		}
+		b = wrapped[a.items]
+		if len(b) == 0 || string(b) == "null" {
+			return nil, nil
+		}
+	}
 	if err := json.Unmarshal(b, &list); err != nil {
 		return nil, fmt.Errorf("%s: %s isn't a list: %v", a.t.name, path, err)
 	}

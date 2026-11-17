@@ -16,7 +16,7 @@ func TestConnectionsApplied(t *testing.T) {
 	for _, id := range []string{"sonarr", "radarr", "lidarr", "readarr"} {
 		c, _ := cat.Get(id)
 		for _, n := range c.Needs {
-			want := map[string]string{"download-client": "arr-download-client", "indexers": "prowlarr-arr-app"}[n.Kind]
+			want := map[string]string{"download-client": "arr-download-client", "indexers": "prowlarr-arr-app", "media-library": "arr-media-server-rescan"}[n.Kind]
 			if n.Protocol == "deluge" || n.Protocol == "sabnzbd" || n.Protocol == "nzbget" {
 				want = "arr-download-client-by-hand"
 			}

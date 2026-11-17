@@ -65,6 +65,25 @@ type Login struct {
 	Where  string `json:"where"`            // where the person makes or finds the key, in the program's own words
 	Base   string `json:"base,omitempty"`   // the API's base path, put before an api-ensure step's paths (/api/v3)
 	Secret string `json:"secret,omitempty"` // a generated secret option that is the key, passed to the program at install
+
+	// Session signs in with a user and password when HEMB has no key yet (Jellyfin before its API key exists):
+	// the token from the answer is used as the key for that run. A step's save can then keep a real key.
+	Session *Session `json:"session,omitempty"`
+}
+
+// Session is a sign-in call that answers with a token.
+type Session struct {
+	Path   string `json:"path"`             // the sign-in call, from the program's root (/Users/AuthenticateByName)
+	Body   string `json:"body"`             // JSON; {secret:consumer.<option>} for the password
+	Header string `json:"header,omitempty"` // the login header's value for the sign-in itself (Jellyfin: the client's name)
+	Token  string `json:"token"`            // the answer's field holding the token (AccessToken)
+}
+
+// Unless skips a step when the program already says it's done: a GET of url whose JSON field equals a value.
+type Unless struct {
+	URL    string `json:"url"`
+	Field  string `json:"field"`
+	Equals string `json:"equals"`
 }
 
 // Network is how a component's container reaches the home network. Bridge (the default) publishes only the
@@ -211,6 +230,11 @@ type Step struct {
 	Delete     string            `json:"delete,omitempty"`     // where to delete it, when it isn't DELETE collection/{id}
 	Test       string            `json:"test,omitempty"`       // the program's own test call for the object (*arr: /downloadclient/test)
 	Absent     bool              `json:"absent,omitempty"`     // make sure it doesn't exist (undo)
+	Items      string            `json:"items,omitempty"`      // the answer's field holding the list, when it isn't a bare list (Jellyfin: Items)
+	Save       map[string]string `json:"save,omitempty"`       // secret option (or login) <- field of the object, kept beside the config
+
+	// http: skip the call when the program already says it's done (a first-run wizard that's complete).
+	Unless *Unless `json:"unless,omitempty"`
 }
 
 // SelfChecking says whether every step HEMB carries out is an api-ensure step: those check before they change
@@ -431,8 +455,20 @@ func (cat *Catalog) Validate() []error {
 				bad(c, "%s: api-ensure on %s needs a login in its manifest (how HEMB uses its API)", where, c.ID)
 			}
 		}
-		if s.Verb != "api-ensure" && (s.On != "" || s.Collection != "" || len(s.Match) > 0 || s.Schema != "" || s.Test != "" || s.Absent) {
-			bad(c, "%s: on, collection, match, schema, test and absent are for api-ensure steps", where)
+		if s.Verb != "api-ensure" && (s.On != "" || s.Collection != "" || len(s.Match) > 0 || s.Schema != "" || s.Test != "" || s.Absent || s.Items != "" || len(s.Save) > 0) {
+			bad(c, "%s: on, collection, match, schema, test, absent, items and save are for api-ensure steps", where)
+		}
+		if s.Unless != nil && (s.Verb != "http" || s.Unless.URL == "" || s.Unless.Field == "") {
+			bad(c, "%s: unless is for http steps, with a url and a field", where)
+		}
+		for name := range s.Save {
+			ok := name == "login" && c.Login != nil
+			for _, o := range c.Options {
+				ok = ok || (o.Name == name && o.Type == "secret")
+			}
+			if !ok || s.On == "provider" {
+				bad(c, "%s: save %q must name one of %s's secret options, or login", where, name, c.ID)
+			}
 		}
 		if s.Once && s.Verb != "template" {
 			bad(c, "%s: once is for template steps", where)
@@ -500,6 +536,9 @@ func (cat *Catalog) Validate() []error {
 			}
 			if l.Format != "" && !strings.Contains(l.Format, "{key}") {
 				bad(c, "login: format must contain {key}")
+			}
+			if ss := l.Session; ss != nil && (!strings.HasPrefix(ss.Path, "/") || ss.Body == "" || ss.Token == "") {
+				bad(c, "login: session needs a path, a body and the token field")
 			}
 			if l.Base != "" && !strings.HasPrefix(l.Base, "/") {
 				bad(c, "login: base must start with /")
