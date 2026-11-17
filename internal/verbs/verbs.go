@@ -265,8 +265,15 @@ func (r *Runner) Target(s catalog.Step, vars map[string]string) probe.Target {
 	if port == "" {
 		port = vars["port"]
 	}
-	return probe.Target{Kind: s.Probe, Host: host, Port: port, Path: x(s.Path), Domain: s.Domain, HA: r.HA,
-		User: vars["mqtt_user"], Password: vars["mqtt_password"]}
+	path, scheme := x(s.Path), ""
+	if s.Host == "" { // the node itself: reach it the way its url says (https, a base path behind a proxy)
+		scheme = vars["scheme"]
+		if s.Probe == "http" {
+			path = vars["base_path"] + "/" + strings.TrimPrefix(path, "/")
+		}
+	}
+	return probe.Target{Kind: s.Probe, Host: host, Port: port, Path: path, Domain: s.Domain, HA: r.HA,
+		User: vars["mqtt_user"], Password: vars["mqtt_password"], Scheme: scheme}
 }
 
 func writeIfChanged(path, content string, mode os.FileMode) error {

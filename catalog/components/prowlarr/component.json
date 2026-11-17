@@ -40,6 +40,11 @@
   "settings": {
     "url": "http://{host}:9696/"
   },
+  "login": {
+    "header": "X-Api-Key",
+    "path": "/api/v1/system/status",
+    "where": "Prowlarr: Settings > General > Security > API Key"
+  },
   "identify": {
     "probe": "http",
     "path": "/",

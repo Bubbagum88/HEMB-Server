@@ -13,7 +13,10 @@ hemb setup         start here: asks what the situation is (fresh install, existi
                    mesh, something else), what the network looks like and which networks to look on,
                    and what devices are in the home. It never scans a network it wasn't told about.
 hemb scan          find what's already running on the networks you listed
-hemb add <id>      add a program and answer its install options (folders, graphics, VPN, accounts)
+hemb add <id>      add a program and answer its install options (folders, graphics, VPN, accounts), or
+                   connect to one that's already running:  hemb add jellyfin https://nas.lan:8920/jellyfin
+hemb login <id>    save a program's API key (Sonarr, Jellyfin, Immich...) so HEMB can use its API; checked
+                   by hemb check
 hemb options <id>  see or change them later:  hemb options plex gpu=intel-amd
 hemb stacks        Docker Compose projects already on this machine and the programs HEMB knows in them;
                    --adopt connects HEMB to them, one yes at a time, without changing them

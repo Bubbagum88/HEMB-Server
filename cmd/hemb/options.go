@@ -2,15 +2,19 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
@@ -256,6 +260,8 @@ func cmdAdd(path string, args []string) error {
 	}
 	inst := config.Instance{ID: c.ID}
 	switch {
+	case len(args) > 1 && strings.Contains(args[1], "://"):
+		inst.URL = args[1] // https, another port or a base path: the program's full address
 	case len(args) > 1:
 		inst.Host = args[1]
 	case canInstall(c):
@@ -276,7 +282,14 @@ func cmdAdd(path string, args []string) error {
 	if inst.Install {
 		fmt.Printf("\nAdded %s. sudo hemb apply installs it (on the Linux server); hemb options %s shows every option.\n", c.Name, c.ID)
 	} else {
-		fmt.Printf("\nAdded %s at %s. hemb check tests it.\n", c.Name, inst.Host)
+		where := inst.Host
+		if inst.URL != "" {
+			where = inst.URL
+		}
+		fmt.Printf("\nAdded %s at %s. hemb check tests it.\n", c.Name, where)
+		if c.Login != nil {
+			fmt.Printf("With its API key HEMB can also set it up and check it through its API: hemb login %s\n", c.ID)
+		}
 	}
 	return nil
 }
@@ -288,4 +301,59 @@ func containsStr(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// cmdLogin saves the API key HEMB uses for a program (however it was installed), then tests it.
+//
+//	hemb login <id>            asks for the key
+//	hemb login <id> --forget   deletes the saved key
+func cmdLogin(path string, args []string) error {
+	if len(args) == 0 {
+		return errors.New("which program? hemb login <id>")
+	}
+	cfg, cat, p, r, err := load(path)
+	if err != nil {
+		return err
+	}
+	c, ok := cat.Get(args[0])
+	if !ok {
+		return fmt.Errorf("%s isn't in the catalog", args[0])
+	}
+	if c.Login == nil {
+		return fmt.Errorf("HEMB doesn't use %s's API yet, so there's no login to save", c.Name)
+	}
+	var node *engine.Node
+	for _, n := range p.Nodes {
+		if n.Component.ID == c.ID {
+			node = n
+		}
+	}
+	if node == nil {
+		return fmt.Errorf("%s isn't in this home: hemb add %s first", c.Name, c.ID)
+	}
+	if len(args) > 1 && args[1] == "--forget" {
+		if err := os.Remove(cfg.SecretPath(c.ID, ops.LoginSecret)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		fmt.Printf("Forgot %s's API key.\n", c.Name)
+		return nil
+	}
+	fmt.Printf("%s's API key. Find or make it in %s.\n", c.Name, c.Login.Where)
+	fmt.Printf("(What you type is visible; it's saved only in %s)\n", cfg.SecretPath(c.ID, ops.LoginSecret))
+	key := prompt(bufio.NewReader(os.Stdin), "> ")
+	if key == "" {
+		return errors.New("nothing typed; nothing saved")
+	}
+	if err := cfg.SetSecret(c.ID, ops.LoginSecret, key); err != nil {
+		return err
+	}
+	t, _ := ops.LoginTarget(p, r, node)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	res := probe.Run(ctx, t)
+	fmt.Printf("%s %s\n", mark(res.OK), res.Detail)
+	if !res.OK {
+		return errors.New("saved, but it doesn't work yet")
+	}
+	return nil
 }

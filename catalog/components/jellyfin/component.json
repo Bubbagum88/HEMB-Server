@@ -54,6 +54,12 @@
   "settings": {
     "url": "http://{host}:8096/web/#/dashboard"
   },
+  "login": {
+    "header": "Authorization",
+    "format": "MediaBrowser Token=\"{key}\"",
+    "path": "/System/Info",
+    "where": "Jellyfin: Dashboard > API Keys > + (name it HEMB)"
+  },
   "identify": {
     "probe": "http",
     "path": "/System/Info/Public",

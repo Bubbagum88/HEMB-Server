@@ -39,6 +39,12 @@
   "settings": {
     "url": "http://{host}:9000/admin/site-settings"
   },
+  "login": {
+    "header": "Authorization",
+    "format": "Bearer {key}",
+    "path": "/api/users/self",
+    "where": "Mealie: your profile > API Tokens > Generate"
+  },
   "identify": {
     "probe": "http",
     "path": "/",

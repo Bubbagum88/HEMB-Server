@@ -199,3 +199,24 @@ func TestSecrets(t *testing.T) {
 		t.Error("a secret leaked into hemb.json")
 	}
 }
+
+func TestInstanceURL(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"https://nas.lan:8920/jellyfin": true,
+		"http://192.168.1.20:8989":      true,
+		"nas.lan:8989":                  false,
+		"ftp://nas.lan":                 false,
+		"https://user:pw@nas.lan":       false,
+	} {
+		c := Default()
+		c.Components = []Instance{{ID: "x", URL: url}}
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("%s: valid=%v, err=%v", url, ok, err)
+		}
+	}
+	c := Default()
+	c.Components = []Instance{{ID: "x", URL: "http://nas.lan", Install: true}}
+	if c.Validate() == nil {
+		t.Error("install with a url should be refused")
+	}
+}

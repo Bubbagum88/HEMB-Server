@@ -88,6 +88,9 @@ func cmdStacks(path string, args []string) error {
 		cfg.Components = append(cfg.Components, inst)
 		have[inst.ID] = inst
 		added++
+		if c, _ := cat.Get(o.s.Component); c.Login != nil {
+			fmt.Printf("  Its API key lets HEMB set it up through its API: hemb login %s\n", c.ID)
+		}
 		if c, _ := cat.Get(o.s.Component); len(c.Provides) > 0 && !o.s.HostNet && len(o.s.Ports) == 0 {
 			if _, ok := o.s.Published[c.Provides[0].Port]; !ok {
 				fmt.Printf("  Its port %d isn't published by this container, so check its address: hemb check, and set \"ports\" in hemb.json if it's elsewhere.\n", c.Provides[0].Port)

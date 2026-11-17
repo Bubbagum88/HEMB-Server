@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,7 @@ type Home struct {
 type Instance struct {
 	ID      string            `json:"id"`
 	Host    string            `json:"host,omitempty"`    // empty or "local": this machine
+	URL     string            `json:"url,omitempty"`     // an existing program's full address, when it isn't plain http on its usual port: https://nas.lan:8920/jellyfin
 	Install bool              `json:"install,omitempty"` // HEMB installs it here (otherwise it already exists)
 	Stack   string            `json:"stack,omitempty"`   // the Compose project it runs in, found by hemb stacks: HEMB connects to it and never changes that stack
 	Use     map[string]string `json:"use,omitempty"`     // pick a provider for a need: {"tts": "piper"}
@@ -60,7 +62,19 @@ type Instance struct {
 	Vars    map[string]string `json:"vars,omitempty"`
 }
 
-func (i Instance) Local() bool { return i.Host == "" || i.Host == "local" }
+func (i Instance) Local() bool { return (i.Host == "" || i.Host == "local") && i.URL == "" }
+
+// ParsedURL is the instance's url, or nil when it has none (or it doesn't parse: Validate reports that).
+func (i Instance) ParsedURL() *url.URL {
+	if i.URL == "" {
+		return nil
+	}
+	u, err := url.Parse(i.URL)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	return u
+}
 
 func Default() Config {
 	host, _ := os.Hostname()
@@ -122,6 +136,17 @@ func (c Config) Validate() error {
 		}
 		if in.Install && !in.Local() {
 			errs = append(errs, "component "+in.ID+": install is only for this machine (remove host or install)")
+		}
+		if in.URL != "" {
+			u, err := url.Parse(in.URL)
+			switch {
+			case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "":
+				errs = append(errs, "component "+in.ID+": url must be a full address like https://nas.lan:8920/jellyfin")
+			case in.Install:
+				errs = append(errs, "component "+in.ID+": url is for a program HEMB connects to, not one it installs")
+			case u.User != nil:
+				errs = append(errs, "component "+in.ID+": no login in the url; save it with hemb login "+in.ID)
+			}
 		}
 	}
 	if len(errs) > 0 {

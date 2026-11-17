@@ -216,3 +216,24 @@ func TestGraphicsFromTheHost(t *testing.T) {
 		t.Fatal("warned about graphics on an unread machine")
 	}
 }
+
+func TestExistingProgramByURL(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Build(home(
+		config.Instance{ID: "jellyfin", URL: "https://nas.lan:8920/jellyfin/"},
+		config.Instance{ID: "sonarr", URL: "https://media.example.lan"},
+	), cat, sysinfo.Info{})
+	jf, so := p.Vars(p.Nodes[0], nil, nil), p.Vars(p.Nodes[1], nil, nil)
+	if jf["host"] != "nas.lan" || jf["port"] != "8920" || jf["scheme"] != "https" || jf["base_path"] != "/jellyfin" {
+		t.Errorf("jellyfin vars: host %q port %q scheme %q base %q", jf["host"], jf["port"], jf["scheme"], jf["base_path"])
+	}
+	if so["port"] != "443" || so["base_path"] != "" {
+		t.Errorf("an https url without a port is 443: %q %q", so["port"], so["base_path"])
+	}
+	if p.Nodes[0].Instance.Local() {
+		t.Error("a program with a url is not on this machine")
+	}
+}

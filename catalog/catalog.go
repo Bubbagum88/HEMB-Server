@@ -45,12 +45,22 @@ type Component struct {
 	Install  []Step     `json:"install,omitempty"` // empty: HEMB connects to it but doesn't install it
 	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
 	Settings Settings   `json:"settings,omitempty"`
+	Login    *Login     `json:"login,omitempty"`    // how HEMB signs in to its API (for one HEMB didn't install, too)
 	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
 	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
 	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
 	Notes    string     `json:"notes,omitempty"`
 
 	dir string
+}
+
+// Login is how a program's API takes a key or token, so HEMB can talk to it however it was installed. The
+// key itself is never in the catalog or hemb.json: hemb login <id> saves it beside the config, like a secret.
+type Login struct {
+	Header string `json:"header"`           // the header that carries it: X-Api-Key, Authorization, ...
+	Format string `json:"format,omitempty"` // the header's value, with {key} for the key (default: just the key)
+	Path   string `json:"path"`             // an API call that needs the key: 2xx means the key works
+	Where  string `json:"where"`            // where the person makes or finds the key, in the program's own words
 }
 
 type Requires struct {
@@ -321,12 +331,22 @@ func (cat *Catalog) Validate() []error {
 				bad(c, "identify: no port (set identify.port or a port in provides)")
 			}
 		}
+		if l := c.Login; l != nil {
+			if l.Header == "" || !strings.HasPrefix(l.Path, "/") || l.Where == "" {
+				bad(c, "login: header, path (starting with /) and where are required")
+			}
+			if l.Format != "" && !strings.Contains(l.Format, "{key}") {
+				bad(c, "login: format must contain {key}")
+			}
+		}
 		seenOpt := map[string]bool{}
 		for _, o := range c.Options {
 			where := "option " + o.Name
 			switch {
 			case !optName.MatchString(o.Name):
 				bad(c, "%s: name must be lowercase letters, digits and _", where)
+			case o.Name == "login":
+				bad(c, "%s: login is reserved for the API key hemb login saves", where)
 			case seenOpt[o.Name]:
 				bad(c, "%s: listed twice", where)
 			case !OptionTypes[o.Type]:

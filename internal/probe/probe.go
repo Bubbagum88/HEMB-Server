@@ -32,6 +32,9 @@ type Target struct {
 	Password string // mqtt
 	Domain   string // ha-entry
 	HA       *ha.Client
+	Scheme   string            // http: "http" (default) or "https"
+	Header   map[string]string // http: sent with the request (a login)
+	Login    bool              // http: only a 2xx answer counts (the request carries a login to test)
 }
 
 func Run(ctx context.Context, t Target) Result {
@@ -76,13 +79,30 @@ func tcp(ctx context.Context, t Target) Result {
 }
 
 func httpProbe(ctx context.Context, t Target) Result {
-	u := fmt.Sprintf("http://%s/%s", net.JoinHostPort(t.Host, t.Port), strings.TrimPrefix(t.Path, "/"))
+	scheme := t.Scheme
+	if scheme == "" {
+		scheme = "http"
+	}
+	u := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(t.Host, t.Port), strings.TrimPrefix(t.Path, "/"))
 	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+	for k, v := range t.Header {
+		req.Header.Set(k, v)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return Result{Detail: friendly(err)}
 	}
 	resp.Body.Close()
+	if t.Login {
+		switch {
+		case resp.StatusCode >= 200 && resp.StatusCode < 300:
+			return Result{OK: true, Detail: fmt.Sprintf("login works (%d)", resp.StatusCode)}
+		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+			return Result{Detail: fmt.Sprintf("the saved key was refused (%d): make a new one and save it again", resp.StatusCode)}
+		default:
+			return Result{Detail: fmt.Sprintf("the API answered %d, not the page it should have", resp.StatusCode)}
+		}
+	}
 	if resp.StatusCode >= 500 {
 		return Result{Detail: fmt.Sprintf("web page answers with an error (%d)", resp.StatusCode)}
 	}
