@@ -18,6 +18,23 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/deluge"
+      ]
+    },
+    {
+      "verb": "template",
+      "file": "hemb-login.py",
+      "dest": "{data_dir}/deluge/hemb-login.py"
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -26,11 +43,6 @@
       "probe": "http",
       "path": "/",
       "timeout": 300
-    },
-    {
-      "verb": "manual",
-      "url": "http://{host}:{port}/",
-      "text": "Open Deluge; the first password is deluge, so change it (Preferences > Interface). Under Preferences > Network set the incoming port to {torrent_port}, and under Downloads save to /data/downloads."
     }
   ],
   "check": {
@@ -55,7 +67,15 @@
       "type": "number",
       "default": "6882",
       "help": "qBittorrent uses 6881; keep them different if both are installed."
+    },
+    {
+      "name": "web_password",
+      "label": "Deluge web password",
+      "type": "secret",
+      "env": "DELUGE_WEB_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes it and sets it before Deluge first starts, and gives it to Sonarr, Radarr and Lidarr when it connects them. It's kept in secrets/deluge.web_password beside hemb.json."
     }
   ],
-  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
+  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. HEMB sets the web password before the first start (a one-off python:3-alpine container writes its salted hash into web.conf) and, only when there is no core.conf yet, the download folder (/data/downloads/torrents), the incoming port and the Label plugin. Home Assistant's Deluge integration talks to the daemon (port 58846, the daemon's own auth file), not the web page, so it stays a manual step for now."
 }

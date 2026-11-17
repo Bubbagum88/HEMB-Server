@@ -262,4 +262,5 @@ so HEMB never removes them.
 | Immich's first admin by its sign-up call and its API key (session token in its own header, `login.session.token_header`); Home Assistant's Immich integration with the key; PhotoPrism reads originals read-only and indexes them daily by itself; Jellyfin gets a Home videos library | done |
 | Home Assistant's Sonarr, Radarr (API keys), qBittorrent (HEMB's login) and CalDAV on Radicale (the calendar login) integrations get the credentials HEMB holds; config-flow sections are filled; a link step's `when` can name the provider (`provider.id=radicale`) | done |
 | NZBGet: *arr apps add it by API with the login set at install (`arr-download-client`), and Home Assistant's NZBGet integration gets that login | done |
+| Deluge: HEMB sets the web password (and, on a first start, the download folder, port and Label plugin) before it starts; *arr apps add it by API | done |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |
