@@ -19,6 +19,7 @@ import (
 // socketUsers lists the components allowed to read the Docker socket, and why. Read access to the socket can
 // still see every container's settings (including environment variables), so the list stays short.
 var socketUsers = map[string]string{
+	"diun":    "reads which images the running containers use, to say when a new version is out; it never changes them",
 	"glances": "shows each container's CPU and memory use; read-only",
 }
 

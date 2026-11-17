@@ -1,0 +1,80 @@
+{
+  "id": "diun",
+  "name": "Diun",
+  "category": "system",
+  "what": "Tells you when a new version of an app is out (in Home Assistant or on your phone through ntfy). It only sends a notice: it never updates anything, so updates stay your choice",
+  "homepage": "https://crazymax.dev/diun/",
+  "requires": {
+    "ram_mb": 30,
+    "docker": true
+  },
+  "options": [
+    {
+      "name": "notify",
+      "label": "Where should update notices go?",
+      "type": "choice",
+      "choices": ["home-assistant", "ntfy"],
+      "default": "home-assistant",
+      "overlay": {
+        "home-assistant": "compose.notify-ha.yaml",
+        "ntfy": "compose.notify-ntfy.yaml"
+      },
+      "help": "home-assistant: a Home Assistant automation that starts from a webhook shows each notice. ntfy: a push notice on your phone through an ntfy server."
+    },
+    {
+      "name": "ha_webhook_id",
+      "label": "Home Assistant webhook ID for update notices",
+      "type": "secret",
+      "env": "DIUN_HA_WEBHOOK_ID",
+      "required": true,
+      "when": "notify=home-assistant",
+      "help": "In Home Assistant, create an automation whose trigger is Webhook; it shows a webhook ID. Paste that ID here. Anyone with the ID can send that automation a notice, so it's kept like a password."
+    },
+    {
+      "name": "ntfy_server",
+      "label": "ntfy server",
+      "type": "text",
+      "default": "https://ntfy.sh",
+      "when": "notify=ntfy",
+      "help": "https://ntfy.sh is the free public server; your own ntfy server works too."
+    },
+    {
+      "name": "ntfy_topic",
+      "label": "ntfy topic",
+      "type": "secret",
+      "env": "DIUN_NOTIF_NTFY_TOPIC",
+      "required": true,
+      "when": "notify=ntfy",
+      "help": "A long, hard-to-guess topic name, subscribed to in the ntfy phone app. On the public server anyone who knows the topic can read it, so it's kept like a password."
+    },
+    {
+      "name": "schedule",
+      "label": "When to look for new versions (cron)",
+      "type": "text",
+      "default": "0 */6 * * *",
+      "advanced": true,
+      "help": "Every six hours by default. Diun only reads registries; it never pulls or restarts anything."
+    }
+  ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "manual",
+      "when": "notify=home-assistant",
+      "url": "{ha_url}/config/automation/dashboard",
+      "text": "In Home Assistant, open the automation you made with the Webhook trigger (the one whose webhook ID you gave HEMB) and add an action: Notifications > Send a persistent notification. In the message, trigger.json.image is the app's image and trigger.json.status is new or update. Save it. Diun sends a notice there whenever an app has a new version; it never updates anything itself."
+    },
+    {
+      "verb": "manual",
+      "when": "notify=ntfy",
+      "url": "https://docs.ntfy.sh/subscribe/phone/",
+      "text": "Install the ntfy app on your phone and subscribe to your topic on {ntfy_server}. Diun sends a notice there whenever an app has a new version; it never updates anything itself."
+    }
+  ],
+  "settings": {
+    "note": "Diun has no web page. Its settings are the options above (hemb options diun), and it logs each check: docker logs hemb-diun-diun-1."
+  }
+}

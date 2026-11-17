@@ -41,7 +41,7 @@ needs nobody can meet), and CI runs it on every push.
     - `secret` with `env`: never in a template, `hemb.json` or the repo. It's kept in `secrets/<id>.<name>` beside
       the config and handed to Compose in a `.env` file (mode 0600); the compose file reads `${ENV}`.
       `"generate": true` makes a random one on first install (database passwords) and never changes it.
-    - `when: "vpn=true"` asks it only when another option has that value; `advanced` skips it during setup.
+    - `when: "vpn=true"` asks it only when another option has that value (and a `required` secret is only required then); `advanced` skips it during setup.
     - `required` on a secret the person sets (a login password): `apply` waits with a "needs you" step until it's set.
 11. **Folder layout**: download clients and the *arr apps mount `{library_root}:/data`, so the library is
     `/data/media` and downloads `/data/downloads` inside every container (moves become instant renames and

@@ -137,14 +137,15 @@ integrations. The only API HEMB talks to directly is Home Assistant's setup flow
 | Home | Mealie, Tandoor, Grocy, Radicale (calendars), Syncthing |
 | Files | Nextcloud |
 | Backup | Backrest (restic), Duplicati |
-| System | Glances |
+| System | Glances, Diun (update notices only) |
 
-Every one can be **found** on the network by `hemb scan` and checked by `hemb check`. **45 can be installed** with
+Every one can be **found** on the network by `hemb scan` and checked by `hemb check`, except Diun, which has no
+network port (Docker's health check covers it). **46 can be installed** with
 their options, most popular first: Jellyfin, Plex, Immich, Sonarr, Radarr, Prowlarr, qBittorrent (optionally behind a
 WireGuard VPN), Seerr, Navidrome, Audiobookshelf, Bazarr, Lidarr, SABnzbd, Tautulli, Kavita, Calibre-Web, Tdarr; then
 Emby, Nextcloud, PhotoPrism, Transmission, Deluge, NZBGet, Komga, Lyrion, Jellystat, Tandoor, ErsatzTV, Tvheadend,
 Unmanic, Ombi, gonic, Owncast, Duplicati, Grocy, Gerbera; plus the voice pieces, Music Assistant, Mealie, Radicale,
-Syncthing, Backrest and Glances. Connect-only (HEMB finds and checks them but doesn't install them): Home Assistant,
+Syncthing, Backrest, Glances and Diun. Connect-only (HEMB finds and checks them but doesn't install them): Home Assistant,
 Mosquitto (a Home Assistant add-on), the Echo and its bridge, Kodi (a player app), Snapcast, Mopidy, MPD, OwnTone and
 MiniDLNA (no official container image), Tunarr, and Readarr (retired in 2025).
 

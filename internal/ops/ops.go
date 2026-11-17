@@ -45,13 +45,13 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 				emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
 			}
 		}
-		if missing := missingSecrets(p.Cfg, n.Component); len(missing) > 0 {
+		vars := p.Vars(n, nil, nil)
+		if missing := missingSecrets(p.Cfg, n.Component, vars); len(missing) > 0 {
 			emit(StepResult{n.Component.ID, "install", verbs.Outcome{Status: verbs.Manual,
 				Detail: "waiting for: " + strings.Join(missing, ", "),
 				Text:   "Set it, then run apply again: hemb options " + n.Component.ID + " " + missing[0] + "=..."}})
 			continue
 		}
-		vars := p.Vars(n, nil, nil)
 		for i, s := range n.Component.Install {
 			if !s.Applies(vars) {
 				continue
@@ -240,11 +240,12 @@ func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.
 	return rs
 }
 
-// missingSecrets lists required secrets the person hasn't set yet.
-func missingSecrets(cfg config.Config, c catalog.Component) []string {
+// missingSecrets lists required secrets the person hasn't set yet, among those their answers ask for (a secret
+// with when: notify=ntfy is only required when notify is ntfy).
+func missingSecrets(cfg config.Config, c catalog.Component, vars map[string]string) []string {
 	var out []string
 	for _, o := range c.Options {
-		if o.Type == "secret" && o.Required {
+		if o.Type == "secret" && o.Required && o.Applies(vars) {
 			if _, ok := cfg.Secret(c.ID, o.Name); !ok {
 				out = append(out, o.Name)
 			}
