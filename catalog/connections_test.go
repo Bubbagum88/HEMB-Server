@@ -217,3 +217,30 @@ func TestAPIEnsureRules(t *testing.T) {
 		t.Errorf("derived undo: %+v (link must stay unchanged: %+v)", u, n.Link[0])
 	}
 }
+
+// Home Assistant's integrations for programs whose login HEMB holds get that login, so they connect without a
+// person typing a key or password into Home Assistant.
+func TestHALinksCarryCredentials(t *testing.T) {
+	cat, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ha, _ := cat.Get("home-assistant")
+	want := map[string]string{"sonarr": "api_key", "radarr": "api_key", "qbittorrent": "password", "jellyfin": "password",
+		"mealie": "api_token", "immich": "api_key", "caldav": "password"}
+	for _, n := range ha.Needs {
+		for _, s := range n.Link {
+			field, ok := want[s.Domain]
+			if !ok || s.When == "provider.id!=radicale" {
+				continue
+			}
+			if !strings.HasPrefix(s.Data[field], "{secret:provider.") {
+				t.Errorf("home-assistant %s link: %s is %q, want a secret HEMB holds", s.Domain, field, s.Data[field])
+			}
+			delete(want, s.Domain)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("no Home Assistant link for %v", want)
+	}
+}

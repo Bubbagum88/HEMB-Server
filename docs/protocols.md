@@ -152,6 +152,22 @@ These programs share default ports, so a port alone never identifies anything:
 - **9090**: Kodi's JSON-RPC TCP port and Lyrion's CLI.
 - **10300**: wyoming-whisper and the echo-stt bridge (the Wyoming `info` answer tells them apart).
 
+## Home Assistant config-flow fields HEMB fills
+
+Read from each integration's `config_flow.py` (HA core, dev branch, 2026-11-17). HEMB fills a form's fields by
+name, and a section's fields (Sonarr's collapsed "more options") from the same data; anything it doesn't send keeps
+HA's default.
+
+| Integration | User step fields |
+|---|---|
+| `sonarr` | `url`, `api_key`; section `more_options` with `verify_ssl` (default false) |
+| `radarr` | `url` (default `http://127.0.0.1:7878`), `api_key` (optional: without it HA looks for Radarr on the network), `verify_ssl` |
+| `qbittorrent` | `url`, `username`, `password`, `verify_ssl` (default true) |
+| `caldav` | `url`, `username`, `password` (default ""), `verify_ssl` (default true) |
+| `jellyfin` | `url`, `username`, `password` |
+| `mealie` | `host` (a URL), `api_token`, `verify_ssl`; Mealie v3.2.0 or newer |
+| `immich` | `url`, `api_key`, `verify_ssl` |
+
 ## Gotchas found
 
 - **Localhost-only by default:** Mopidy's HTTP server and native (non-Docker) Audiobookshelf. A scan won't

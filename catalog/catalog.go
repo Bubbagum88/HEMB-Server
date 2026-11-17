@@ -221,7 +221,7 @@ type Step struct {
 	Path    string            `json:"path,omitempty"`    // http probe path
 	Timeout int               `json:"timeout,omitempty"` // seconds
 	Text    string            `json:"text,omitempty"`    // manual: what the person does; run: what to do when the command fails
-	When    string            `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp")
+	When    string            `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp"); in a link, also "provider.id=radicale"
 	Once    bool              `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
 
 	// api-ensure: make sure one named object exists in a program, through its own API (see APP_STANDARD.md).
@@ -480,12 +480,14 @@ func (cat *Catalog) Validate() []error {
 		if s.When != "" {
 			cond := strings.Replace(s.When, "!=", "=", 1)
 			on, val, ok := strings.Cut(cond, "=")
-			known := false
+			// a link step can also depend on which program is the provider: "provider.id=radicale"
+			_, isComponent := cat.Get(val)
+			known := on == "provider.id" && isComponent
 			for _, o := range c.Options {
 				known = known || o.Name == on
 			}
 			if !ok || val == "" || !known {
-				bad(c, "%s: when must name one of the component's options and a value, like backup_target=usb", where)
+				bad(c, "%s: when must name one of the component's options and a value, like backup_target=usb, or provider.id and a program", where)
 			}
 		}
 	}
