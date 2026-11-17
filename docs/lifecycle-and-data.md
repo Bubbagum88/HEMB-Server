@@ -52,7 +52,7 @@ Checked against `main` on 2026-11-17.
 ### Updating
 
 - There is no update step. `up -d` uses Compose's default pull behavior ("missing"), so an image already on the
-  machine is reused forever. 42 of the 45 compose files use `:latest` or no tag for their main image, so two machines installed a month apart run
+  machine is reused forever. 42 of the 45 compose files have at least one image on `:latest` or with no tag, so two machines installed a month apart run
   different versions, and neither ever moves on.
 - The research recommends an image lock file, a per-app update policy and a snapshot and roll-back pipeline
   ([research §5–6](research/app-operations-2026-11-16.md#5-applying-a-change-safely-reload-versus-restart)); none of
