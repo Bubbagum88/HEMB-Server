@@ -79,7 +79,7 @@ needs nobody can meet), and CI runs it on every push.
     works. Verify the header and path in the program's API docs (protocols.md). `base` is the API's base path
     (`/api/v3`) that `api-ensure` steps' paths go under; `secret` names a generated secret option that *is* the key,
     passed to the program at install (the *arr apps' `<APP>__AUTH__APIKEY`), so HEMB can use the API with no
-    `hemb login`. `session` (`path`, `body`, `header`, `token`) signs in with a user and password HEMB set when it
+    `hemb login`. `session` (`path`, `body`, `header`, `token`, and `token_header` when the session token goes in another header than the key) signs in with a user and password HEMB set when it
     has no key yet, as Jellyfin does with the admin it made in its first run, or with the program's documented
     first-start account (Mealie). `body` is JSON, or form fields (`username=...&password=...`) for a web-form
     sign-in.

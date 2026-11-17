@@ -355,8 +355,8 @@
           "verb": "ha-integration",
           "domain": "immich",
           "data": {
-            "host": "{provider.host}",
-            "port": "{provider.port}"
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.login}"
           }
         }
       ],

@@ -30,7 +30,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open PhotoPrism, log in as admin with the password you set, and start indexing under Library > Index."
+      "text": "Open PhotoPrism and log in as admin with the password you set. It reads your photos folder without changing it, and indexes new photos by itself once a day; to see them sooner, use Library > Index > Start."
     }
   ],
   "check": {
@@ -54,6 +54,17 @@
       "label": "Your photos and videos folder (PhotoPrism reads it; it doesn't move files)",
       "type": "path",
       "default": "{media_dir}/photos"
+    },
+    {
+      "name": "allow_uploads",
+      "label": "Let PhotoPrism add files to the photos folder",
+      "type": "bool",
+      "default": "false",
+      "help": "Off: PhotoPrism only reads your photos, so it can't change or delete an original. On: uploads and imports in PhotoPrism's page write into the folder.",
+      "advanced": true,
+      "overlay": {
+        "true": "compose.uploads.yaml"
+      }
     },
     {
       "name": "admin_password",
@@ -80,5 +91,5 @@
       "help": "HEMB makes a random one; you never need to type it."
     }
   ],
-  "notes": "Two containers: PhotoPrism and MariaDB. Indexing a big library takes hours on a slow CPU."
+  "notes": "Two containers: PhotoPrism and MariaDB. Indexing a big library takes hours on a slow CPU. The originals folder is mounted read-only with PHOTOPRISM_READONLY on (allow_uploads turns both off), and PHOTOPRISM_INDEX_SCHEDULE indexes it once a day. Its own thumbnails, sidecars and database stay in {data_dir}/photoprism."
 }

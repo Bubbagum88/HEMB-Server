@@ -516,3 +516,101 @@ func TestSessionBodyForm(t *testing.T) {
 		t.Fatalf("json: %q %q", body, ct)
 	}
 }
+
+// fakeImmich answers like Immich: sign-up only until there's an admin, session tokens in x-immich-session-token,
+// API keys in x-api-key, and a new key's secret only in the create answer.
+type fakeImmich struct {
+	admin, pw string
+	keys      []string
+	calls     []string
+}
+
+func (f *fakeImmich) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+	var in map[string]any
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&in)
+	}
+	signedIn := r.Header.Get("x-immich-session-token") == "session-1" || r.Header.Get("x-api-key") == "key-1"
+	switch {
+	case r.URL.Path == "/api/server/config":
+		fmt.Fprintf(w, `{"isInitialized": %v}`, f.admin != "")
+	case r.Method == "POST" && r.URL.Path == "/api/auth/admin-sign-up":
+		if f.admin != "" {
+			w.WriteHeader(400)
+			return
+		}
+		f.admin, f.pw = in["email"].(string), in["password"].(string)
+		w.WriteHeader(201)
+	case r.Method == "POST" && r.URL.Path == "/api/auth/login":
+		if f.admin == "" || in["email"] != f.admin || in["password"] != f.pw {
+			w.WriteHeader(401)
+			return
+		}
+		fmt.Fprint(w, `{"accessToken": "session-1"}`)
+	case !signedIn:
+		w.WriteHeader(401)
+	case r.Method == "GET" && r.URL.Path == "/api/api-keys":
+		var list []string
+		for i, n := range f.keys {
+			list = append(list, fmt.Sprintf(`{"id": "k%d", "name": %q, "permissions": ["all"]}`, i, n))
+		}
+		fmt.Fprintf(w, "[%s]", strings.Join(list, ","))
+	case r.Method == "POST" && r.URL.Path == "/api/api-keys":
+		if p, _ := in["permissions"].([]any); len(p) != 1 || p[0] != "all" {
+			w.WriteHeader(400)
+			return
+		}
+		f.keys = append(f.keys, in["name"].(string))
+		w.WriteHeader(201)
+		fmt.Fprint(w, `{"id": "k0", "name": "HEMB", "secret": "key-1", "apiKey": {"id": "k0", "name": "HEMB"}}`)
+	default:
+		w.WriteHeader(404)
+	}
+}
+
+func TestImmichFirstRun(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, _ := cat.Get("immich")
+	f := &fakeImmich{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	saved := map[string]string{}
+	r := &Runner{SaveSecret: func(c, name, v string) error { saved[c+"."+name] = v; return nil }}
+	newVars := func() map[string]string {
+		l := im.Login
+		v := map[string]string{"host": host, "port": port, "scheme": "http", "admin_email": "admin@example.com",
+			engine.SecretKey("secret:consumer.admin_password"): "pw-123",
+			"login.header": l.Header, "login.base": l.Base, "login.session.path": l.Session.Path, "login.session.body": l.Session.Body,
+			"login.session.token": l.Session.Token, "login.session.token_header": l.Session.TokenHeader}
+		if k, ok := saved["immich.login"]; ok {
+			v[engine.SecretKey("login.key")] = k
+		}
+		return v
+	}
+	run := func() {
+		for _, s := range im.Install {
+			if s.Verb != "http" && s.Verb != "api-ensure" {
+				continue
+			}
+			if o := r.Run(context.Background(), im, s, newVars()); o.Status != Done {
+				t.Fatalf("%s %s: %+v (calls %v)", s.Verb, s.URL+s.Collection, o, f.calls)
+			}
+		}
+	}
+	run()
+	if f.admin != "admin@example.com" || f.pw != "pw-123" || saved["immich.login"] != "key-1" || len(f.keys) != 1 {
+		t.Fatalf("first run: admin %q, saved %v, keys %v", f.admin, saved, f.keys)
+	}
+	f.calls = nil
+	run()
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "POST") {
+			t.Fatalf("second run changed something or signed in: %v", f.calls)
+		}
+	}
+}

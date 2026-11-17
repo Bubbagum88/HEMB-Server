@@ -45,9 +45,33 @@
       "timeout": 600
     },
     {
+      "verb": "http",
+      "method": "POST",
+      "url": "http://{host}:{port}/api/auth/admin-sign-up",
+      "body": "{\"email\": \"{admin_email}\", \"password\": \"{secret:consumer.admin_password}\", \"name\": \"Admin\"}",
+      "unless": {
+        "url": "http://{host}:{port}/api/server/config",
+        "field": "isInitialized",
+        "equals": "true"
+      }
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/api-keys",
+      "match": {
+        "name": "HEMB"
+      },
+      "body": "{\"permissions\": [\"all\"]}",
+      "save": {
+        "login": "secret"
+      },
+      "url": "http://{host}:{port}/user-settings",
+      "text": "HEMB couldn't sign in to Immich with its own admin (Immich was already set up), or its old HEMB key is lost. In Immich: Account Settings > API Keys: delete any key named HEMB, make a new one named HEMB with all permissions, and save it with: hemb login immich."
+    },
+    {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Immich and create the admin account, then install the Immich app on your phones and turn on backup. Server address for the app: http://{host}:{port}"
+      "text": "Sign in to Immich as {admin_email} with the password in secrets/immich.admin_password beside hemb.json, and make an account for each person under Administration > Users. Then install the Immich app on each phone and turn on backup. Server address for the app: http://{host}:{port}"
     }
   ],
   "check": {
@@ -61,7 +85,14 @@
   "login": {
     "header": "x-api-key",
     "path": "/api/users/me",
-    "where": "Immich: Account Settings > API Keys > New API Key"
+    "where": "Immich: Account Settings > API Keys > New API Key",
+    "base": "/api",
+    "session": {
+      "path": "/api/auth/login",
+      "body": "{\"email\": \"{admin_email}\", \"password\": \"{secret:consumer.admin_password}\"}",
+      "token": "accessToken",
+      "token_header": "x-immich-session-token"
+    }
   },
   "identify": {
     "probe": "http",
@@ -70,7 +101,7 @@
       "pong"
     ]
   },
-  "notes": "API key in the x-api-key header. /api/server-info/* paths were removed in 1.118. Four containers: server, machine learning, Valkey and Postgres with VectorChord. Keep the database folder ({data_dir}/immich/postgres) on a local disk, not a network share. Old CPUs: confirm on a Core 2 before relying on it.",
+  "notes": "API key in the x-api-key header. /api/server-info/* paths were removed in 1.118. Four containers: server, machine learning, Valkey and Postgres with VectorChord. Keep the database folder ({data_dir}/immich/postgres) on a local disk, not a network share. Old CPUs: confirm on a Core 2 before relying on it. HEMB creates the first admin through Immich's own sign-up call (only allowed while there is no admin; GET /api/server/config says isInitialized), signs in as that admin once, and makes an API key named HEMB, which it keeps as Immich's login and gives to Home Assistant. The upload folder is Immich's own working store; the family's read-only originals become an Immich external library with the folder roles (docs/lifecycle-and-data.md).",
   "options": [
     {
       "name": "photos_dir",
@@ -96,6 +127,22 @@
       "env": "DB_PASSWORD",
       "generate": true,
       "help": "HEMB makes a random one; you never need to type it."
+    },
+    {
+      "name": "admin_email",
+      "label": "Immich admin email",
+      "type": "text",
+      "default": "admin@example.com",
+      "help": "HEMB creates this admin account in Immich's first run. You sign in with it; it doesn't have to be a real address.",
+      "advanced": true
+    },
+    {
+      "name": "admin_password",
+      "label": "Immich admin password",
+      "type": "secret",
+      "env": "IMMICH_ADMIN_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one and keeps it in its secrets folder; you sign in with it."
     }
   ]
 }

@@ -86,7 +86,7 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
 | Setup | 12 | 35 | 0 | 11 |
-| Settings | 0 | 20 | 29 | 9 |
+| Settings | 0 | 20 | 28 | 10 |
 | API | 1 | 0 | 39 | 18 |
 | Removal | 0 | 46 | 0 | 0 |
 | Integration | 17 | 8 | 14 | 19 |
@@ -133,8 +133,8 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 | gonic (`gonic`) | music | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 7/15 |
 | Lyrion Music Server (`lyrion`) | music | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 8/15 |
 | Navidrome (`navidrome`) | music | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 7/15 |
-| Immich (`immich`) | photos | 1 · first run by hand | 2 · 3 options | 3 · signs in (x-api-key) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 10/15 |
-| PhotoPrism (`photoprism`) | photos | 1 · first run by hand | 2 · 4 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 9/15 |
+| Immich (`immich`) | photos | 1 · first run by hand | 3 · 5 options, API | 3 · signs in (x-api-key) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 11/15 |
+| PhotoPrism (`photoprism`) | photos | 1 · first run by hand | 2 · 5 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 9/15 |
 | ErsatzTV (`ersatztv`) | tv | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 7/15 |
 | Tunarr (`tunarr`) | tv | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 1 · 0 of 2 auto | 4/12 |
 | Tvheadend (`tvheadend`) | tv | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
@@ -238,10 +238,10 @@ Programs that most others depend on come first (connections, either side), then 
 31. [Audiobookshelf](#audiobookshelf): 8/15, 1 connection
 32. [Nextcloud](#nextcloud): 9/15, 1 connection
 33. [PhotoPrism](#photoprism): 9/15, 1 connection
-34. [Immich](#immich): 10/15, 1 connection
-35. [Glances](#glances): 10/15, 1 connection
-36. [Mealie](#mealie): 11/15, 1 connection
-37. [Radicale](#radicale): 11/15, 1 connection
+34. [Glances](#glances): 10/15, 1 connection
+35. [Mealie](#mealie): 11/15, 1 connection
+36. [Radicale](#radicale): 11/15, 1 connection
+37. [Immich](#immich): 11/15, 1 connection
 38. [Rooted Echo Dot](#echo-dot): 9/12, 1 connection
 39. [openWakeWord](#wyoming-openwakeword): 12/15, 1 connection
 40. [Piper](#wyoming-piper): 12/15, 1 connection
@@ -648,8 +648,7 @@ Variations:
 <a id="immich"></a>`immich` · service · photos · Photo and video backup from phones, with face and search features (self-hosted Google Photos)
 
 Gaps:
-- Setup: first run by hand: "Open Immich and create the admin account, then install the Immich app on your phones and turn on backup."
-- Settings: HEMB doesn't change settings in the running program yet.
+- Setup: first run by hand: "Sign in to Immich as {admin_email} with the password in secrets/immich.admin_password beside hemb.json, and make an account for each person under Administration > Users."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 
 Variations:
@@ -663,13 +662,13 @@ Variations:
 <a id="photoprism"></a>`photoprism` · service · photos · Photo library with automatic tagging, places and faces
 
 Gaps:
-- Setup: first run by hand: "Open PhotoPrism, log in as admin with the password you set, and start indexing under Library > Index."
+- Setup: first run by hand: "Open PhotoPrism and log in as admin with the password you set."
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 
 Variations:
-- Docker, installed by HEMB: yes.
+- Docker, installed by HEMB: yes; extra compose files for allow_uploads (true).
 - Existing Compose stack (hemb stacks): yes, recognized by its image.
 - Existing install elsewhere (by address): HEMB checks it and scan recognizes it.
 - Native install by HEMB: no.
