@@ -43,8 +43,9 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `cmd/hemb/` | commands: `setup`, `scan`, `add`, `options`, `plan`, `check`, `apply`, `serve`, `catalog` |
 | `cmd/catalog-check/` | weekly check that every catalog image and homepage still exists (catalog refresh workflow) |
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
+| `catalog/connections/<id>.json` | connection templates: one per type of connection, copied into every need they match ([docs/APP_STANDARD.md](docs/APP_STANDARD.md)) |
 | `internal/engine` | builds the plan: matches needs to providers, vars (option defaults, secrets), warnings |
-| `internal/verbs` | the eight step verbs; `install` writes compose files, overlays and the `.env` for secrets |
+| `internal/verbs` | the nine step verbs (`apiensure.go`: the generic API verb); `install` writes compose files, overlays and the `.env` for secrets |
 | `internal/probe`, `internal/scan` | protocol checks (http, line, wyoming, mqtt, esphome, ha) and the network scan |
 | `internal/config`, `internal/paths` | `hemb.json`, the `home` answers, secrets beside the config, OS-specific locations |
 | `internal/ops`, `internal/web` | apply/check orchestration and the web page |
