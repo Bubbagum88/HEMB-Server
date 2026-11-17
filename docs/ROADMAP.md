@@ -103,10 +103,17 @@ Goal: HEMB fits into a machine that already runs things, and the real-world test
   the Echo) and for the fresh install on the rebuilt media server, with what to record when something fails.
 - **Catalog refresh job:** a scheduled workflow that checks every image and URL in the catalog and opens an issue
   when one moves.
+- **Take apps down cleanly** ([lifecycle design](lifecycle-and-data.md)): HEMB creates every folder an app mounts,
+  owned by the media user, before the app starts (Docker would make them root-owned); `hemb remove <id>` stops and
+  removes an app's containers while keeping its data; `hemb check` lists HEMB's own leftover stacks; a catalog test
+  rejects named volumes.
+- **Folder roles:** the family's folders (photos, home videos, documents, recipes, contacts, inbox) named once in the
+  config and mounted by role, with Immich's uploads moved out of the shared photos folder.
 
 Done when: on a VM that already runs a Jellyfin stack from another tool, the wizard finds it, leaves it alone
 unless told otherwise, and connects HEMB's other apps to it; the field-test checklist exists and has been dry-run on
-a VM.
+a VM; and on a fresh VM every app's folders are created owned by the media user, and `hemb remove` takes an app's
+containers down with its data kept.
 
 ### Field test, then v0.1.0 (date chosen by isaac)
 
@@ -149,6 +156,10 @@ Goal: fill in the dashboard items left out of PR #1 for lack of data, using Back
 - Drive health and temperature from SMART (smartctl or a Scrutiny component, whichever fits the glue rule better).
 - Home Assistant's own backups pulled through its API rather than copied as files.
 - "Update available" reported by `hemb check` (no automatic updates by default).
+- From the [lifecycle design](lifecycle-and-data.md): Backrest's plan built from the precious folder roles, with
+  database dumps before each backup; pinned image digests and `hemb update` with snapshot and roll back;
+  `hemb purge`, the 30-day trash and `hemb clean`; the read-only family vault (`/srv/family`) with inbox folders,
+  the "To file" card and the scheduled `file` step.
 
 Done when: every backup item in the dashboard design shows real data, and a deliberately broken backup repository
 turns its card red with the right fix.
