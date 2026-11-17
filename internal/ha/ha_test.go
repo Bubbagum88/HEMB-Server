@@ -100,3 +100,20 @@ func TestPingAndEntries(t *testing.T) {
 		t.Fatalf("bad token: %v", err)
 	}
 }
+
+// A section (Sonarr's collapsed "more options") is sent as a nested object filled from the same data, or empty.
+func TestFillFormSections(t *testing.T) {
+	schema := []formField{{Name: "url", Required: true}, {Name: "api_key", Required: true},
+		{Name: "more_options", Required: true, Type: "expandable", Schema: []formField{{Name: "verify_ssl"}}}}
+	got, missing := fillForm(schema, map[string]any{"url": "http://s:8989", "api_key": "k"})
+	if missing != "" || got["url"] != "http://s:8989" || len(got["more_options"].(map[string]any)) != 0 {
+		t.Fatalf("%v %q", got, missing)
+	}
+	got, _ = fillForm(schema, map[string]any{"url": "u", "api_key": "k", "verify_ssl": false})
+	if got["more_options"].(map[string]any)["verify_ssl"] != false {
+		t.Fatalf("section field: %v", got)
+	}
+	if _, missing = fillForm(schema, map[string]any{"url": "u"}); missing != "api_key" {
+		t.Fatalf("missing %q", missing)
+	}
+}

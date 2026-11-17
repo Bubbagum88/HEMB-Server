@@ -103,10 +103,39 @@ type flowResult struct {
 	Reason     string            `json:"reason"`
 	Errors     map[string]string `json:"errors"`
 	Title      string            `json:"title"`
-	DataSchema []struct {
-		Name     string `json:"name"`
-		Required bool   `json:"required"`
-	} `json:"data_schema"`
+	DataSchema []formField       `json:"data_schema"`
+}
+
+// formField is one field of a config-flow form. A section (type "expandable", Sonarr's collapsed "more options")
+// holds fields of its own, sent as a nested object.
+type formField struct {
+	Name     string      `json:"name"`
+	Required bool        `json:"required"`
+	Type     string      `json:"type"`
+	Schema   []formField `json:"schema"`
+}
+
+// fillForm picks the form's fields out of data. A section's fields come from the same data, so a manifest never
+// needs to know how a program's form groups them; a section with nothing to fill is sent empty, and its fields
+// keep their defaults. missing names a required field HEMB has no value for.
+func fillForm(schema []formField, data map[string]any) (fields map[string]any, missing string) {
+	fields = map[string]any{}
+	for _, f := range schema {
+		if f.Type == "expandable" {
+			inner, m := fillForm(f.Schema, data)
+			if m != "" {
+				return nil, m
+			}
+			fields[f.Name] = inner
+			continue
+		}
+		if v, ok := data[f.Name]; ok {
+			fields[f.Name] = v
+		} else if f.Required {
+			return nil, f.Name
+		}
+	}
+	return fields, ""
 }
 
 // ErrNeedsPerson means HA wants something HEMB can't fill in (a login, a choice, a device button):
@@ -132,14 +161,10 @@ func (c *Client) AddIntegration(ctx context.Context, domain string, data map[str
 			}
 			return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant stopped the %s setup: %s", domain, r.Reason)}
 		case "form":
-			fields := map[string]any{}
-			for _, f := range r.DataSchema {
-				if v, ok := data[f.Name]; ok {
-					fields[f.Name] = v
-				} else if f.Required {
-					c.abort(ctx, r.FlowID)
-					return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks for %q, which needs you", domain, f.Name)}
-				}
+			fields, missing := fillForm(r.DataSchema, data)
+			if missing != "" {
+				c.abort(ctx, r.FlowID)
+				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks for %q, which needs you", domain, missing)}
 			}
 			if len(r.Errors) > 0 {
 				c.abort(ctx, r.FlowID)

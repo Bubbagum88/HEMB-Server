@@ -20,7 +20,9 @@ needs nobody can meet), and CI runs it on every push.
    covers the need (an *arr app's download client, its Prowlarr link), that's all: the template supplies the steps.
    Otherwise give `link` steps that connect it (prefer `ha-integration` when Home Assistant has an integration for
    it, otherwise `manual` with the exact settings page), `verify` when the consumer side can be checked, and `undo`
-   when the link is automatic. See [APP_STANDARD.md](APP_STANDARD.md#2-connections-one-template-per-type).
+   when the link is automatic. Give an integration the login HEMB holds for the provider (`{secret:provider.login}`,
+   `{secret:provider.<option>}`, `{provider.opt.<option>}`); when only one provider of that kind has it, a step's
+   `when` can name it (`"when": "provider.id=radicale"`), with a second step for the others. See [APP_STANDARD.md](APP_STANDARD.md#2-connections-one-template-per-type).
 5. **install** (only if HEMB can install it): an `install` step with a `compose.yaml` next to the manifest, then
    `wait-for`, then any `manual` first-run step (create an account, pick folders).
 6. **check**: a probe that proves it's up, in its real protocol when possible (`wyoming`, `mqtt`), else `http`.

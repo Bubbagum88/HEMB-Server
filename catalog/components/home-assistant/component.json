@@ -169,6 +169,17 @@
         {
           "verb": "ha-integration",
           "domain": "caldav",
+          "when": "provider.id=radicale",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}/",
+            "username": "{provider.opt.calendar_user}",
+            "password": "{secret:provider.calendar_password}"
+          }
+        },
+        {
+          "verb": "ha-integration",
+          "domain": "caldav",
+          "when": "provider.id!=radicale",
           "data": {
             "url": "http://{provider.host}:{provider.port}/"
           }
@@ -376,7 +387,8 @@
           "verb": "ha-integration",
           "domain": "sonarr",
           "data": {
-            "url": "http://{provider.host}:{provider.port}"
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.login}"
           }
         }
       ],
@@ -396,7 +408,8 @@
           "verb": "ha-integration",
           "domain": "radarr",
           "data": {
-            "url": "http://{provider.host}:{provider.port}"
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.login}"
           }
         }
       ],
@@ -437,7 +450,9 @@
           "verb": "ha-integration",
           "domain": "qbittorrent",
           "data": {
-            "url": "http://{provider.host}:{provider.port}"
+            "url": "http://{provider.host}:{provider.port}",
+            "username": "admin",
+            "password": "{secret:provider.webui_password}"
           }
         }
       ],
