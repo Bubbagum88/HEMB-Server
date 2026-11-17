@@ -17,7 +17,7 @@ func TestConnectionsApplied(t *testing.T) {
 		c, _ := cat.Get(id)
 		for _, n := range c.Needs {
 			want := map[string]string{"download-client": "arr-download-client", "indexers": "prowlarr-arr-app", "media-library": "arr-media-server-rescan"}[n.Kind]
-			if n.Protocol == "deluge" || n.Protocol == "sabnzbd" || n.Protocol == "nzbget" {
+			if n.Protocol == "deluge" || n.Protocol == "sabnzbd" {
 				want = "arr-download-client-by-hand"
 			}
 			if n.Template != want {
@@ -227,7 +227,7 @@ func TestHALinksCarryCredentials(t *testing.T) {
 	}
 	ha, _ := cat.Get("home-assistant")
 	want := map[string]string{"sonarr": "api_key", "radarr": "api_key", "qbittorrent": "password", "jellyfin": "password",
-		"mealie": "api_token", "immich": "api_key", "caldav": "password"}
+		"mealie": "api_token", "immich": "api_key", "caldav": "password", "nzbget": "password"}
 	for _, n := range ha.Needs {
 		for _, s := range n.Link {
 			field, ok := want[s.Domain]

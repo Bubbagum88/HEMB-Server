@@ -261,4 +261,5 @@ so HEMB never removes them.
 | Mealie's API token from its first-start account; Home Assistant's Mealie integration with it. Tandoor has no Home Assistant integration and nothing else uses its API, so its first account stays the person's own setup page | done |
 | Immich's first admin by its sign-up call and its API key (session token in its own header, `login.session.token_header`); Home Assistant's Immich integration with the key; PhotoPrism reads originals read-only and indexes them daily by itself; Jellyfin gets a Home videos library | done |
 | Home Assistant's Sonarr, Radarr (API keys), qBittorrent (HEMB's login) and CalDAV on Radicale (the calendar login) integrations get the credentials HEMB holds; config-flow sections are filled; a link step's `when` can name the provider (`provider.id=radicale`) | done |
+| NZBGet: *arr apps add it by API with the login set at install (`arr-download-client`), and Home Assistant's NZBGet integration gets that login | done |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |

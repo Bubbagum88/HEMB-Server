@@ -10,7 +10,8 @@
     "kind": "download-client",
     "protocols": [
       "qbittorrent",
-      "transmission"
+      "transmission",
+      "nzbget"
     ]
   },
   "params": {
@@ -25,6 +26,12 @@
       "implementation": "Transmission",
       "username": "",
       "password": ""
+    },
+    "nzbget": {
+      "client": "NZBGet",
+      "implementation": "Nzbget",
+      "username": "{provider.opt.nzbget_user}",
+      "password": "{secret:provider.nzbget_pass}"
     },
     "sonarr": {
       "category_field": "tvCategory",
@@ -66,5 +73,5 @@
       "text": "In {consumer.name}: Settings > Download Clients > + > {param.client}, host {provider.host}, port {provider.port}"
     }
   ],
-  "notes": "Made in the *arr app through its own API (its download-client list, schema and test call), signed in with the API key HEMB gave it at install. The *arr app then talks to the download client directly over the client's own API. The download client is named after the program (qBittorrent), so one a person already added under that name is kept and corrected rather than doubled. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs. Transmission from HEMB has no login. The category field for Readarr (musicCategory, inherited from Lidarr) is to confirm."
+  "notes": "Made in the *arr app through its own API (its download-client list, schema and test call), signed in with the API key HEMB gave it at install. The *arr app then talks to the download client directly over the client's own API. The download client is named after the program (qBittorrent), so one a person already added under that name is kept and corrected rather than doubled. Downloads go to /data/downloads in both programs, so no remote path mapping is needed for programs HEMB installs. Transmission from HEMB has no login; NZBGet's is the login the person chose at install (NZBGET_USER/NZBGET_PASS). Readarr's category field is musicCategory (inherited from Lidarr; confirmed in its QBittorrentSettings.cs and NzbgetSettings.cs)."
 }
