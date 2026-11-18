@@ -126,8 +126,14 @@ from a Google speaker into Assist (Conversational Actions were shut down in 2023
 
 Alexa note: Alexa+ is replacing classic Alexa on newer Echos; the Smart Home skill API is unchanged so far.
 
-Recommendation: Home Assistant Cloud for Alexa/Google when the person is fine paying, because it needs no open ports.
-The manual routes break the "nothing exposed" default, so HEMB offers them only as instructions with a clear warning.
+Home Assistant Cloud is **never the default** (isaac, 2026-11-18). HEMB asks whether the person already has a Home
+Assistant Cloud subscription and branches on the answer:
+
+- **Has it:** link Alexa/Google through it (Guided: HEMB turns on the Alexa or Google switch and the exposed entities
+  through HA's API; the person enables the skill or links the account in the Alexa or Google Home app).
+- **Doesn't have it:** HomeKit Bridge for Siri (Automatic); for Alexa/Google, the manual routes as instructions with a
+  clear warning that they need HA reachable from the internet, which breaks the "nothing exposed" default. HEMB
+  mentions that Home Assistant Cloud would avoid the open port, as information, not a sales pitch.
 HomeKit Bridge is fully local and HEMB can set it up automatically (`ha-integration`, domain `homekit`), so it is the
 default answer for "make Siri work".
 
@@ -151,7 +157,7 @@ command.
 | **Mini PC** | Intel N100/N150/N305, Pi 5 8 GB, 8–16 GB | **Whisper `base-int8`** or **`small-int8`** (about 1 s on N100-class); Parakeet as the fast option | Piper `medium`; Kokoro for a more natural voice | as above | HA built-in + cloud LLM fallback; a local LLM is too slow here | the default HEMB target |
 | **Desktop CPU** | 6+ modern cores, 16 GB+ | Whisper `small-int8` / `medium-int8` | Piper or Kokoro | as above | HA built-in + cloud LLM, or a small local model (3–4B) if the person accepts a few seconds | best accuracy without a GPU |
 | **GPU** | NVIDIA with 8 GB+ VRAM (render group set, toolkit installed) | Whisper `large-v3-turbo` / `distil` on the GPU, 1–2 s | Kokoro | as above | **local LLM through Ollama** (a 7–8B model that supports tool calling) | fully local, open questions included. Needs issue #17 (real-GPU check) first |
-| **Cloud** | any, internet required | Home Assistant Cloud | Home Assistant Cloud | as above | Home Assistant Cloud or a cloud LLM | easiest, paid, not local |
+| **Cloud** | any, internet required; offered only if the person already has Home Assistant Cloud | Home Assistant Cloud | Home Assistant Cloud | as above | Home Assistant Cloud or a cloud LLM | easiest, paid, not local |
 
 Rules that override the table:
 
@@ -178,10 +184,13 @@ New wizard step, **Voice**, after Apps (it slots into wizard part two, issue #15
 2. **Which devices will listen?** Tick boxes with pictures: a Home Assistant Voice speaker or similar (A), an Echo (B,
    then "which one?"), a spare Raspberry Pi or old computer (C), phones and tablets (D). Plus a separate question:
    **Keep using Alexa or Google speakers too?** (E).
-3. **What language?** Prefilled from the system.
-4. **Recommendation.** "Your server is a *Mini PC* profile: Whisper small, Piper voice *hfc_female*, wake word on the
+3. **Do you have a Home Assistant Cloud (Nabu Casa) subscription?** Yes / No / Not sure (Not sure: HEMB reads the
+   cloud integration's state from HA and says which). The answer picks how Alexa/Google are linked (Path E) and whether
+   the Cloud engine profile is offered. It is never assumed or pushed.
+4. **What language?** Prefilled from the system.
+5. **Recommendation.** "Your server is a *Mini PC* profile: Whisper small, Piper voice *hfc_female*, wake word on the
    speaker." Change link opens the table options.
-5. **Review** shows each device's level (Automatic / Guided / Instructions) and the steps the person still has to do.
+6. **Review** shows each device's level (Automatic / Guided / Instructions) and the steps the person still has to do.
 
 Then `hemb apply`:
 
@@ -221,8 +230,8 @@ Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15)
 
 ## 6. Open questions
 
-- Is Home Assistant Cloud (paid) an acceptable default for Alexa/Google linking, or should HEMB lead with HomeKit and
-  treat Alexa/Google as instructions only?
+- ~~Is Home Assistant Cloud an acceptable default?~~ Decided 2026-11-18: not the default; the wizard asks whether the
+  person has it (section 4, question 3).
 - Should `echo-stt` become an installable Docker component (Parakeet image) so the Old x86 profile is Automatic?
 - Which cloud LLM is the default fallback agent? (The test bed uses Anthropic Haiku.)
 - Buy a Voice PE or Satellite1 for testing Path A, or test with the Echo only?
