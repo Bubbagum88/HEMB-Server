@@ -219,7 +219,11 @@ Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15)
 1. **Profiles + recommendation**: a `catalog/voice/profiles.json` with the table above; picker reads `sysinfo`;
    unit tests for each tier.
 2. **Pipeline as code**: stdlib websocket client for Home Assistant, `assist_pipeline` create/update/check,
-   pipeline recorded in the links ledger so `--prune` can remove it.
+   pipeline recorded in the links ledger so `--prune` can remove it. The client and the check-first pipeline calls
+   are built (`internal/ha/ws.go`, `pipeline.go`), tested against Home Assistant 2026.11.2: confirmed that pipeline
+   create/update take every field (null for "none"), engines are entity ids (`stt.*`, `tts.*`,
+   `conversation.home_assistant`), and `config/entity_registry/list` maps a Wyoming entry to its entities. Wiring it
+   into apply and the ledger is next.
 3. **New components**: `speech-to-phrase` (Wyoming), `kokoro` (Wyoming, standalone), `ollama` (service, GPU profile),
    devices `voice-pe`, `satellite1`, `esp32-s3-box`, `linux-voice-assistant` (needs remote hosts), `voice-satellite-card`
    (HACS), integrations `homekit` (Automatic), `cloud` (Guided: the person signs in), `alexa-media-player` (Guided).
