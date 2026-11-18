@@ -32,6 +32,7 @@ type Config struct {
 	Components   []Instance        `json:"components"`
 	Vars         map[string]string `json:"vars,omitempty"`      // extra values for templates
 	Practices    *Practices        `json:"practices,omitempty"` // optional server practices (practices.go); missing = safe defaults
+	Voice        *Voice            `json:"voice,omitempty"`     // the wizard's voice assistant answers (voice.go); missing = not asked yet
 
 	path string // the file it was loaded from (relative paths in it are relative to its folder)
 }
@@ -151,6 +152,7 @@ func (c Config) Validate() error {
 		}
 	}
 	errs = append(errs, c.Practices.validate()...)
+	errs = append(errs, c.Voice.validate()...)
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}

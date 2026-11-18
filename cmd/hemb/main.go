@@ -35,6 +35,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
+	"github.com/Bubbagum88/hemb-server/internal/voice"
 	"github.com/Bubbagum88/hemb-server/internal/web"
 )
 
@@ -138,6 +139,18 @@ func cmdMachine(path string) {
 		}
 		if gb := sysinfo.FreeGB(f.dir); gb >= 0 {
 			fmt.Printf("Free for %s: %d GB (%s)\n", f.name, gb, f.dir)
+		}
+	}
+	if cat, err := catalog.Load(); err == nil {
+		r := voice.Recommend(cat, i, cfg.Voice)
+		fmt.Printf("Voice: %s profile. %s\n", r.Profile.Name, strings.Join(r.Why, " "))
+		if r.STT != nil && r.TTS != nil {
+			fmt.Printf("  speech-to-text %s, voice %s, agent: %s\n", r.STT.Engine, r.TTS.Engine, r.Profile.Agent)
+		}
+		for _, n := range append(r.Notes, r.Problem) {
+			if n != "" {
+				fmt.Println("  " + n)
+			}
 		}
 	}
 }

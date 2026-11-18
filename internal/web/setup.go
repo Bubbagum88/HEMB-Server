@@ -27,6 +27,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
+	"github.com/Bubbagum88/hemb-server/internal/voice"
 )
 
 // The setup wizard's API. The wizard asks everything first and changes nothing until the person presses
@@ -213,7 +214,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		"configured": configured, "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
 		"apps": apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
 		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
-		"backup_folders": backupFolders,
+		"backup_folders": backupFolders, "voice": voice.Recommend(s.Catalog, s.Sys, cfg.Voice),
 	})
 }
 
