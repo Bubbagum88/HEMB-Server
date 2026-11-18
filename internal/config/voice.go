@@ -44,6 +44,18 @@ func (v *Voice) Lang() string {
 	return v.Language
 }
 
+// BaseLang is the language without its region, lower case: "en-US" and "en_us" are "en".
+func (v *Voice) BaseLang() string {
+	l := strings.ToLower(v.Lang())
+	if i := strings.IndexAny(l, "-_"); i > 0 {
+		l = l[:i]
+	}
+	return l
+}
+
+// Active: the person wants a voice assistant.
+func (v *Voice) Active() bool { return v != nil && (v.Want == "local" || v.Want == "cloud-ok") }
+
 // HasCloud is true only when the person said they have Home Assistant Cloud.
 func (v *Voice) HasCloud() bool { return v != nil && v.HACloud == "yes" }
 

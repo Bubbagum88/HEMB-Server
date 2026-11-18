@@ -423,6 +423,13 @@ function vVoice() {
   return head + body + "</div>";
 }
 
+function voiceWhatHappens(r) {
+  if (!S.ha.enabled) return "saved; set up once Home Assistant is linked";
+  if (r.profile && r.profile.cloud) return "you pick Home Assistant Cloud in Home Assistant's voice settings";
+  if (r.problem || !r.stt || !r.tts) return "saved; no engine fits this machine yet";
+  return "installs " + r.stt.engine + " and " + r.tts.engine + ", then makes the assistant \"HEMB voice\" in Home Assistant";
+}
+
 function voiceSummary() {
   const v = S.voice;
   if (v.want === "no") return "No voice assistant";
@@ -432,7 +439,7 @@ function voiceSummary() {
   return (v.want === "local" ? "Fully local" : "Local, cloud allowed") + (r.profile ? " · " + r.profile.name + " engines" : "") +
     " · " + (devs.length ? devs.join(", ") : "no devices yet") + (links.length ? " · also " + links.join(", ") : "") +
     " · Home Assistant Cloud: " + ((VOICE_CLOUD.find(([id]) => id === v.ha_cloud) || [, "not answered"])[1]) +
-    " · answers saved; HEMB sets up voice in a later version";
+    " · " + voiceWhatHappens(r);
 }
 
 function vPasswords() {

@@ -1,0 +1,147 @@
+package ops
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+)
+
+// VoicePipeline is the name of the Assist pipeline HEMB makes and keeps; a pipeline by another name is the
+// person's and HEMB never changes it.
+const VoicePipeline = "HEMB voice"
+
+// pipelinesPage is Home Assistant's voice assistants settings page.
+const pipelinesPage = "/config/voice-assistants/assistants"
+
+// applyVoice builds HEMB's Assist pipeline from the engines Home Assistant is linked to (docs/voice-setup.md
+// section 4, step 3), after the links have run. It returns false when the person didn't ask for voice.
+func applyVoice(ctx context.Context, p *engine.Plan, r *verbs.Runner) (StepResult, bool) {
+	v := p.Cfg.Voice
+	if !v.Active() {
+		return StepResult{}, false
+	}
+	var stt, tts *engine.Route
+	haInPlan := false
+	for _, n := range p.Nodes {
+		haInPlan = haInPlan || n.Component.ID == "home-assistant"
+	}
+	for i := range p.Routes {
+		rt := &p.Routes[i]
+		if rt.Consumer.Component.ID != "home-assistant" {
+			continue
+		}
+		if rt.Need.Protocol == "wyoming" && rt.Provider != nil {
+			switch rt.Need.Kind {
+			case "stt":
+				stt = rt
+			case "tts":
+				tts = rt
+			}
+		}
+	}
+	res := func(o verbs.Outcome) (StepResult, bool) {
+		return StepResult{Component: "home-assistant", Label: "voice pipeline", Outcome: o}, true
+	}
+	page := strings.TrimRight(p.Cfg.HA.URL, "/") + pipelinesPage
+	if !haInPlan {
+		return res(verbs.Outcome{Status: verbs.Manual, Detail: "voice needs Home Assistant, and it isn't linked",
+			Text: "Link Home Assistant on the setup page's Smart home step, then run apply again."})
+	}
+	if v.Profile == "cloud" && v.HasCloud() && v.Want == "cloud-ok" {
+		return res(verbs.Outcome{Status: verbs.Manual, Detail: "you chose Home Assistant Cloud's speech engines", URL: page,
+			Text: "In Home Assistant, open Settings, Voice assistants, and pick Home Assistant Cloud for speech-to-text and text-to-speech in your assistant."})
+	}
+	if stt == nil || tts == nil {
+		return res(verbs.Outcome{Status: verbs.Manual, Detail: "no speech-to-text or voice engine is linked to Home Assistant yet",
+			Text: "Run the setup page's Voice step (it picks the engines for this machine), then apply again."})
+	}
+	if r.DryRun {
+		return res(verbs.Outcome{Status: verbs.Planned, Detail: fmt.Sprintf("make the Assist pipeline %q with %s and %s", VoicePipeline, stt.Provider.Component.Name, tts.Provider.Component.Name)})
+	}
+	if !r.HA.HasToken() {
+		return res(verbs.Outcome{Status: verbs.Manual, Detail: "HEMB has no Home Assistant token",
+			Text: "Save a long-lived token on the setup page's Smart home step, then run apply again."})
+	}
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	sttEntity, err := wyomingEntity(ctx, r.HA, stt, "stt")
+	if err == nil {
+		var ttsEntity string
+		if ttsEntity, err = wyomingEntity(ctx, r.HA, tts, "tts"); err == nil {
+			return res(ensureVoicePipeline(ctx, p, r.HA, tts, sttEntity, ttsEntity, page))
+		}
+	}
+	return res(verbs.Outcome{Status: verbs.Manual, Detail: err.Error(), URL: page,
+		Text: "Home Assistant may still be adding the speech services: run apply again in a minute. If it stays, check Settings, Devices & services, Wyoming."})
+}
+
+func ensureVoicePipeline(ctx context.Context, p *engine.Plan, c *ha.Client, tts *engine.Route, sttEntity, ttsEntity, page string) verbs.Outcome {
+	v := p.Cfg.Voice
+	lang := v.BaseLang()
+	voiceID := p.Vars(tts.Provider, nil, nil)["voice"] // Piper's voice option; empty for engines without one
+	ttsLang := lang
+	if l, _, ok := strings.Cut(voiceID, "-"); ok && strings.Contains(l, "_") {
+		ttsLang = l // Piper voices start with their language: en_US-hfc_female-medium
+	}
+	want := ha.Pipeline{Name: VoicePipeline, Language: lang, ConversationEngine: "conversation.home_assistant",
+		ConversationLanguage: lang, STTEngine: sttEntity, STTLanguage: lang, TTSEngine: ttsEntity, TTSLanguage: ttsLang,
+		TTSVoice: voiceID, PreferLocalIntents: true}
+	ws, err := c.Dial(ctx)
+	if err != nil {
+		return verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}
+	}
+	defer ws.Close()
+	_, did, err := ws.EnsurePipeline(ctx, want, true)
+	if err != nil {
+		return verbs.Outcome{Status: verbs.Failed, Detail: err.Error(), URL: page}
+	}
+	if did == "" {
+		did = "already set up"
+	}
+	return verbs.Outcome{Status: verbs.Done, URL: page,
+		Detail: fmt.Sprintf("Assist pipeline %q %s: %s, %s, Home Assistant's own commands", VoicePipeline, did, sttEntity, ttsEntity)}
+}
+
+// wyomingEntity finds the stt or tts entity Home Assistant made for the service a route links to: HEMB asks
+// the service its name, finds Home Assistant's Wyoming entry with that name, then the entry's entity.
+func wyomingEntity(ctx context.Context, c *ha.Client, rt *engine.Route, domain string) (string, error) {
+	name, err := probe.WyomingName(ctx, rt.Provider.Host, strconv.Itoa(rt.Endpoint.Port))
+	if err != nil || name == "" {
+		return "", fmt.Errorf("%s didn't say its name (%v)", rt.Provider.Component.Name, err)
+	}
+	entries, err := c.Entries(ctx, "wyoming")
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.Title == name {
+			ids = append(ids, e.EntryID)
+		}
+	}
+	if len(ids) == 0 {
+		return "", fmt.Errorf("Home Assistant has no Wyoming entry for %s (%s) yet", rt.Provider.Component.Name, name)
+	}
+	ws, err := c.Dial(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer ws.Close()
+	for _, id := range ids {
+		ents, err := ws.EntryEntities(ctx, id, domain)
+		if err != nil {
+			return "", err
+		}
+		if len(ents) > 0 {
+			return ents[0], nil
+		}
+	}
+	return "", fmt.Errorf("Home Assistant's %s entry has no %s entity yet", name, domain)
+}
