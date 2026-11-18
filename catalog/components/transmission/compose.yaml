@@ -5,6 +5,7 @@ services:
       PUID: "{puid}"
       PGID: "{pgid}"
       TZ: {tz}
+      PEERPORT: "51413" # fixed incoming port, the one published below
     ports:
       - "{port}:9091"
       - "51413:51413"
