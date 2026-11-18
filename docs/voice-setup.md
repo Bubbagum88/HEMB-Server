@@ -193,8 +193,10 @@ Then `hemb apply`:
 5. adds speakers to Music Assistant as players;
 6. runs a spoken test through `assist_pipeline/run` with a recorded "what time is it" and shows the result.
 
-Steps 3 and 6 need a websocket client. The Music Assistant thread is building one now (Music Assistant's config API is
-websocket-only); the voice work should reuse it, not write a second one.
+Steps 3 and 6 need a websocket client: Home Assistant's pipeline commands are websocket-only (to confirm against the
+current HA release before building). Music Assistant turned out not to need one (its `POST /api` takes the same
+commands over HTTP, PR #47), so this is the first user of a stdlib websocket client in HEMB; keep it generic so other
+HA websocket-only settings can use it.
 
 Help tab: every path's steps exist as help topics (`voice-device-<path>`), so a person who skipped the wizard, or added
 a device later, finds the same instructions, and Help can re-run the device test.
@@ -207,7 +209,7 @@ Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15)
 
 1. **Profiles + recommendation**: a `catalog/voice/profiles.json` with the table above; picker reads `sysinfo`;
    unit tests for each tier.
-2. **Pipeline as code**: websocket client (shared with Music Assistant), `assist_pipeline` create/update/check,
+2. **Pipeline as code**: stdlib websocket client for Home Assistant, `assist_pipeline` create/update/check,
    pipeline recorded in the links ledger so `--prune` can remove it.
 3. **New components**: `speech-to-phrase` (Wyoming), `kokoro` (Wyoming, standalone), `ollama` (service, GPU profile),
    devices `voice-pe`, `satellite1`, `esp32-s3-box`, `linux-voice-assistant` (needs remote hosts), `voice-satellite-card`
