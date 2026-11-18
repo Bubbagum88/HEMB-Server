@@ -319,6 +319,7 @@ func (p *Plan) apiVars(v map[string]string, prefix string, n *Node) {
 		return
 	}
 	v[prefix+"login.header"], v[prefix+"login.format"], v[prefix+"login.base"] = l.Header, l.Format, l.Base
+	v[prefix+"login.rpc"] = l.RPC
 	if ss := l.Session; ss != nil {
 		v[prefix+"login.session.path"], v[prefix+"login.session.body"] = ss.Path, ss.Body
 		v[prefix+"login.session.header"], v[prefix+"login.session.token"] = ss.Header, ss.Token

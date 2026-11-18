@@ -78,7 +78,7 @@ For each need of each component in the home, the engine finds the components in 
 | `wait-for` | `probe`, `timeout` | until a probe passes |
 | `test` | `probe` | one probe |
 | `manual` | `text`, `url` | a "needs you" step |
-| `api-ensure` | `on`, `collection`, `match`, `schema`, `pick`, `data`, `body`, `create`, `delete`, `test`, `absent` | makes sure one named object exists in a program through its own API, signing in with its `login`: looks first, then creates, updates or leaves it; check mode is a verify, `absent` an undo ([APP_STANDARD.md](APP_STANDARD.md#the-api-ensure-verb)) |
+| `api-ensure` | `on`, `collection`, `match`, `schema`, `pick`, `data`, `body`, `create`, `delete`, `test`, `absent`, `flow` | makes sure one named object exists in a program through its own API, signing in with its `login`: looks first, then creates, updates or leaves it; check mode is a verify, `absent` an undo ([APP_STANDARD.md](APP_STANDARD.md#the-api-ensure-verb)) |
 
 Any step can have `when`: it runs only when one of the component's options has a value (`"backup_target=usb"`) or
 hasn't (`"backup_target!=sftp"`).

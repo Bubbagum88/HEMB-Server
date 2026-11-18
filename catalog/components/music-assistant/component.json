@@ -28,7 +28,20 @@
       "why": "Play your own music library",
       "link": [
         {
-          "verb": "manual",
+          "verb": "api-ensure",
+          "collection": "/config/providers?provider_domain=jellyfin",
+          "match": {
+            "domain": "jellyfin"
+          },
+          "create": "/config/providers/setup?provider_domain=jellyfin",
+          "flow": "/config/flows/submit",
+          "delete": "/config/providers/remove?instance_id={found.instance_id}",
+          "data": {
+            "auth_method": "password",
+            "url": "http://{provider.host}:{provider.port}",
+            "username": "{provider.opt.admin_user}",
+            "password": "{secret:provider.admin_password}"
+          },
           "url": "http://{host}:8095/#/settings/providers",
           "text": "In Music Assistant: Settings > Providers > Add > Jellyfin. Server: http://{provider.host}:{provider.port}, then your Jellyfin login."
         }
@@ -106,9 +119,20 @@
       "why": "Audiobooks and podcasts from Audiobookshelf",
       "link": [
         {
-          "verb": "manual",
+          "verb": "api-ensure",
+          "collection": "/config/providers?provider_domain=audiobookshelf",
+          "match": {
+            "domain": "audiobookshelf"
+          },
+          "create": "/config/providers/setup?provider_domain=audiobookshelf",
+          "flow": "/config/flows/submit",
+          "delete": "/config/providers/remove?instance_id={found.instance_id}",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "api_token": "{secret:provider.login}"
+          },
           "url": "http://{host}:8095/#/settings/providers",
-          "text": "In Music Assistant: Settings > Providers > Add > Audiobookshelf, at {provider.host}:{provider.port}."
+          "text": "In Music Assistant: Settings > Providers > Add > Audiobookshelf, at http://{provider.host}:{provider.port}, with an Audiobookshelf API key (Settings > API Keys). Or save that key with hemb login audiobookshelf and run hemb apply."
         }
       ]
     }
@@ -136,6 +160,7 @@
     "format": "Bearer {key}",
     "path": "/auth/me",
     "where": "Music Assistant: Settings > Profile > Long-lived access tokens > Create new token",
+    "rpc": "/api",
     "session": {
       "path": "/auth/login",
       "body": "{\"provider_id\": \"builtin\", \"credentials\": {\"username\": \"{admin_user}\", \"password\": \"{secret:consumer.admin_password}\"}, \"device_name\": \"HEMB\"}",

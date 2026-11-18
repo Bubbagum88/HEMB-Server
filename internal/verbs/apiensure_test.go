@@ -703,3 +703,128 @@ func TestMusicAssistantFirstRun(t *testing.T) {
 		t.Fatalf("signed in %d times in one run, want 1", f.logins)
 	}
 }
+
+// fakeMAProviders is Music Assistant's command API (POST /api) for providers: a list, a setup flow with one form,
+// and remove.
+type fakeMAProviders struct {
+	fakeMusicAssistant
+	providers []map[string]any
+	commands  []string
+	submitted map[string]any
+}
+
+func (f *fakeMAProviders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/api" {
+		f.fakeMusicAssistant.ServeHTTP(w, r)
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer session-token" {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	var msg struct {
+		Command string         `json:"command"`
+		Args    map[string]any `json:"args"`
+	}
+	json.NewDecoder(r.Body).Decode(&msg)
+	f.commands = append(f.commands, msg.Command)
+	enc := json.NewEncoder(w)
+	switch msg.Command {
+	case "config/providers":
+		out := []map[string]any{}
+		for _, p := range f.providers {
+			if p["domain"] == msg.Args["provider_domain"] {
+				out = append(out, p)
+			}
+		}
+		enc.Encode(out)
+	case "config/providers/setup":
+		enc.Encode(map[string]any{"flow_id": "f1", "step_id": "user", "type": "form", "entries": []map[string]any{
+			{"key": "url", "type": "string"}, {"key": "username", "type": "string"},
+			{"key": "password", "type": "secure_string"}, {"key": "verify_ssl", "type": "boolean"}}})
+	case "config/flows/submit":
+		vals, _ := msg.Args["values"].(map[string]any)
+		f.submitted = vals
+		if vals["password"] != "jf-pw" {
+			enc.Encode(map[string]any{"flow_id": "f1", "step_id": "user", "type": "form", "errors": map[string]string{"base": "invalid_auth"}})
+			return
+		}
+		f.providers = append(f.providers, map[string]any{"domain": "jellyfin", "instance_id": "jellyfin--abc", "type": "music"})
+		enc.Encode(map[string]any{"flow_id": "f1", "step_id": "finish", "type": "finish", "result": map[string]string{"instance_id": "jellyfin--abc"}})
+	case "config/providers/remove":
+		if msg.Args["instance_id"] != "jellyfin--abc" {
+			w.WriteHeader(http.StatusBadRequest)
+			enc.Encode(map[string]any{"error_code": 1, "details": "no such provider"})
+			return
+		}
+		f.providers = nil
+		w.Write([]byte("null"))
+	default:
+		w.WriteHeader(http.StatusBadRequest)
+	}
+}
+
+// Music Assistant adds Jellyfin through its own setup flow, over its HTTP command API: once, then it's found;
+// check only reads; undo removes it by its instance id.
+func TestMusicAssistantJellyfinFlow(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ma, _ := cat.Get("music-assistant")
+	var link catalog.Step
+	for _, n := range ma.Needs {
+		if n.Protocol == "jellyfin" {
+			link = n.Link[0]
+		}
+	}
+	f := &fakeMAProviders{fakeMusicAssistant: fakeMusicAssistant{admin: "admin", pw: "pw-12345678"}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	l := ma.Login
+	vars := func(jfpw string) map[string]string {
+		return map[string]string{"host": host, "port": port, "scheme": "http", "admin_user": "admin",
+			engine.SecretKey("secret:consumer.admin_password"): "pw-12345678",
+			"login.header": l.Header, "login.format": l.Format, "login.rpc": l.RPC, "login.session.path": l.Session.Path,
+			"login.session.body": l.Session.Body, "login.session.token": l.Session.Token,
+			"provider.host": "jf.lan", "provider.port": "8096", "provider.opt.admin_user": "root",
+			engine.SecretKey("secret:provider.admin_password"): jfpw}
+	}
+	r := &Runner{}
+	if o := r.Run(context.Background(), ma, link, vars("wrong")); o.Status != Failed || !strings.Contains(o.Detail, "invalid_auth") {
+		t.Fatalf("wrong password: %+v", o)
+	}
+	if o := r.Run(context.Background(), ma, link, vars("jf-pw")); o.Status != Done {
+		t.Fatalf("add: %+v (commands %v)", o, f.commands)
+	}
+	want := map[string]any{"url": "http://jf.lan:8096", "username": "root", "password": "jf-pw"}
+	for k, v := range want {
+		if f.submitted[k] != v {
+			t.Errorf("form %s = %v, want %v", k, f.submitted[k], v)
+		}
+	}
+	if _, sent := f.submitted["auth_method"]; sent {
+		t.Error("a value the form doesn't ask for was sent")
+	}
+	f.commands = nil
+	if o := r.Run(context.Background(), ma, link, vars("jf-pw")); o.Status != Done || len(f.commands) != 1 {
+		t.Fatalf("second run: %+v, commands %v", o, f.commands)
+	}
+	if o := r.Verify(context.Background(), ma, link, vars("jf-pw")); o.Status != Done {
+		t.Fatalf("check: %+v", o)
+	}
+	undo := link
+	undo.Absent = true
+	if o := r.Run(context.Background(), ma, undo, vars("jf-pw")); o.Status != Done || len(f.providers) != 0 {
+		t.Fatalf("undo: %+v, providers %v", o, f.providers)
+	}
+}
+
+func TestRPCCommand(t *testing.T) {
+	got := rpcCommand("/config/providers?provider_domain=jellyfin&include_values=true", map[string]any{"x": 1})
+	b, _ := json.Marshal(got)
+	if string(b) != `{"args":{"include_values":true,"provider_domain":"jellyfin","x":1},"command":"config/providers","message_id":"hemb"}` {
+		t.Fatal(string(b))
+	}
+}
