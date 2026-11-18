@@ -129,6 +129,15 @@ func componentFolders(c catalog.Component, vars map[string]string) ([]wantedFold
 			if under(p, roots) && !files[p] {
 				add(p, puid, pgid, false)
 			}
+			// The folder above the library is /data in the download clients and *arr apps, which expect the
+			// library and the downloads folder inside it (hemb check's hardlink check looks for both).
+			if lr := vars["library_root"]; lr != "" && p == filepath.Clean(lr) {
+				for _, k := range []string{"media_dir", "downloads_dir"} {
+					if d := vars[k]; d != "" && under(filepath.Clean(d), roots) {
+						add(filepath.Clean(d), puid, pgid, false)
+					}
+				}
+			}
 		}
 	}
 	for _, f := range c.Folders {

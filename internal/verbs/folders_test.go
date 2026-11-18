@@ -125,3 +125,24 @@ func TestMountSources(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// A download client mounts the folder above the library as /data: the library and downloads folders inside it are
+// made with it, so hardlinks and moves work from the first download.
+func TestFoldersUnderLibraryRoot(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := cat.Get("sonarr")
+	vars, _ := folderVars(t, cat, c)
+	r := New(nil, t.TempDir(), false)
+	r.Chown = func(string, int, int) error { return nil }
+	if o, _ := r.Folders(context.Background(), c, vars); o.Status != Done {
+		t.Fatalf("%+v", o)
+	}
+	for _, d := range []string{vars["downloads_dir"], vars["media_dir"] + "/tv"} {
+		if _, err := os.Stat(d); err != nil {
+			t.Errorf("%s wasn't made: %v", d, err)
+		}
+	}
+}
