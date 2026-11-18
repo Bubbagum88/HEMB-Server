@@ -5,6 +5,7 @@
 //	hemb plan                 the components and the routes between them
 //	hemb check                test every component and route; says which link is broken
 //	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run] [--prune]
+//	sudo hemb remove <id>     take an app out: its containers go, its data stays [--dry-run] [--yes]
 //	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
 //	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
@@ -68,6 +69,8 @@ func main() {
 		err = cmdCheck(path, args)
 	case "apply":
 		err = cmdApply(path, args)
+	case "remove":
+		err = cmdRemove(path, args)
 	case "serve":
 		err = cmdServe(path, args)
 	case "catalog":
@@ -175,6 +178,7 @@ func usage(w io.Writer) {
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run] [--prune]
+  sudo hemb remove <id>  take an app out: its containers go, its data and settings stay  [--dry-run] [--yes]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
@@ -306,6 +310,12 @@ func cmdCheck(path string, args []string) error {
 		fmt.Println("\nLeft over (links HEMB made that nothing wants any more; hemb apply --prune takes them down):")
 		for _, l := range rep.Leftover {
 			fmt.Printf("  • %s → %s %s: %s\n", l.Provider, l.Consumer, l.Kind, l.Why)
+		}
+	}
+	if len(rep.LeftoverStacks) > 0 {
+		fmt.Println("\nLeft over on this machine (HEMB's own, not in the config):")
+		for _, l := range rep.LeftoverStacks {
+			fmt.Printf("  • %s: %s\n      %s\n", l.ID, l.Why, l.Fix)
 		}
 	}
 	for _, w := range rep.Warnings {

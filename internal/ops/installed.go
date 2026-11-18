@@ -24,6 +24,8 @@ type Installed struct {
 	StackDir  string    `json:"stack_dir,omitempty"`
 	// FoldersCreated are the folders HEMB made for it (never one that existed already), kept across applies.
 	FoldersCreated []string `json:"folders_created,omitempty"`
+	// Removed is when hemb remove took it out (its data kept); cleared when it's installed again.
+	Removed *time.Time `json:"removed,omitempty"`
 }
 
 func installedPath(cfg config.Config, id string) string {
@@ -60,6 +62,7 @@ func recordInstalled(cfg config.Config, id, stackDir string, folders []string) e
 	if !ok {
 		in = Installed{ID: id, Project: "hemb-" + id, Installed: time.Now().UTC()}
 	}
+	in.Removed = nil
 	if stackDir != "" {
 		in.StackDir = filepath.Join(stackDir, id)
 	}
@@ -74,6 +77,23 @@ func recordInstalled(cfg config.Config, id, stackDir string, folders []string) e
 		}
 	}
 	sort.Strings(in.FoldersCreated)
+	return writeInstalled(cfg, in)
+}
+
+// markRemoved notes in the ledger that hemb remove took the app out; the entry stays, so purge and clean know
+// what HEMB made for it.
+func markRemoved(cfg config.Config, id string) error {
+	in, ok := ReadInstalled(cfg, id)
+	if !ok {
+		return nil
+	}
+	now := time.Now().UTC()
+	in.Removed = &now
+	return writeInstalled(cfg, in)
+}
+
+func writeInstalled(cfg config.Config, in Installed) error {
+	p := installedPath(cfg, in.ID)
 	b, _ := json.MarshalIndent(in, "", "  ")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err

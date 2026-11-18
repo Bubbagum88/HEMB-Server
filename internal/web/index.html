@@ -59,7 +59,7 @@
   .appr { display:flex; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line2) } .appr:last-child { border-bottom:0 }
   .sdot { width:10px; height:10px; border-radius:5px; flex:0 0 10px } .sdot.g { background:#2E8B57 } .sdot.r { background:var(--bad) } .sdot.y { background:#C2610F } .sdot.n { background:#8893A2 }
   .appr .t { flex:1; min-width:0 } .appr .t .n { font-weight:600 } .appr .t .d { font-size:13px; color:var(--muted) }
-  .appr a { font-weight:600; font-size:14px }
+  .appr a { font-weight:600; font-size:14px } .appr button.small { min-height:34px; padding:0 10px; font-size:13px; color:var(--muted) }
   .disk { display:flex; flex-direction:column; gap:6px; margin-bottom:14px } .disk:last-child { margin-bottom:0 }
   .disk .row { display:flex; justify-content:space-between; font-size:14px } .disk .row span:first-child { font-weight:600 }
   .track { height:8px; background:var(--line2); border-radius:4px; overflow:hidden } .track div { height:8px; border-radius:4px; background:var(--accent) }
@@ -195,7 +195,7 @@ function render(st) {
 
   const ap = st.apply || {};
   $("applyBanner").hidden = !ap.running;
-  if (ap.running) $("applyBanner").innerHTML = "<strong>Installing…</strong><span>" + esc((ap.steps || []).length) + " steps so far" +
+  if (ap.running) $("applyBanner").innerHTML = "<strong>" + (ap.kind === "remove" ? "Removing…" : "Installing…") + "</strong><span>" + esc((ap.steps || []).length) + " steps so far" +
     ((ap.steps || []).length ? ": " + esc(ap.steps[ap.steps.length - 1].component + ", " + ap.steps[ap.steps.length - 1].label) : "") + "</span>";
 
   const needs = (st.last_apply || []).filter((s) => s.outcome && s.outcome.status === "needs-you");
@@ -238,7 +238,8 @@ function render(st) {
   ov.textContent = broken ? broken + " need attention" : needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " need you" : "✓ All good";
 
   const w = hostBad.map((h) => "This machine: " + h.name + ": " + h.detail + (h.fix ? " (fix: " + h.fix + ")" : ""))
-    .concat(rep.warnings || [], (rep.unknown || []).map((u) => "Not in the catalog: " + u));
+    .concat(rep.warnings || [], (rep.unknown || []).map((u) => "Not in the catalog: " + u),
+      (rep.leftover_stacks || []).map((l) => "Left over: " + l.id + ": " + l.why + " (" + l.fix + ")"));
   $("warnings").hidden = !w.length;
   $("warnings").innerHTML = w.map((x) => '<div class="warnbox">' + esc(x) + "</div>").join("");
 
@@ -263,7 +264,8 @@ function render(st) {
     const status = !n.checked ? "No check" : n.result.ok ? "Running" : "Not answering";
     const open = safeURL(n.settings_url) ? '<a href="' + safeURL(n.settings_url) + '" target="_blank" rel="noopener">Open</a>' : "";
     return '<div class="appr"><span class="sdot ' + cls + '" aria-hidden="true"></span><div class="t"><div class="n">' + esc(n.name) + '</div><div class="d">' + esc(status) +
-      (n.local ? "" : " · on " + esc(n.host)) + (n.checked && !n.result.ok ? " · " + esc(n.result.detail) : "") + "</div></div>" + open + "</div>";
+      (n.local ? "" : " · on " + esc(n.host)) + (n.checked && !n.result.ok ? " · " + esc(n.result.detail) : "") + "</div></div>" + open +
+      '<button type="button" class="small" data-remove="' + esc(n.id) + '" data-name="' + esc(n.name) + '"' + (ap.running ? " disabled" : "") + ">Remove</button></div>";
   }).join("") : '<div class="empty">No apps yet: add some under Apps.</div>';
 
   $("routeList").innerHTML = rep.routes.length ? rep.routes.map((r) => {
@@ -296,6 +298,18 @@ document.addEventListener("click", async (ev) => {
       if (r && r.mode === "terminal") alertBox("Saved. This page can't restart apps here (" + (r.why || "") + "): run sudo hemb apply on this machine.");
       fastPoll(); loadHelp(); }
     catch (e) { alertBox(e.message); el.disabled = false; el.textContent = "Change it here"; }
+    return;
+  }
+  if (el.dataset.remove) {
+    // two presses: the first says what happens, the second removes
+    if (!el.dataset.armed) {
+      el.dataset.armed = "1"; el.textContent = "Remove " + el.dataset.name + "? Its data stays";
+      setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = "Remove"; } }, 6000);
+      return;
+    }
+    el.disabled = true; el.textContent = "Removing…";
+    try { await api("api/apps/remove", { id: el.dataset.remove }); fastPoll(); }
+    catch (e) { el.textContent = "Remove"; el.disabled = false; delete el.dataset.armed; alertBox(e.message); }
     return;
   }
   if (el.dataset.install) {

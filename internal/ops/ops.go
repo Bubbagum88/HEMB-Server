@@ -15,8 +15,12 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
+
+// ListStacks lists the Compose projects on this machine (replaceable in tests).
+var ListStacks = func(ctx context.Context) ([]stacks.Project, error) { return stacks.List(ctx, nil) }
 
 type StepResult struct {
 	Component string        `json:"component"`
@@ -161,8 +165,10 @@ type Report struct {
 	Routes   []RouteStatus `json:"routes"`
 	Host     []HostCheck   `json:"host"`               // this machine: Docker, free space, graphics
 	Leftover []Leftover    `json:"leftover,omitempty"` // links HEMB made that nothing wants any more
-	Warnings []string      `json:"warnings"`
-	Unknown  []string      `json:"unknown"`
+	// LeftoverStacks are HEMB's own Compose projects and compose folders that no app in the config owns.
+	LeftoverStacks []LeftoverStack `json:"leftover_stacks,omitempty"`
+	Warnings       []string        `json:"warnings"`
+	Unknown        []string        `json:"unknown"`
 }
 
 // Check tests every component and route (in parallel; a slow machine doesn't hold up the rest).
@@ -205,6 +211,12 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 	go func() {
 		defer wg.Done()
 		rep.Host = hostChecks(ctx, p)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		projects, _ := ListStacks(ctx) // Docker not answering: only the compose folders are looked at
+		rep.LeftoverStacks = LeftoverStacks(p.Cfg, projects)
 	}()
 	wg.Wait()
 	return rep

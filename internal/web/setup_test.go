@@ -513,6 +513,32 @@ func TestExistingParent(t *testing.T) {
 	}
 }
 
+func TestRemoveApp(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	remove := func(id string) *httptest.ResponseRecorder {
+		return do(h, "POST", "/api/apps/remove", "127.0.0.1:1", jsonHdr, `{"id":"`+id+`"}`)
+	}
+	if w := remove("jellyfin"); w.Code != http.StatusConflict {
+		t.Errorf("before setup: %d, want 409", w.Code)
+	}
+	saveConfig(t, s, config.Instance{ID: "jellyfin", Install: true})
+	if w := remove("plex"); w.Code != http.StatusBadRequest {
+		t.Errorf("an app that isn't here: %d", w.Code)
+	}
+	// Tests never install or remove: the page says how to do it in a terminal, and changes nothing.
+	w := remove("jellyfin")
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "sudo hemb remove jellyfin") {
+		t.Errorf("can't remove here: %d %s", w.Code, w.Body.String())
+	}
+	if cfg, _, _ := s.loadConfig(); len(cfg.Components) != 1 {
+		t.Error("the config changed though nothing was removed")
+	}
+	if w := do(h, "GET", "/api/apps/remove", "127.0.0.1:1", nil, ""); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET: %d, want 405", w.Code)
+	}
+}
+
 func TestVoiceStep(t *testing.T) {
 	s := testServer(t)
 	h := s.Handler()

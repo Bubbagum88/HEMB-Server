@@ -22,7 +22,10 @@ hemb stacks        Docker Compose projects already on this machine and the progr
                    --adopt connects HEMB to them, one yes at a time, without changing them
 hemb plan          the routes between them (who talks to whom, in which protocol)
 hemb howto <words> where to change things in your apps, for this home:  hemb howto change the voice
-sudo hemb apply    install what's marked for this machine, wire every route
+sudo hemb apply    install what's marked for this machine, wire every route; each app's folders are made
+                   first, owned by the media user
+sudo hemb remove <id>  take an app out: undoes the links HEMB made, stops and removes its containers, and
+                   keeps its data, secrets and compose folder (hemb add <id> brings it back as it was)
 hemb check         test this machine (Docker and Compose v2, free space, graphics, downloads that hardlink
                    into the library, and Safety: secret files private, no auto-updater, not directly on
                    the internet), every program and every route; names the broken link and where to fix it
