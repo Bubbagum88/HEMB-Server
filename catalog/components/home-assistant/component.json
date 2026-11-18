@@ -121,7 +121,8 @@
           "domain": "music_assistant",
           "data": {
             "url": "http://{provider.host}:{provider.port}"
-          }
+          },
+          "text": "In Home Assistant, add the Music Assistant integration with URL http://{provider.host}:{provider.port}. When it opens Music Assistant's sign-in page, sign in as {provider.opt.admin_user} with the password HEMB keeps in secrets/music-assistant.admin_password beside hemb.json (or your own Music Assistant account)."
         }
       ],
       "verify": {
