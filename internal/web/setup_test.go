@@ -133,7 +133,7 @@ func TestPages(t *testing.T) {
 	if c, ok := m["config"].(map[string]any); !ok || len(c["components"].([]any)) != 1 {
 		t.Errorf("mesh config %v", m["config"])
 	}
-	for _, p := range []string{"/api/setup/test", "/api/setup/ha", "/api/setup/save", "/api/apps/add", "/api/check"} {
+	for _, p := range []string{"/api/setup/test", "/api/setup/ha", "/api/setup/save", "/api/setup/voice", "/api/apps/add", "/api/check"} {
 		if w := do(h, "GET", p, "127.0.0.1:1", nil, ""); w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s: %d, want 405", p, w.Code)
 		}
@@ -510,5 +510,49 @@ func TestExistingParent(t *testing.T) {
 	}
 	if got := existingParent(""); got != "" {
 		t.Errorf("empty: %q", got)
+	}
+}
+
+func TestVoiceStep(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	// the recommendation for answers as the person changes them; cloud only when they said they have it
+	m := decode(t, do(h, "POST", "/api/setup/voice", "127.0.0.1:1", jsonHdr, `{"want":"cloud-ok","ha_cloud":"no"}`))
+	if m["suggested"] != "mini-pc" || strings.Contains(fmt.Sprint(m["choices"]), "cloud") {
+		t.Errorf("no cloud subscription: %v", m)
+	}
+	m = decode(t, do(h, "POST", "/api/setup/voice", "127.0.0.1:1", jsonHdr, `{"want":"cloud-ok","ha_cloud":"yes","profile":"cloud"}`))
+	if m["chosen"] != true || !strings.Contains(fmt.Sprint(m["choices"]), "Home Assistant Cloud") {
+		t.Errorf("has cloud and picked it: %v", m)
+	}
+	if w := do(h, "POST", "/api/setup/voice", "127.0.0.1:1", jsonHdr, `{"want":"sure","ha_cloud":"maybe"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("bad answers: %d", w.Code)
+	}
+
+	// saved with the rest of the wizard, and given back on the next visit
+	body := `{"situation":"fresh","apps":[],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media",
+		"voice":{"want":"local","devices":["echo","phones"],"echo":"dot3","link":["siri"],"ha_cloud":"no","language":"en-US"}}`
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := cfg.Voice; v == nil || v.Echo != "dot3" || v.HACloud != "no" || len(v.Devices) != 2 {
+		t.Fatalf("voice answers saved as %+v", cfg.Voice)
+	}
+	ans := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)
+	if v := ans["voice"].(map[string]any); v["echo"] != "dot3" || v["ha_cloud"] != "no" {
+		t.Errorf("voice answers given back as %v", v)
+	}
+
+	// "no" keeps only that answer
+	body = strings.Replace(body, `"want":"local"`, `"want":"no"`, 1)
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	if cfg, _ = config.Load(s.ConfigPath); cfg.Voice == nil || cfg.Voice.Want != "no" || cfg.Voice.Echo != "" {
+		t.Errorf("no voice saved as %+v", cfg.Voice)
 	}
 }
