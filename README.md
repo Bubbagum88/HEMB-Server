@@ -170,7 +170,7 @@ How fully HEMB handles each one (setup, settings, API, removal, connections), wi
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
-| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [app standard](docs/APP_STANDARD.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [app support tracker](docs/APP_SUPPORT.md), [server practices and security baseline](docs/practices.md), [research notes](docs/research/README.md) |
+| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [app standard](docs/APP_STANDARD.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [app support tracker](docs/APP_SUPPORT.md), [server practices and security baseline](docs/practices.md), [voice assistant setup plan](docs/voice-setup.md), [research notes](docs/research/README.md) |
 
 Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
 Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web
