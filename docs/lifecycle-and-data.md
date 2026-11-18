@@ -122,6 +122,9 @@ Checked against `main` on 2026-11-17.
 | `hemb purge <id>` | only for a removed app: require a backup newer than the removal (or an explicit "no backup" answer), move `{data_dir}/<id>`, `secrets/<id>*` and `{stack_dir}/<id>` into the trash, remove the images only it used | restore from trash until it expires |
 | `hemb clean` | list leftovers with their sizes; delete only what the person ticks (§2.3) | trash for folders; images can be pulled again |
 
+Built so far (S2): folders made before an app starts and recorded in the ledger (issue #38), and `hemb remove`
+with the Remove button and the leftover list in `hemb check` (issue #39). Stop/start, update, purge and clean come later.
+
 The web page gets the same actions on each app card (Stop, Remove, and Purge behind a typed confirmation), and the
 dashboard gets a "Left over" card fed by the leftover checks.
 

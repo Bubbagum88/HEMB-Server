@@ -146,6 +146,11 @@ func nodeByID(p *engine.Plan, id string) *engine.Node {
 // Prune takes down the left-over links with their undo steps, and drops them from the ledger once done. A link
 // whose consumer is gone is only dropped. Only run when the person asks (hemb apply --prune).
 func Prune(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catalog.Catalog, progress func(StepResult)) []StepResult {
+	return pruneWhere(ctx, p, r, cat, progress, nil)
+}
+
+// pruneWhere is Prune for the left-over links only wants (nil: all of them).
+func pruneWhere(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catalog.Catalog, progress func(StepResult), only func(LinkRecord) bool) []StepResult {
 	var out []StepResult
 	emit := func(sr StepResult) {
 		out = append(out, sr)
@@ -155,6 +160,9 @@ func Prune(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catalog.Ca
 	}
 	gone := map[string]bool{}
 	for _, lo := range Leftovers(p) {
+		if only != nil && !only(lo.LinkRecord) {
+			continue
+		}
 		label := fmt.Sprintf("take down %s → %s %s", lo.Provider, lo.Consumer, lo.Kind)
 		consumer := nodeByID(p, lo.Consumer)
 		if consumer == nil {

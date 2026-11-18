@@ -138,6 +138,9 @@ func moved(c catalog.Component, s Service) map[string]int {
 // Images used by more than one component (databases, Redis) match none.
 func images(cat *catalog.Catalog) map[string]catalog.Component {
 	m := map[string]catalog.Component{}
+	if cat == nil { // listing projects only, without matching programs
+		return m
+	}
 	shared := map[string]bool{}
 	for _, c := range cat.List {
 		for _, st := range c.Install {

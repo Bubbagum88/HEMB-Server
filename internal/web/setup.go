@@ -88,6 +88,7 @@ type applyState struct {
 	Steps   []ops.StepResult   `json:"steps"`
 	Started time.Time          `json:"started"`
 	Apps    []string           `json:"apps"`
+	Kind    string             `json:"-"` // "apply" or "remove"
 	cancel  context.CancelFunc `json:"-"`
 }
 
@@ -99,7 +100,7 @@ func (a *applyState) snapshot() map[string]any {
 		steps = []ops.StepResult{}
 	}
 	return map[string]any{"running": a.Running, "done": a.Done, "mode": a.Mode, "why": a.Why, "steps": steps,
-		"started": a.Started, "apps": a.Apps}
+		"started": a.Started, "apps": a.Apps, "kind": a.Kind}
 }
 
 // canInstall is canInstallHere; tests replace it so they never install anything.
@@ -532,13 +533,19 @@ func describeTarget(target, loc, dir string) string {
 
 // startApply runs apply in the background (or explains how to run it in a terminal when it can't).
 func (s *Server) startApply(apps []string) map[string]any {
+	return s.startJob(apps, "apply", s.runApply)
+}
+
+// startJob runs one change to the machine in the background, one at a time: apply, or removing an app. The
+// dashboard follows its steps through /api/apply.
+func (s *Server) startJob(apps []string, kind string, run func(context.Context, func(ops.StepResult)) []ops.StepResult) map[string]any {
 	a := &s.apply
 	a.mu.Lock()
 	if a.Running {
 		a.mu.Unlock()
 		return a.snapshot()
 	}
-	a.Steps, a.Done, a.Started, a.Apps, a.Why = nil, false, time.Now(), apps, ""
+	a.Steps, a.Done, a.Started, a.Apps, a.Why, a.Kind = nil, false, time.Now(), apps, "", kind
 	can, why := canInstall()
 	if !can {
 		a.Mode, a.Why, a.Done = "terminal", why, true
@@ -552,12 +559,12 @@ func (s *Server) startApply(apps []string) map[string]any {
 
 	go func() {
 		defer cancel()
-		results := s.runApply(ctx, func(sr ops.StepResult) {
+		results := run(ctx, func(sr ops.StepResult) {
 			a.mu.Lock()
 			a.Steps = append(a.Steps, sr)
 			a.mu.Unlock()
 		})
-		if b, err := json.MarshalIndent(results, "", "  "); err == nil {
+		if b, err := json.MarshalIndent(results, "", "  "); err == nil && kind == "apply" { // feeds "Needs you"
 			_ = os.MkdirAll(filepath.Dir(LastApplyFile), 0o755)
 			_ = os.WriteFile(LastApplyFile, b, 0o644)
 		}
@@ -632,4 +639,50 @@ func containsStr(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// handleRemoveApp is the Remove button on an app: take it out of this home, keeping its data (hemb remove).
+func (s *Server) handleRemoveApp(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	cfg, configured, err := s.loadConfig()
+	if err != nil || !configured {
+		http.Error(w, "finish setup first", http.StatusConflict)
+		return
+	}
+	found := false
+	for _, in := range cfg.Components {
+		found = found || in.ID == req.ID
+	}
+	if !found {
+		http.Error(w, req.ID+" isn't in this home", http.StatusBadRequest)
+		return
+	}
+	if can, why := canInstall(); !can {
+		http.Error(w, "This page can't take apps down here ("+why+"). On this machine, run: sudo hemb remove "+req.ID, http.StatusConflict)
+		return
+	}
+	id := req.ID
+	writeJSON(w, s.startJob([]string{id}, "remove", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
+		cfg, err := config.Load(s.ConfigPath)
+		if err != nil {
+			sr := ops.StepResult{Component: id, Label: "config", Outcome: verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}}
+			progress(sr)
+			return []ops.StepResult{sr}
+		}
+		sys := sysinfo.Read()
+		before := engine.Build(cfg, s.Catalog, sys)
+		after := engine.Build(ops.Without(cfg, id), s.Catalog, sys)
+		r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
+		results, err := ops.Remove(ctx, before, after, r, s.Catalog, id, progress)
+		if err == nil {
+			events.Add("done", "removed "+id+" from the web page (its data is kept)")
+		}
+		return results
+	}))
 }
