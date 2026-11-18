@@ -1,4 +1,16 @@
 services:
+  # Sets the API key to the one HEMB made (and, on a first start, the download folders), then exits; SABnzbd starts
+  # after it. The key reaches it only through .env.
+  sabnzbd-key:
+    image: python:3-alpine
+    user: "{puid}:{pgid}"
+    environment:
+      SABNZBD_API_KEY: ${SABNZBD_API_KEY}
+    command: ["python", "/hemb-key.py"]
+    volumes:
+      - {data_dir}/sabnzbd:/config
+      - {data_dir}/sabnzbd/hemb-key.py:/hemb-key.py:ro
+    restart: "no"
   sabnzbd:
     image: lscr.io/linuxserver/sabnzbd:latest
     environment:
@@ -10,4 +22,7 @@ services:
     volumes:
       - {data_dir}/sabnzbd:/config
       - {library_root}:/data
+    depends_on:
+      sabnzbd-key:
+        condition: service_completed_successfully
     restart: unless-stopped

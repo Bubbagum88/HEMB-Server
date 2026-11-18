@@ -18,6 +18,23 @@
   ],
   "install": [
     {
+      "verb": "run",
+      "cmd": [
+        "install",
+        "-d",
+        "-o",
+        "{puid}",
+        "-g",
+        "{pgid}",
+        "{data_dir}/sabnzbd"
+      ]
+    },
+    {
+      "verb": "template",
+      "file": "hemb-key.py",
+      "dest": "{data_dir}/sabnzbd/hemb-key.py"
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -30,7 +47,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open SABnzbd and run its wizard with your Usenet provider's server details. Under Config > Folders, set completed downloads to /data/downloads/usenet."
+      "text": "Open SABnzbd and run its wizard with your Usenet provider's server details. The download folders (/data/downloads/usenet) and the API key Sonarr and Radarr use are already set."
     }
   ],
   "check": {
@@ -48,5 +65,15 @@
       "SABnzbd"
     ]
   },
-  "notes": "API at /api?mode=...; the version call needs no key. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. SABnzbd and qBittorrent both default to port 8080: when both are installed, move one with \"ports\"."
+  "notes": "API at /api?mode=...; the version call needs no key. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. SABnzbd and qBittorrent both default to port 8080: when both are installed, move one with \"ports\". HEMB sets the API key before the first start (a one-off python:3-alpine container writes [misc] api_key into sabnzbd.ini; SABnzbd makes a random key only when there is none) and, on a first start, download_dir and complete_dir under /data/downloads/usenet. The API works before the wizard is done; the wizard only asks for the Usenet server. Access by IP address, localhost or a .local name is always allowed; another host name has to be in host_whitelist.",
+  "options": [
+    {
+      "name": "api_key",
+      "label": "SABnzbd API key",
+      "type": "secret",
+      "env": "SABNZBD_API_KEY",
+      "generate": true,
+      "help": "HEMB makes it and sets it before SABnzbd first starts, and gives it to Sonarr, Radarr, Lidarr and Home Assistant when it connects them. It's kept in secrets/sabnzbd.api_key beside hemb.json."
+    }
+  ]
 }

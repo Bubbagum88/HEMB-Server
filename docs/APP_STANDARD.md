@@ -263,4 +263,5 @@ so HEMB never removes them.
 | Home Assistant's Sonarr, Radarr (API keys), qBittorrent (HEMB's login) and CalDAV on Radicale (the calendar login) integrations get the credentials HEMB holds; config-flow sections are filled; a link step's `when` can name the provider (`provider.id=radicale`) | done |
 | NZBGet: *arr apps add it by API with the login set at install (`arr-download-client`), and Home Assistant's NZBGet integration gets that login | done |
 | Deluge: HEMB sets the web password (and, on a first start, the download folder, port and Label plugin) before it starts; *arr apps add it by API | done |
+| SABnzbd: HEMB sets its API key before it starts; *arr apps add it by API and Home Assistant gets the key. Every download client in the catalog is now automatic, so `arr-download-client-by-hand` is gone | done |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |
