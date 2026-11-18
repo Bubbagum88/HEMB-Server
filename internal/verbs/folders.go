@@ -65,6 +65,17 @@ func under(p string, roots []string) bool {
 	return false
 }
 
+// shared says whether p is one of HEMB's folders or above one (/srv/hemb, /srv): made for every app, so it
+// belongs in no app's ledger.
+func shared(p string, roots []string) bool {
+	for _, r := range roots {
+		if r == p || strings.HasPrefix(r, p+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
 // componentFolders works out the folders a component needs, from its compose files (the base file of each install
 // step that applies, plus the overlays its answers turn on) and its folders list.
 func componentFolders(c catalog.Component, vars map[string]string) ([]wantedFolder, error) {
@@ -160,7 +171,8 @@ func folderOwner(owner string, puid, pgid int) (int, int, error) {
 }
 
 // Folders makes the folders a component needs before its first step, and returns the ones it made (only those:
-// a folder that was there already is never HEMB's to remove). A dry run says what it would make.
+// a folder that was there already is never HEMB's to remove). HEMB's own folders (data_dir, media_dir and the
+// folders above them) are made too, but aren't returned: they belong to no one app. A dry run says what it would make.
 func (r *Runner) Folders(ctx context.Context, c catalog.Component, vars map[string]string) (Outcome, []string) {
 	want, err := componentFolders(c, vars)
 	if err != nil {
@@ -204,7 +216,9 @@ func (r *Runner) Folders(ctx context.Context, c catalog.Component, vars map[stri
 			if err := os.Mkdir(p, 0o755); err != nil && !os.IsExist(err) {
 				return Outcome{Status: Failed, Detail: "couldn't make " + p + ": " + err.Error()}, made
 			}
-			made = append(made, p)
+			if !shared(p, roots) {
+				made = append(made, p)
+			}
 			uid, gid := puid, pgid
 			if p == w.path {
 				uid, gid = w.uid, w.gid

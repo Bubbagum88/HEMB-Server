@@ -43,8 +43,11 @@ func TestApplyRecordsTheFoldersItMade(t *testing.T) {
 	if !ok || in.Project != "hemb-navidrome" || in.StackDir != filepath.Join(root, "stack", "navidrome") {
 		t.Fatalf("ledger: %+v %v", in, ok)
 	}
-	want := map[string]bool{cfg.DataDir: true, filepath.Join(cfg.DataDir, "navidrome"): true, filepath.Join(cfg.MediaDir, "music"): true}
+	want := map[string]bool{filepath.Join(cfg.DataDir, "navidrome"): true, filepath.Join(cfg.MediaDir, "music"): true}
 	for _, f := range in.FoldersCreated {
+		if f == cfg.DataDir || f == cfg.MediaDir || f == root {
+			t.Errorf("the ledger lists %s, which is HEMB's own folder, not navidrome's", f)
+		}
 		delete(want, f)
 	}
 	if len(want) != 0 {

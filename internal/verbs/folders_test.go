@@ -52,7 +52,7 @@ func TestFoldersAreMadeForTheMediaUser(t *testing.T) {
 		got = append(got, strings.TrimPrefix(m, root))
 	}
 	sort.Strings(got)
-	want := []string{"/hemb", "/hemb/immich", "/hemb/immich/model-cache", "/hemb/immich/postgres", "/hemb/media", "/hemb/media/photos", "/hemb/media/photos/immich"}
+	want := []string{"/hemb/immich", "/hemb/immich/model-cache", "/hemb/immich/postgres", "/hemb/media/photos", "/hemb/media/photos/immich"} // not /hemb or /hemb/media: HEMB's own
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("made %v\nwant %v", got, want)
 	}
