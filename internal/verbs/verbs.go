@@ -336,6 +336,13 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 				data[k] = ev
 			}
 		}
+		if s.Domain == "wyoming" {
+			// Home Assistant's Wyoming setup doesn't refuse a service it already has, so every apply would add
+			// another entry. Check first: HA names the entry after the service, so ask the service its name.
+			if done, detail := r.wyomingAlreadyAdded(ctx, data); done {
+				return Outcome{Status: Done, Detail: detail}
+			}
+		}
 		msg, err := r.HA.AddIntegration(ctx, s.Domain, data)
 		if err != nil {
 			if _, ok := err.(ha.ErrNeedsPerson); ok {
@@ -493,4 +500,25 @@ func envFile(c catalog.Component, vars map[string]string) string {
 		}
 	}
 	return b.String()
+}
+
+// wyomingAlreadyAdded: Home Assistant already has a Wyoming entry with the name this service gives itself.
+// Two services with the same program name on different machines would look alike; HEMB sets up one of each.
+func (r *Runner) wyomingAlreadyAdded(ctx context.Context, data map[string]any) (bool, string) {
+	host, _ := data["host"].(string)
+	port := fmt.Sprint(data["port"])
+	name, err := probe.WyomingName(ctx, host, port)
+	if err != nil || name == "" {
+		return false, "" // the flow itself reports a service that doesn't answer
+	}
+	entries, err := r.HA.Entries(ctx, "wyoming")
+	if err != nil {
+		return false, ""
+	}
+	for _, e := range entries {
+		if e.Title == name {
+			return true, fmt.Sprintf("%q is already in Home Assistant", name)
+		}
+	}
+	return false, ""
 }

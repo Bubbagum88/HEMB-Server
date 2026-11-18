@@ -556,3 +556,45 @@ func TestVoiceStep(t *testing.T) {
 		t.Errorf("no voice saved as %+v", cfg.Voice)
 	}
 }
+
+// With Home Assistant linked, the picked engines are installed and Home Assistant uses them.
+func TestVoiceEnginesInstalled(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	body := `{"situation":"fresh","apps":[],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media",
+		"ha":{"enabled":true,"url":"http://homeassistant.local:8123"},
+		"voice":{"want":"local","ha_cloud":"no","language":"de-DE"}}`
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]config.Instance{}
+	for _, in := range cfg.Components {
+		got[in.ID] = in
+	}
+	w, p, hass := got["wyoming-whisper"], got["wyoming-piper"], got["home-assistant"]
+	if !w.Install || w.Vars["model"] != "base-int8" || w.Vars["language"] != "de" || !p.Install {
+		t.Fatalf("engines: %+v %+v", w, p)
+	}
+	if hass.Use["stt"] != "wyoming-whisper" || hass.Use["tts"] != "wyoming-piper" {
+		t.Fatalf("Home Assistant uses %v", hass.Use)
+	}
+
+	// voice off: the engines leave HEMB's list (nothing is deleted), like an unticked app
+	body = strings.Replace(body, `"want":"local"`, `"want":"no"`, 1)
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, _ = config.Load(s.ConfigPath)
+	for _, in := range cfg.Components {
+		if in.ID == "wyoming-whisper" || in.ID == "wyoming-piper" {
+			t.Errorf("%s still listed with voice off", in.ID)
+		}
+		if in.ID == "home-assistant" && len(in.Use) > 0 {
+			t.Errorf("Home Assistant still pointed at %v", in.Use)
+		}
+	}
+}

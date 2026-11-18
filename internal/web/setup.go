@@ -220,6 +220,19 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// voiceEngines are the speech-to-text and voice engines to install for these answers: none when no voice
+// assistant is wanted, Home Assistant Cloud's engines were chosen, or nothing fits this machine.
+func (s *Server) voiceEngines(v *config.Voice) []catalog.VoiceEngine {
+	if !v.Active() {
+		return nil
+	}
+	rec := voice.Recommend(s.Catalog, s.Sys, v)
+	if rec.Profile.Cloud || rec.Problem != "" || rec.STT == nil || rec.TTS == nil {
+		return nil
+	}
+	return []catalog.VoiceEngine{*rec.STT, *rec.TTS}
+}
+
 // voiceChoice is a profile the person may pick on the Voice step.
 type voiceChoice struct {
 	ID       string `json:"id"`
@@ -537,6 +550,41 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		in.Vars["backup_to"] = describeTarget(target, loc, dir)
 		kept = append(kept, in)
 	}
+	// The voice engines picked for this machine are installed like any app, and Home Assistant is pointed at
+	// them (its stt and tts needs use them), so its Wyoming entries are made by the usual links.
+	var engines []catalog.VoiceEngine
+	if ans.HA.Enabled {
+		engines = s.voiceEngines(cfg.Voice)
+	}
+	for _, e := range engines {
+		c, _ := s.Catalog.Get(e.Component)
+		in, had := old[e.Component]
+		if !had || !in.Install {
+			in = config.Instance{ID: e.Component, Install: true, Vars: in.Vars, Ports: in.Ports, Use: in.Use}
+		}
+		vars := map[string]string{}
+		for k, v := range in.Vars {
+			vars[k] = v
+		}
+		for k, v := range e.Vars {
+			vars[k] = v
+		}
+		for _, o := range c.Options {
+			if o.Name == "language" {
+				vars["language"] = cfg.Voice.BaseLang()
+			}
+		}
+		in.Vars = vars
+		dup := false
+		for i := range kept {
+			if kept[i].ID == in.ID {
+				kept[i], dup = in, true
+			}
+		}
+		if !dup {
+			kept = append(kept, in)
+		}
+	}
 	if ans.HA.Enabled {
 		u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
@@ -545,6 +593,27 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		cfg.HA.URL = strings.TrimRight(u.String(), "/")
 		in := old["home-assistant"]
 		in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+		if len(engines) == 2 {
+			use := map[string]string{}
+			for k, v := range in.Use {
+				use[k] = v
+			}
+			use["stt"], use["tts"] = engines[0].Component, engines[1].Component
+			in.Use = use
+		} else if len(in.Use) > 0 {
+			// don't leave Home Assistant pointed at an engine that left the list
+			use := map[string]string{}
+			for k, v := range in.Use {
+				listed := false
+				for _, other := range kept {
+					listed = listed || other.ID == v
+				}
+				if listed || (k != "stt" && k != "tts") {
+					use[k] = v
+				}
+			}
+			in.Use = use
+		}
 		kept = append(kept, in)
 	}
 	cfg.Components = kept

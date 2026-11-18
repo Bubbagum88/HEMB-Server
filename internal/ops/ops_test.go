@@ -35,7 +35,7 @@ func setup(t *testing.T, haHasWyoming bool) (config.Config, *ha.Client, int) {
 			go func(c net.Conn) {
 				defer c.Close()
 				bufio.NewReader(c).ReadString('\n')
-				data, _ := json.Marshal(map[string]any{"asr": []map[string]any{{"name": "parakeet"}}})
+				data, _ := json.Marshal(map[string]any{"asr": []map[string]any{{"name": "parakeet", "installed": true}}})
 				fmt.Fprintf(c, "{\"type\":\"info\",\"data_length\":%d}\n%s", len(data), data)
 			}(c)
 		}

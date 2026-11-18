@@ -192,7 +192,7 @@ New wizard step, **Voice**, after Smart home (it needs Home Assistant linked; it
    speaker." Change link opens the table options.
 6. **Review** shows each device's level (Automatic / Guided / Instructions) and the steps the person still has to do.
 
-Then `hemb apply`:
+Then `hemb apply` (steps 1 to 3 are built; 4 to 6 are still to do):
 
 1. installs the chosen Wyoming services (existing components, plus new ones in section 5);
 2. adds the Wyoming entries in Home Assistant (already Automatic via `ha-integration`);
@@ -225,7 +225,9 @@ Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15)
    are built (`internal/ha/ws.go`, `pipeline.go`), tested against Home Assistant 2026.11.2: confirmed that pipeline
    create/update take every field (null for "none"), engines are entity ids (`stt.*`, `tts.*`,
    `conversation.home_assistant`), and `config/entity_registry/list` maps a Wyoming entry to its entities. Wiring it
-   into apply and the ledger is next.
+   into apply is done: the wizard installs the picked engines and points Home Assistant's stt and tts at them,
+   and apply makes the pipeline `HEMB voice` (preferred) once the Wyoming entries exist. Recording it in the
+   ledger for `--prune` is still to do.
 3. **New components**: `speech-to-phrase` (Wyoming), `kokoro` (Wyoming, standalone), `ollama` (service, GPU profile),
    devices `voice-pe`, `satellite1`, `esp32-s3-box`, `linux-voice-assistant` (needs remote hosts), `voice-satellite-card`
    (HACS), integrations `homekit` (Automatic), `cloud` (Guided: the person signs in), `alexa-media-player` (Guided).

@@ -114,6 +114,9 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			recordLink(p.Cfg, routeRecord(rt))
 		}
 	}
+	if sr, ok := applyVoice(ctx, p, r); ok {
+		emit(sr)
+	}
 	return out
 }
 

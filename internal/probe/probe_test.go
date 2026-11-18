@@ -105,3 +105,26 @@ func TestHTTPAndTCP(t *testing.T) {
 		t.Fatalf("closed port: %+v", r)
 	}
 }
+
+// The entry name follows Home Assistant's order: satellite, then the first installed speech-to-text, voice...
+func TestWyomingName(t *testing.T) {
+	for want, info := range map[string]string{
+		"faster-whisper": `{"asr":[{"name":"faster-whisper","installed":true}],"tts":[{"name":"piper","installed":true}]}`,
+		"piper":          `{"asr":[{"name":"off","installed":false}],"tts":[{"name":"piper","installed":true}]}`,
+		"living-room":    `{"satellite":{"name":"living-room","installed":true},"wake":[{"name":"openWakeWord","installed":true}]}`,
+		"openWakeWord":   `{"wake":[{"name":"openWakeWord","installed":true}]}`,
+		"":               `{}`,
+	} {
+		if got := wyomingName([]byte(info)); got != want {
+			t.Errorf("%s: got %q, want %q", info, got, want)
+		}
+	}
+	h, p := listen(t, func(c net.Conn) {
+		bufio.NewReader(c).ReadString('\n')
+		data := `{"asr":[{"name":"faster-whisper","installed":true}]}`
+		fmt.Fprintf(c, "{\"type\": \"info\", \"data_length\": %d}\n%s", len(data), data)
+	})
+	if n, err := WyomingName(context.Background(), h, p); err != nil || n != "faster-whisper" {
+		t.Fatalf("got %q %v", n, err)
+	}
+}

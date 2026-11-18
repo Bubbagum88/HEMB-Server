@@ -129,7 +129,11 @@ uses them exists, so a typo is never silently ignored.
 section 4): `want` (`no`, `local`, `cloud-ok`), `devices`, `echo`, `link`, `ha_cloud` (`yes`, `no`, `unsure`; Home
 Assistant Cloud is only used on an explicit `yes`), `language` and an optional `profile`. The engines come from
 `catalog/voice/profiles.json`; `internal/voice` picks the profile from the hardware and the first engine in it that
-runs here and speaks the language. `hemb machine` prints the pick.
+runs here and speaks the language. `hemb machine` prints the pick. When Home Assistant is linked, the wizard
+installs the picked engines and sets Home Assistant's `use` for `stt` and `tts` to them; apply then makes the Assist
+pipeline `HEMB voice` through the websocket API and makes it preferred (a pipeline by any other name is left
+alone). Home Assistant's Wyoming setup doesn't refuse a service it already has, so the `ha-integration` step for
+`wyoming` checks first: HA names the entry after the service, so HEMB asks the service its name.
 
 `install: true` means "HEMB installs it on this machine". Everything else already exists somewhere; HEMB connects
 to it. `ports` moves an endpoint when the default is taken.

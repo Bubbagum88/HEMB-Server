@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -111,22 +112,31 @@ func httpProbe(ctx context.Context, t Target) Result {
 
 // wyoming sends {"type":"describe"} and expects an "info" event listing the services offered.
 func wyoming(ctx context.Context, t Target) Result {
+	data, r := wyomingInfo(ctx, t)
+	if !r.OK {
+		return r
+	}
+	return Result{OK: true, Detail: "Wyoming: " + describeInfo(data)}
+}
+
+// wyomingInfo asks a Wyoming service to describe itself and returns its info event's data.
+func wyomingInfo(ctx context.Context, t Target) ([]byte, Result) {
 	c, err := dial(ctx, t)
 	if err != nil {
-		return Result{Detail: friendly(err)}
+		return nil, Result{Detail: friendly(err)}
 	}
 	defer c.Close()
 	if dl, ok := ctx.Deadline(); ok {
 		_ = c.SetDeadline(dl)
 	}
 	if _, err := c.Write([]byte(`{"type": "describe"}` + "\n")); err != nil {
-		return Result{Detail: friendly(err)}
+		return nil, Result{Detail: friendly(err)}
 	}
 	r := bufio.NewReader(c)
 	for i := 0; i < 8; i++ { // skip anything else it sends first
 		line, err := r.ReadBytes('\n')
 		if err != nil {
-			return Result{Detail: "connected, but it didn't answer like a Wyoming service"}
+			return nil, Result{Detail: "connected, but it didn't answer like a Wyoming service"}
 		}
 		var h struct {
 			Type          string          `json:"type"`
@@ -135,13 +145,13 @@ func wyoming(ctx context.Context, t Target) Result {
 			PayloadLength int             `json:"payload_length"`
 		}
 		if json.Unmarshal(line, &h) != nil {
-			return Result{Detail: "connected, but it didn't answer like a Wyoming service"}
+			return nil, Result{Detail: "connected, but it didn't answer like a Wyoming service"}
 		}
 		data := h.Data
 		if h.DataLength > 0 {
 			buf := make([]byte, h.DataLength)
 			if _, err := io.ReadFull(r, buf); err != nil {
-				return Result{Detail: "Wyoming answer cut off"}
+				return nil, Result{Detail: "Wyoming answer cut off"}
 			}
 			data = buf
 		}
@@ -149,10 +159,44 @@ func wyoming(ctx context.Context, t Target) Result {
 			_, _ = io.CopyN(io.Discard, r, int64(h.PayloadLength))
 		}
 		if h.Type == "info" {
-			return Result{OK: true, Detail: "Wyoming: " + describeInfo(data)}
+			return data, Result{OK: true}
 		}
 	}
-	return Result{Detail: "no Wyoming info answer"}
+	return nil, Result{Detail: "no Wyoming info answer"}
+}
+
+// WyomingName is the name Home Assistant gives a Wyoming service's integration entry: the first installed
+// satellite, speech-to-text, voice, wake word, intent or conversation program, in that order (get_name in
+// homeassistant/components/wyoming/data.py). HEMB finds the entry for a service by asking the service.
+func WyomingName(ctx context.Context, host, port string) (string, error) {
+	data, r := wyomingInfo(ctx, Target{Kind: "wyoming", Host: host, Port: port})
+	if !r.OK {
+		return "", errors.New(r.Detail)
+	}
+	return wyomingName(data), nil
+}
+
+func wyomingName(data []byte) string {
+	var info map[string]json.RawMessage
+	_ = json.Unmarshal(data, &info)
+	type prog struct {
+		Name      string `json:"name"`
+		Installed bool   `json:"installed"`
+	}
+	var sat *prog
+	if json.Unmarshal(info["satellite"], &sat) == nil && sat != nil && sat.Installed && sat.Name != "" {
+		return sat.Name
+	}
+	for _, k := range []string{"asr", "tts", "wake", "intent", "handle"} {
+		var list []prog
+		_ = json.Unmarshal(info[k], &list)
+		for _, p := range list {
+			if p.Installed && p.Name != "" {
+				return p.Name
+			}
+		}
+	}
+	return ""
 }
 
 func describeInfo(data []byte) string {
