@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -147,6 +148,11 @@ func TestSetupInfo(t *testing.T) {
 	m := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))
 	if m["configured"] != false || m["can_install"] != false || m["why_not"] == "" {
 		t.Errorf("first visit: configured=%v can_install=%v why=%v", m["configured"], m["can_install"], m["why_not"])
+	}
+	// The test machine isn't read (Probed false), so the typical mini PC; Home Assistant Cloud isn't offered unasked.
+	vr := m["voice"].(map[string]any)
+	if vr["suggested"] != "mini-pc" || fmt.Sprint(vr["offered"]) == "" || strings.Contains(fmt.Sprint(vr["offered"]), "cloud") {
+		t.Errorf("voice recommendation %v", vr)
 	}
 	ans := m["answers"].(map[string]any)
 	if ans["situation"] != "fresh" || ans["backups"].(map[string]any)["enabled"] != true {

@@ -1,0 +1,91 @@
+{
+  "notes": "Voice engine profiles from docs/voice-setup.md section 3. The picker (internal/voice) chooses one from the machine's hardware and the person's answers; the person can change it. Engines are tried in order: the first one this machine can run and that speaks the person's language is used. An engine whose component isn't in the catalog yet is marked planned and skipped until it is. Language lists marked (to confirm) come from release notes, not a test.",
+  "profiles": [
+    {
+      "id": "small",
+      "name": "Small",
+      "hardware": "Home Assistant Green, Raspberry Pi 4, or any ARM box with about 4 GB",
+      "expect": "Fast for home commands (under a second). Open questions need the cloud helper, because Whisper takes 5 to 8 seconds here.",
+      "stt": [
+        {"engine": "Speech-to-Phrase", "component": "speech-to-phrase", "planned": true, "languages": ["en", "fr", "de", "nl", "es", "it"], "languages_note": "(to confirm) the first six; more were added later"},
+        {"engine": "Whisper tiny", "component": "wyoming-whisper", "vars": {"model": "tiny-int8"}, "languages": ["*"]}
+      ],
+      "tts": [
+        {"engine": "Piper (medium voice)", "component": "wyoming-piper", "vars": {"voice": "en_US-hfc_female-medium"}, "languages": ["*"]}
+      ],
+      "agent": "Home Assistant's built-in commands",
+      "fallback_agent": true
+    },
+    {
+      "id": "old-x86",
+      "name": "Old x86",
+      "hardware": "An older laptop or PC without AVX2 (before about 2013), 4 to 8 GB",
+      "expect": "Open speech in under a second with Parakeet.",
+      "stt": [
+        {"engine": "Parakeet 110M", "component": "echo-stt", "languages": ["en"]},
+        {"engine": "Whisper tiny", "component": "wyoming-whisper", "vars": {"model": "tiny-int8"}, "languages": ["*"]}
+      ],
+      "tts": [
+        {"engine": "Piper (medium voice)", "component": "wyoming-piper", "vars": {"voice": "en_US-hfc_female-medium"}, "languages": ["*"]}
+      ],
+      "agent": "Home Assistant's built-in commands",
+      "fallback_agent": true
+    },
+    {
+      "id": "mini-pc",
+      "name": "Mini PC",
+      "hardware": "Intel N100/N150/N305, Raspberry Pi 5 with 8 GB, or similar with 8 to 16 GB",
+      "expect": "About a second for open speech. This is the setup HEMB aims at.",
+      "stt": [
+        {"engine": "Whisper base", "component": "wyoming-whisper", "vars": {"model": "base-int8"}, "languages": ["*"]}
+      ],
+      "tts": [
+        {"engine": "Piper (medium voice)", "component": "wyoming-piper", "vars": {"voice": "en_US-hfc_female-medium"}, "languages": ["*"]}
+      ],
+      "agent": "Home Assistant's built-in commands",
+      "fallback_agent": true
+    },
+    {
+      "id": "desktop",
+      "name": "Desktop CPU",
+      "hardware": "6 or more modern cores and 16 GB or more",
+      "expect": "The best accuracy without a graphics card.",
+      "stt": [
+        {"engine": "Whisper small", "component": "wyoming-whisper", "vars": {"model": "small-int8"}, "languages": ["*"]}
+      ],
+      "tts": [
+        {"engine": "Kokoro", "component": "kokoro", "planned": true, "languages": ["en"], "languages_note": "(to confirm) English voices are the main ones"},
+        {"engine": "Piper (medium voice)", "component": "wyoming-piper", "vars": {"voice": "en_US-hfc_female-medium"}, "languages": ["*"]}
+      ],
+      "agent": "Home Assistant's built-in commands",
+      "fallback_agent": true
+    },
+    {
+      "id": "gpu",
+      "name": "GPU",
+      "hardware": "An NVIDIA card with 8 GB or more, with the NVIDIA Container Toolkit installed",
+      "expect": "Fully local, open questions included, in 1 to 2 seconds.",
+      "stt": [
+        {"engine": "Whisper large-v3-turbo on the GPU", "component": "wyoming-whisper-gpu", "planned": true, "languages": ["*"]},
+        {"engine": "Whisper small", "component": "wyoming-whisper", "vars": {"model": "small-int8"}, "languages": ["*"]}
+      ],
+      "tts": [
+        {"engine": "Kokoro", "component": "kokoro", "planned": true, "languages": ["en"], "languages_note": "(to confirm) English voices are the main ones"},
+        {"engine": "Piper (medium voice)", "component": "wyoming-piper", "vars": {"voice": "en_US-hfc_female-medium"}, "languages": ["*"]}
+      ],
+      "agent": "A local model through Ollama",
+      "fallback_agent": false
+    },
+    {
+      "id": "cloud",
+      "name": "Home Assistant Cloud",
+      "hardware": "Any machine, with internet. Offered only to people who already have Home Assistant Cloud",
+      "expect": "The easiest setup, but paid and not local.",
+      "cloud": true,
+      "stt": [],
+      "tts": [],
+      "agent": "Home Assistant Cloud",
+      "fallback_agent": false
+    }
+  ]
+}

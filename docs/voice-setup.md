@@ -216,8 +216,10 @@ a device later, finds the same instructions, and Help can re-run the device test
 
 Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15). Suggested order:
 
-1. **Profiles + recommendation**: a `catalog/voice/profiles.json` with the table above; picker reads `sysinfo`;
-   unit tests for each tier.
+1. **Profiles + recommendation** (built): `catalog/voice/profiles.json` holds the table above, `internal/voice`
+   picks from `sysinfo` and the answers (`voice` in hemb.json), with unit tests for each tier. Engines whose
+   component doesn't exist yet (Speech-to-Phrase, Kokoro, GPU Whisper) are marked `planned` and skipped with a note.
+   The cloud profile is only offered when the person said they have Home Assistant Cloud and that cloud is fine.
 2. **Pipeline as code**: stdlib websocket client for Home Assistant, `assist_pipeline` create/update/check,
    pipeline recorded in the links ledger so `--prune` can remove it.
 3. **New components**: `speech-to-phrase` (Wyoming), `kokoro` (Wyoming, standalone), `ollama` (service, GPU profile),
