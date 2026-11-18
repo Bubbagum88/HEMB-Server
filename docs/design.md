@@ -73,7 +73,7 @@ For each need of each component in the home, the engine finds the components in 
 | `install` | `file` | writes the component's compose file to `{stack_dir}/<id>/compose.yaml`, `docker compose up -d` |
 | `template` | `file`, `dest`, `once` | writes a config file, `{vars}` expanded; `once`: only if it doesn't exist yet (a starting config the program then owns) |
 | `run` | `cmd`, `text` | a command (argument list, no shell); with `text` it's a check: if it fails, it becomes "needs you" with that text and the component's later steps wait |
-| `http` | `method`, `url`, `body`, `expect`, `unless` | e.g. a REST settings call, or a first-run API call skipped once the program says it's done (`unless`); `{secret:...}` in the body |
+| `http` | `method`, `url`, `body`, `expect`, `unless`, `already` | e.g. a REST settings call, or a first-run API call skipped once the program says it's done (`unless`), or whose "done already" status is success (`already`: Music Assistant's 409); `{secret:...}` in the body |
 | `ha-integration` | `domain`, `data` | Home Assistant's own setup flow; "already configured" = done; anything it asks that isn't in `data` → needs you |
 | `wait-for` | `probe`, `timeout` | until a probe passes |
 | `test` | `probe` | one probe |

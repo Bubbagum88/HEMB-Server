@@ -213,6 +213,7 @@ type Step struct {
 	URL     string            `json:"url,omitempty"`     // http, manual (the settings page to open)
 	Body    string            `json:"body,omitempty"`    // http
 	Expect  int               `json:"expect,omitempty"`  // http: status wanted (default: any 2xx)
+	Already int               `json:"already,omitempty"` // http: the status a program answers when it's done already (Music Assistant's first-admin call: 409)
 	Domain  string            `json:"domain,omitempty"`  // ha-integration, probe ha-entry
 	Data    map[string]string `json:"data,omitempty"`    // ha-integration form fields
 	Probe   string            `json:"probe,omitempty"`   // test/wait-for/check: tcp, http, wyoming, mqtt, ha, ha-entry
