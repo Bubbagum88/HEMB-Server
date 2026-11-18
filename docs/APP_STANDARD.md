@@ -180,6 +180,9 @@ first-run API where it has one, and checking first like everything else:
 - An `http` step with `unless` is skipped when the program already says it's done: `{"url": ".../System/Info/Public",
   "field": "StartupWizardCompleted", "equals": "true"}`. Most first-run APIs only accept calls until the first admin
   exists, so this is what makes them safe to run again.
+- A program that has no "done" field but answers its first-run call with its own status once it's done uses
+  `already` instead: Music Assistant's `POST /setup` answers 409 when an admin exists, so `"already": 409` makes
+  that answer "already done" rather than a failure.
 - Passwords HEMB makes are `generate: true` secrets, passed in the call's body as `{secret:consumer.<option>}`, and
   given to the programs that connect to it (Home Assistant's integration) the same way.
 - If the person already did the first run by hand, the steps skip, HEMB can't sign in with its own password, and
@@ -267,4 +270,6 @@ so HEMB never removes them.
 | Transmission: downloads go to /data/downloads/torrents from the first start (a starting settings.json) and the incoming port is fixed; no login by default on the trusted home network | done |
 | Tautulli: its API key set at install (`TAUTULLI_API_KEY`) and given to Home Assistant; the Plex sign-in stays the person's | done |
 | Mosquitto as its own container (`mosquitto-docker`) for installs without add-ons: a login HEMB makes, no anonymous clients, Home Assistant's MQTT integration gets it. The HA client answers a config-flow menu from the data's `_menu` and lets required fields with a default keep it | done |
+| Music Assistant's first admin by its `POST /setup` (409 = already done) and sign-in by `/auth/login` (one sign-in per run, reused by every step for a few minutes). It answers plain HTTP (`POST /api`), so HEMB needs no websocket client | done |
+| Music Assistant's providers (Jellyfin, Home Assistant, Subsonic, Plex, Squeezebox, Snapcast, Audiobookshelf) through its setup flow | next |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |

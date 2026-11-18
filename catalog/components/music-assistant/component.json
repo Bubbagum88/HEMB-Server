@@ -113,6 +113,35 @@
       ]
     }
   ],
+  "options": [
+    {
+      "name": "admin_user",
+      "label": "Music Assistant admin user name",
+      "type": "text",
+      "default": "admin",
+      "help": "HEMB creates this admin account in Music Assistant's first run. You sign in with it.",
+      "advanced": true
+    },
+    {
+      "name": "admin_password",
+      "label": "Music Assistant admin password",
+      "type": "secret",
+      "env": "MA_ADMIN_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes a random one and keeps it in its secrets folder; you sign in with it."
+    }
+  ],
+  "login": {
+    "header": "Authorization",
+    "format": "Bearer {key}",
+    "path": "/auth/me",
+    "where": "Music Assistant: Settings > Profile > Long-lived access tokens > Create new token",
+    "session": {
+      "path": "/auth/login",
+      "body": "{\"provider_id\": \"builtin\", \"credentials\": {\"username\": \"{admin_user}\", \"password\": \"{secret:consumer.admin_password}\"}, \"device_name\": \"HEMB\"}",
+      "token": "token"
+    }
+  },
   "install": [
     {
       "verb": "install",
@@ -122,6 +151,19 @@
       "verb": "wait-for",
       "probe": "http",
       "timeout": 300
+    },
+    {
+      "verb": "http",
+      "method": "POST",
+      "url": "http://{host}:{port}/setup",
+      "body": "{\"username\": \"{admin_user}\", \"password\": \"{secret:consumer.admin_password}\", \"display_name\": \"Admin\", \"device_name\": \"HEMB\"}",
+      "already": 409,
+      "text": "Music Assistant's first run didn't take HEMB's admin. Open Music Assistant and create the first admin yourself, then save a long-lived token for HEMB with: hemb login music-assistant."
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:{port}/",
+      "text": "Sign in to Music Assistant as {admin_user} with the password in secrets/music-assistant.admin_password beside hemb.json, and finish its welcome steps. Add an account for each person under Settings > Users."
     }
   ],
   "check": {

@@ -628,3 +628,78 @@ func TestMQTTTargetLogin(t *testing.T) {
 		t.Errorf("provider login: %+v", tg)
 	}
 }
+
+// fakeMusicAssistant answers Music Assistant's first-admin call (409 once an admin exists) and its sign-in.
+type fakeMusicAssistant struct {
+	admin, pw string
+	logins    int
+}
+
+func (f *fakeMusicAssistant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	json.NewDecoder(r.Body).Decode(&body)
+	switch r.URL.Path {
+	case "/setup":
+		if f.admin != "" {
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Setup already completed"})
+			return
+		}
+		f.admin, f.pw = body["username"].(string), body["password"].(string)
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "token": "setup-token"})
+	case "/auth/login":
+		creds, _ := body["credentials"].(map[string]any)
+		if body["provider_id"] != "builtin" || creds["username"] != f.admin || creds["password"] != f.pw {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		f.logins++
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "token": "session-token"})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// Music Assistant's first run makes HEMB's admin once (a second run is told 409: already done), and every step
+// of one run signs in with that admin only once.
+func TestMusicAssistantFirstRun(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ma, _ := cat.Get("music-assistant")
+	f := &fakeMusicAssistant{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	l := ma.Login
+	vars := func() map[string]string {
+		return map[string]string{"host": host, "port": port, "scheme": "http", "admin_user": "admin",
+			engine.SecretKey("secret:consumer.admin_password"): "pw-12345678",
+			"login.header": l.Header, "login.format": l.Format, "login.session.path": l.Session.Path,
+			"login.session.body": l.Session.Body, "login.session.token": l.Session.Token}
+	}
+	r := &Runner{}
+	for run := 0; run < 2; run++ {
+		for _, s := range ma.Install {
+			if s.Verb != "http" {
+				continue
+			}
+			if o := r.Run(context.Background(), ma, s, vars()); o.Status != Done {
+				t.Fatalf("run %d: %+v", run, o)
+			}
+		}
+	}
+	if f.admin != "admin" || f.pw != "pw-12345678" {
+		t.Fatalf("admin %q / %q", f.admin, f.pw)
+	}
+	for i := 0; i < 3; i++ {
+		tg, ok := r.apiTarget(context.Background(), ma, catalog.Step{}, vars(), false)
+		if !ok || tg.header != "Authorization" || tg.value != "Bearer session-token" {
+			t.Fatalf("sign-in: %+v %v", tg, ok)
+		}
+	}
+	if f.logins != 1 {
+		t.Fatalf("signed in %d times in one run, want 1", f.logins)
+	}
+}

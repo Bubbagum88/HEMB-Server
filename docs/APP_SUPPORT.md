@@ -85,9 +85,9 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
-| Setup | 12 | 32 | 1 | 14 |
-| Settings | 0 | 18 | 31 | 10 |
-| API | 1 | 0 | 40 | 18 |
+| Setup | 12 | 33 | 1 | 13 |
+| Settings | 0 | 17 | 31 | 11 |
+| API | 1 | 0 | 39 | 19 |
 | Removal | 0 | 47 | 0 | 0 |
 | Integration | 17 | 7 | 10 | 25 |
 
@@ -106,7 +106,7 @@ Ties the other programs together: Home Assistant, the MQTT broker, Music Assista
 | Home Assistant (`home-assistant`) | hub | 0 · connect only | 3 · 7 help topics, API | 3 · signs in (long-lived token in hemb.json) | n/a | 2 · 31 of 32 auto | 8/12 |
 | Mosquitto (Home Assistant add-on) (`mosquitto`) | hub | 0 · connect only; install steps written out | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | 6/12 |
 | Mosquitto (container) (`mosquitto-docker`) | hub | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 11/15 |
-| Music Assistant (`music-assistant`) | media | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 9 auto | 9/15 |
+| Music Assistant (`music-assistant`) | media | 1 · first run by hand | 3 · 2 options, API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 2 · 1 of 9 auto | 10/15 |
 | Snapcast (`snapcast`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 2 · 1 of 2 auto | 5/12 |
 
 ### Service
@@ -208,7 +208,7 @@ Programs that most others depend on come first (connections, either side), then 
 1. [Home Assistant](#home-assistant): 8/12, 32 connections
 2. [Radarr](#radarr): 10/15, 11 connections
 3. [Sonarr](#sonarr): 10/15, 11 connections
-4. [Music Assistant](#music-assistant): 9/15, 9 connections
+4. [Music Assistant](#music-assistant): 10/15, 9 connections
 5. [Jellyfin](#jellyfin): 12/15, 8 connections
 6. [Plex Media Server](#plex): 9/15, 6 connections
 7. [Lidarr](#lidarr): 11/15, 6 connections
@@ -318,8 +318,7 @@ Variations:
 <a id="music-assistant"></a>`music-assistant` · hub · media · Play music, radio and podcasts by voice on any speaker, including the Echo
 
 Gaps:
-- Settings: no install options or help topics yet.
-- API: no login in the manifest, so HEMB can't call its API.
+- Setup: first run by hand: "Sign in to Music Assistant as {admin_user} with the password in secrets/music-assistant.admin_password beside hemb.json, and finish its welcome steps."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: uses `jellyfin` (media-library/jellyfin): connection made by hand.
 - Integration: uses `home-assistant` (voice-hub/http): connection made by hand.
@@ -333,7 +332,7 @@ Gaps:
 Variations:
 - Docker, installed by HEMB: yes.
 - Existing Compose stack (hemb stacks): yes, recognized by its image.
-- Existing install elsewhere (by address): HEMB checks it and scan recognizes it.
+- Existing install elsewhere (by address): HEMB checks it and scan recognizes it; hemb login lets HEMB sign in.
 - Native install by HEMB: no.
 
 ### Snapcast

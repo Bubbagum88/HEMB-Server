@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
@@ -51,7 +52,20 @@ type Runner struct {
 
 	logDrv  string // the Docker daemon's default log driver, read once
 	logRead bool
+
+	// sessions keeps each sign-in's token for a few minutes, so a program whose links all sign in with a
+	// password (Music Assistant) gets one sign-in per apply or check, not one per step. Short, because the web
+	// page keeps one Runner for days and a program may end a session.
+	sessMu   sync.Mutex
+	sessions map[string]session
 }
+
+type session struct {
+	token string
+	at    time.Time
+}
+
+const sessionReuse = 10 * time.Minute
 
 // logDriver is the Docker daemon's default log driver ("json-file" unless the person changed it), or "" when
 // Docker didn't answer (or in a dry run, which doesn't ask).
@@ -272,6 +286,10 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
 		resp.Body.Close()
+		if s.Already != 0 && resp.StatusCode == s.Already {
+			// the program says it has this already (a first admin made before): nothing to do
+			return Outcome{Status: Done, Detail: fmt.Sprintf("already done (%s %s answered %d)", method, u, resp.StatusCode)}
+		}
 		if (s.Expect != 0 && resp.StatusCode != s.Expect) || (s.Expect == 0 && resp.StatusCode/100 != 2) {
 			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s %s answered %d", method, u, resp.StatusCode)}
 		}
@@ -363,9 +381,7 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 // Done means the link is in place; Manual means it can't be checked yet (no API key).
 func (r *Runner) Verify(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string) Outcome {
 	if s.Verb == "api-ensure" {
-		dry := *r
-		dry.DryRun = false
-		return dry.apiRun(ctx, c, s, vars, apiCheck)
+		return r.apiRun(ctx, c, s, vars, apiCheck) // a check only reads, so it runs even when r plans
 	}
 	res := probe.Run(ctx, r.Target(s, vars))
 	if res.OK {

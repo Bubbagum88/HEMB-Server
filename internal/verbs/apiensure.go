@@ -3,6 +3,8 @@ package verbs
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -39,7 +41,8 @@ type apiTarget struct {
 	name, base, header, value string
 }
 
-func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string) (apiTarget, bool) {
+// dry is true in a plan (no sign-in); a check signs in even when the Runner plans, since it only reads.
+func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.Step, vars map[string]string, dry bool) (apiTarget, bool) {
 	x := func(v string) string { return engine.Expand(v, vars) }
 	prefix := ""
 	t := apiTarget{name: c.Name}
@@ -59,7 +62,7 @@ func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.S
 	t.base += basePath + x(vars[prefix+"login.base"])
 	t.header = vars[prefix+"login.header"]
 	key, ok := vars[engine.SecretKey(prefix+"login.key")]
-	if !ok && !r.DryRun {
+	if !ok && !dry {
 		if key, ok = r.session(ctx, t, prefix, vars); ok {
 			if h := vars[prefix+"login.session.token_header"]; h != "" {
 				t.header, t.value = h, key
@@ -90,6 +93,13 @@ func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars m
 	}
 	body, ctype := sessionBody(tmpl, func(v string) string { return r.fillSecrets(engine.Expand(v, vars), vars) })
 	root := strings.TrimSuffix(t.base, engine.Expand(vars[prefix+"login.base"], vars))
+	sum := sha256.Sum256([]byte(root + path + "\x00" + body))
+	cacheKey := hex.EncodeToString(sum[:])
+	r.sessMu.Lock()
+	defer r.sessMu.Unlock()
+	if got, ok := r.sessions[cacheKey]; ok && time.Since(got.at) < sessionReuse {
+		return got.token, true
+	}
 	req, err := http.NewRequestWithContext(ctx, "POST", root+path, strings.NewReader(body))
 	if err != nil {
 		return "", false
@@ -111,7 +121,14 @@ func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars m
 		return "", false
 	}
 	token, _ := answer[vars[prefix+"login.session.token"]].(string)
-	return token, token != ""
+	if token == "" {
+		return "", false
+	}
+	if r.sessions == nil {
+		r.sessions = map[string]session{}
+	}
+	r.sessions[cacheKey] = session{token, time.Now()}
+	return token, true
 }
 
 // sessionBody fills a sign-in body: JSON, or form fields (username={admin_email}&password=...) for programs whose
@@ -145,8 +162,9 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	x := func(v string) string { return engine.Expand(v, vars) }
 	match := expandMap(s.Match, vars)
 	what := describe(match)
-	t, haveKey := r.apiTarget(ctx, c, s, vars)
-	if r.DryRun {
+	dry := r.DryRun && mode != apiCheck
+	t, haveKey := r.apiTarget(ctx, c, s, vars, dry)
+	if dry {
 		switch {
 		case s.Absent:
 			return Outcome{Status: Planned, Detail: fmt.Sprintf("make sure %s has no %s in %s", t.name, what, s.Collection)}
