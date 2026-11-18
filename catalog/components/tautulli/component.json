@@ -45,7 +45,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Tautulli and sign in with your Plex account in its setup wizard."
+      "text": "Open Tautulli and sign in with your Plex account in its setup wizard. Its API key is already set, so Home Assistant connects without it."
     }
   ],
   "check": {
@@ -63,5 +63,15 @@
       "Tautulli"
     ]
   },
-  "notes": "API: /api/v2?apikey=...&cmd=... Home Assistant: tautulli."
+  "notes": "API: /api/v2?apikey=...&cmd=... Tautulli reads any setting from a TAUTULLI_<SETTING> variable before its config.ini (plexpy/config.py), so HEMB sets the API key with TAUTULLI_API_KEY; a setting set that way can't be changed in Tautulli's page. Home Assistant: tautulli (url, api_key).",
+  "options": [
+    {
+      "name": "api_key",
+      "label": "Tautulli API key",
+      "type": "secret",
+      "env": "TAUTULLI_API_KEY",
+      "generate": true,
+      "help": "HEMB makes it, passes it to Tautulli at install (TAUTULLI_API_KEY) and gives it to Home Assistant's Tautulli integration. It's kept in secrets/tautulli.api_key beside hemb.json."
+    }
+  ]
 }
