@@ -69,6 +69,7 @@ type wizAnswers struct {
 		URL     string `json:"url"`
 		Token   string `json:"token,omitempty"` // never sent back to the page
 	} `json:"ha"`
+	Voice          *config.Voice     `json:"voice,omitempty"`           // the Voice step (nil: not asked yet)
 	BackupPassword string            `json:"backup_password,omitempty"` // only on the way in
 	Secrets        map[string]string `json:"secrets,omitempty"`         // "component.option": value, only on the way in
 }
@@ -196,6 +197,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		ans.Backups.Enabled = true
 	}
 	ans.HA.URL = cfg.HA.URL
+	ans.Voice = cfg.Voice
 	_, pwSet := cfg.Secret("backrest", "repo_password")
 	can, why := canInstall()
 
@@ -216,6 +218,40 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
 		"backup_folders": backupFolders, "voice": voice.Recommend(s.Catalog, s.Sys, cfg.Voice),
 	})
+}
+
+// voiceChoice is a profile the person may pick on the Voice step.
+type voiceChoice struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Hardware string `json:"hardware"`
+}
+
+// handleVoice answers the Voice step as the person changes it: the engines that fit this machine for those
+// answers, and the profiles they may pick instead. Nothing is saved here.
+func (s *Server) handleVoice(w http.ResponseWriter, r *http.Request) {
+	var v config.Voice
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&v); err != nil {
+		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	check := config.Default()
+	check.Voice = &v
+	if err := check.Validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	rec := voice.Recommend(s.Catalog, s.Sys, &v)
+	var choices []voiceChoice
+	for _, id := range rec.Offered {
+		if p, ok := s.Catalog.Voice.Profile(id); ok {
+			choices = append(choices, voiceChoice{ID: p.ID, Name: p.Name, Hardware: p.Hardware})
+		}
+	}
+	writeJSON(w, struct {
+		voice.Recommendation
+		Choices []voiceChoice `json:"choices"`
+	}{rec, choices})
 }
 
 // handleTest answers the wizard's "Test connection" buttons: can this machine reach that address on the
@@ -425,6 +461,13 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		home.Kind = "fresh"
 	}
 	cfg.Home = &home
+	if ans.Voice != nil {
+		v := *ans.Voice
+		if v.Want == "no" {
+			v = config.Voice{Want: "no"}
+		}
+		cfg.Voice = &v
+	}
 
 	old := map[string]config.Instance{}
 	var kept []config.Instance
