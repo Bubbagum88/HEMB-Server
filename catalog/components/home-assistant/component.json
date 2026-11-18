@@ -516,7 +516,8 @@
           "verb": "ha-integration",
           "domain": "tautulli",
           "data": {
-            "url": "http://{provider.host}:{provider.port}"
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.api_key}"
           }
         }
       ],

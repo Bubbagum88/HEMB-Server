@@ -86,7 +86,7 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
 | Setup | 12 | 32 | 1 | 13 |
-| Settings | 0 | 19 | 29 | 10 |
+| Settings | 0 | 18 | 30 | 10 |
 | API | 1 | 0 | 39 | 18 |
 | Removal | 0 | 46 | 0 | 0 |
 | Integration | 17 | 7 | 10 | 24 |
@@ -170,7 +170,7 @@ Helps around the others: statistics, transcoding, backups, system monitoring.
 | Program | Category | Setup | Settings | API | Removal | Integration | Score |
 |---|---|---|---|---|---|---|---|
 | Jellystat (`jellystat`) | automation | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 8/15 |
-| Tautulli (`tautulli`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 7/15 |
+| Tautulli (`tautulli`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 8/15 |
 | Tdarr (`tdarr`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
 | Unmanic (`unmanic`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
 | Backrest (`backrest`) | backup | 3 · ready to use | 2 · 7 options | 2 · recognized by scan | 1 · by hand; leaves config file | 0 · none | 8/15 |
@@ -224,9 +224,9 @@ Programs that most others depend on come first (connections, either side), then 
 18. [Bazarr](#bazarr): 6/15, 2 connections
 19. [Snapcast](#snapcast): 5/12, 2 connections
 20. [ErsatzTV](#ersatztv): 7/15, 2 connections
-21. [Tautulli](#tautulli): 7/15, 2 connections
-22. [Lyrion Music Server](#lyrion): 8/15, 2 connections
-23. [Jellystat](#jellystat): 8/15, 2 connections
+21. [Lyrion Music Server](#lyrion): 8/15, 2 connections
+22. [Jellystat](#jellystat): 8/15, 2 connections
+23. [Tautulli](#tautulli): 8/15, 2 connections
 24. [Echo speech bridge](#echo-stt): 8/12, 2 connections
 25. [gonic](#gonic): 7/15, 1 connection
 26. [Navidrome](#navidrome): 7/15, 1 connection
@@ -1005,7 +1005,7 @@ Variations:
 
 Gaps:
 - Setup: first run by hand: "Open Tautulli and sign in with your Plex account in its setup wizard."
-- Settings: no install options or help topics yet.
+- Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: uses `plex` (media-library/plex): connection made by hand.

@@ -224,7 +224,7 @@ func TestHALinksCarryCredentials(t *testing.T) {
 	}
 	ha, _ := cat.Get("home-assistant")
 	want := map[string]string{"sonarr": "api_key", "radarr": "api_key", "qbittorrent": "password", "jellyfin": "password",
-		"mealie": "api_token", "immich": "api_key", "caldav": "password", "nzbget": "password", "sabnzbd": "api_key"}
+		"mealie": "api_token", "immich": "api_key", "caldav": "password", "nzbget": "password", "sabnzbd": "api_key", "tautulli": "api_key"}
 	for _, n := range ha.Needs {
 		for _, s := range n.Link {
 			field, ok := want[s.Domain]

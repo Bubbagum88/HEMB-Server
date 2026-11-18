@@ -5,6 +5,7 @@ services:
       PUID: "{puid}"
       PGID: "{pgid}"
       TZ: {tz}
+      TAUTULLI_API_KEY: ${TAUTULLI_API_KEY}
     ports:
       - "{port}:8181"
     volumes:
