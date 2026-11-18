@@ -49,6 +49,8 @@ type Runner struct {
 	HTTP     *http.Client                                                           // for api-ensure (nil: 20 s timeout)
 	// SaveSecret keeps a value a program made (an API key) beside the config; set by whoever runs apply.
 	SaveSecret func(component, name, value string) error
+	// Chown gives a folder HEMB made to its owner (nil: os.Chown); replaceable in tests, which don't run as root.
+	Chown func(path string, uid, gid int) error
 
 	logDrv  string // the Docker daemon's default log driver, read once
 	logRead bool

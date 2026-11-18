@@ -73,18 +73,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "1000",
-        "-g",
-        "1000",
-        "{data_dir}/jellyseerr"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -98,6 +86,12 @@
       "verb": "manual",
       "url": "http://{host}:{port}/",
       "text": "Open Seerr, sign in with your Jellyfin or Plex admin account, then add Sonarr and Radarr under Settings > Services."
+    }
+  ],
+  "folders": [
+    {
+      "path": "{data_dir}/jellyseerr",
+      "owner": "1000:1000"
     }
   ],
   "check": {

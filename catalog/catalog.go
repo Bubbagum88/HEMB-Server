@@ -44,6 +44,7 @@ type Component struct {
 	Provides []Endpoint `json:"provides,omitempty"`
 	Needs    []Need     `json:"needs,omitempty"`
 	Install  []Step     `json:"install,omitempty"` // empty: HEMB connects to it but doesn't install it
+	Folders  []Folder   `json:"folders,omitempty"` // folders to make before it starts, beyond its own bind mounts
 	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
 	Settings Settings   `json:"settings,omitempty"`
 	Login    *Login     `json:"login,omitempty"`    // how HEMB signs in to its API (for one HEMB didn't install, too)
@@ -55,6 +56,21 @@ type Component struct {
 
 	dir string
 }
+
+// Folder is a host folder HEMB makes before a component starts. Every folder a component bind-mounts under
+// {data_dir}, {media_dir}, {downloads_dir} or {library_root} is made anyway (owned by the media user, mode 2775);
+// a Folder entry adds one the compose files don't mount (a library subfolder), one that may sit elsewhere (a
+// folder the person chose), or gives a mounted one another owner.
+type Folder struct {
+	Path string `json:"path"` // with {vars}, like a volume line
+	// Owner: "" for the media user ({puid}:{pgid}); "image" for a folder the image sets up as its own user (a
+	// database's data folder: made empty and left to it); or a fixed "uid:gid" an image runs as ("1000:1000").
+	Owner string `json:"owner,omitempty"`
+	When  string `json:"when,omitempty"` // only for some answers, like a step's when
+}
+
+// Applies says whether the folder is wanted with these vars.
+func (f Folder) Applies(vars map[string]string) bool { return applies(f.When, vars) }
 
 // Login is how a program's API takes a key or token, so HEMB can talk to it however it was installed. The
 // key itself is never in the catalog or hemb.json: hemb login <id> saves it beside the config, like a secret.

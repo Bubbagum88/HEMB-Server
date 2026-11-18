@@ -19,24 +19,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/jellyfin/config",
-        "{data_dir}/jellyfin/cache",
-        "{media_dir}/movies",
-        "{media_dir}/tv",
-        "{media_dir}/music",
-        "{media_dir}/photos",
-        "{media_dir}/home-videos"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -150,6 +132,23 @@
       "delete": "/Library/VirtualFolders?name=Home%20videos&refreshLibrary=true",
       "url": "http://{host}:8096/web/#/dashboard/libraries",
       "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type homevideos, display name Home videos, folder /data/media/home-videos"
+    }
+  ],
+  "folders": [
+    {
+      "path": "{media_dir}/movies"
+    },
+    {
+      "path": "{media_dir}/tv"
+    },
+    {
+      "path": "{media_dir}/music"
+    },
+    {
+      "path": "{media_dir}/photos"
+    },
+    {
+      "path": "{media_dir}/home-videos"
     }
   ],
   "check": {

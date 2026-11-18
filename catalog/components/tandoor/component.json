@@ -33,6 +33,12 @@
       "text": "Open Tandoor: its setup page asks you to create the first (admin) user. That account is yours; HEMB doesn't need it, since nothing else connects to Tandoor's API yet."
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/tandoor/postgres",
+      "owner": "image"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",

@@ -18,18 +18,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/deluge"
-      ]
-    },
-    {
       "verb": "template",
       "file": "hemb-login.py",
       "dest": "{data_dir}/deluge/hemb-login.py"

@@ -55,6 +55,20 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 				Text:   "Set it, then run apply again: hemb options " + n.Component.ID + " " + missing[0] + "=..."}})
 			continue
 		}
+		// Its folders first, owned by the media user, so Docker doesn't make them as root (and before any
+		// template step writes a file into one).
+		fo, made := r.Folders(ctx, n.Component, vars)
+		if !r.DryRun && len(n.Component.Install) > 0 {
+			if err := recordInstalled(p.Cfg, n.Component.ID, r.StackDir, made); err != nil && fo.Status == verbs.Done {
+				fo = verbs.Outcome{Status: verbs.Failed, Detail: "couldn't write the install ledger: " + err.Error()}
+			}
+		}
+		if fo.Status != verbs.Done || len(made) > 0 {
+			emit(StepResult{n.Component.ID, "folders", fo})
+		}
+		if fo.Status == verbs.Failed {
+			continue
+		}
 		for i, s := range n.Component.Install {
 			if !s.Applies(vars) {
 				continue

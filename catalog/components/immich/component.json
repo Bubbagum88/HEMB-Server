@@ -23,18 +23,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{photos_dir}"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -72,6 +60,15 @@
       "verb": "manual",
       "url": "http://{host}:{port}/",
       "text": "Sign in to Immich as {admin_email} with the password in secrets/immich.admin_password beside hemb.json, and make an account for each person under Administration > Users. Then install the Immich app on each phone and turn on backup. Server address for the app: http://{host}:{port}"
+    }
+  ],
+  "folders": [
+    {
+      "path": "{photos_dir}"
+    },
+    {
+      "path": "{data_dir}/immich/postgres",
+      "owner": "image"
     }
   ],
   "check": {

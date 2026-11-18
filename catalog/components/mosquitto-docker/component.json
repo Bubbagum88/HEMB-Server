@@ -32,6 +32,16 @@
       "timeout": 120
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/mosquitto/config",
+      "owner": "image"
+    },
+    {
+      "path": "{data_dir}/mosquitto/data",
+      "owner": "image"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "mqtt"

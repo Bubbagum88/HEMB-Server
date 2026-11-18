@@ -18,18 +18,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/sabnzbd"
-      ]
-    },
-    {
       "verb": "template",
       "file": "hemb-key.py",
       "dest": "{data_dir}/sabnzbd/hemb-key.py"

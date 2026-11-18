@@ -32,6 +32,16 @@
       "timeout": 120
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/config/radicale",
+      "owner": "image"
+    },
+    {
+      "path": "{data_dir}/radicale",
+      "owner": "image"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http"

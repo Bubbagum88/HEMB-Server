@@ -19,18 +19,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/navidrome"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
