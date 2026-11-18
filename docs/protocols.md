@@ -106,7 +106,7 @@ the container: in recent releases a repository password plus that variable stops
 | wyoming-whisper / faster-whisper | 10300 | Wyoming | `info.asr[].name` contains whisper |
 | wyoming-openwakeword | 10400 | Wyoming | `info.wake` present |
 | echo-stt bridge | 10300 | Wyoming (asr + tts on one port) | `info.asr[].name` = parakeet |
-| Home Assistant | 8123 | REST + WebSocket `/api/websocket`; config flows | `/manifest.json` (frontend, no login) *(to confirm)*; mDNS `_home-assistant._tcp` |
+| Home Assistant | 8123 | REST + WebSocket `/api/websocket` (sign in with `{"type":"auth","access_token":...}`; Assist pipelines and the entity registry are websocket-only, confirmed on 2026.11.2); config flows | `/manifest.json` (frontend, no login) *(to confirm)*; mDNS `_home-assistant._tcp` |
 
 ### Second pass: books, live TV, downloads, stats, transcoding
 

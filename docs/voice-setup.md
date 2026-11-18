@@ -178,7 +178,7 @@ Rules that override the table:
 
 ## 4. What the wizard does
 
-New wizard step, **Voice**, after Apps (it slots into wizard part two, issue #15):
+New wizard step, **Voice**, after Smart home (it needs Home Assistant linked; it slots into wizard part two, issue #15):
 
 1. **Do you want a voice assistant?** No / Yes, fully local / Yes, cloud is fine.
 2. **Which devices will listen?** Tick boxes with pictures: a Home Assistant Voice speaker or similar (A), an Echo (B,
@@ -216,15 +216,23 @@ a device later, finds the same instructions, and Help can re-run the device test
 
 Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15). Suggested order:
 
-1. **Profiles + recommendation**: a `catalog/voice/profiles.json` with the table above; picker reads `sysinfo`;
-   unit tests for each tier.
+1. **Profiles + recommendation** (built): `catalog/voice/profiles.json` holds the table above, `internal/voice`
+   picks from `sysinfo` and the answers (`voice` in hemb.json), with unit tests for each tier. Engines whose
+   component doesn't exist yet (Speech-to-Phrase, Kokoro, GPU Whisper) are marked `planned` and skipped with a note.
+   The cloud profile is only offered when the person said they have Home Assistant Cloud and that cloud is fine.
 2. **Pipeline as code**: stdlib websocket client for Home Assistant, `assist_pipeline` create/update/check,
-   pipeline recorded in the links ledger so `--prune` can remove it.
+   pipeline recorded in the links ledger so `--prune` can remove it. The client and the check-first pipeline calls
+   are built (`internal/ha/ws.go`, `pipeline.go`), tested against Home Assistant 2026.11.2: confirmed that pipeline
+   create/update take every field (null for "none"), engines are entity ids (`stt.*`, `tts.*`,
+   `conversation.home_assistant`), and `config/entity_registry/list` maps a Wyoming entry to its entities. Wiring it
+   into apply and the ledger is next.
 3. **New components**: `speech-to-phrase` (Wyoming), `kokoro` (Wyoming, standalone), `ollama` (service, GPU profile),
    devices `voice-pe`, `satellite1`, `esp32-s3-box`, `linux-voice-assistant` (needs remote hosts), `voice-satellite-card`
    (HACS), integrations `homekit` (Automatic), `cloud` (Guided: the person signs in), `alexa-media-player` (Guided).
 4. **Echo help**: per-model instructions (B table) with warnings and a "check it worked" step.
-5. **Wizard Voice step + review levels.**
+5. **Wizard Voice step + review levels.** The step is built: questions 1 to 5 above, saved as `voice` in hemb.json, with
+   the recommendation from `POST /api/setup/voice`. "Not sure" about Home Assistant Cloud points to where HA shows it;
+   reading it from HA comes with the websocket client. Pictures of each Echo and the per-device levels on Review are still to do.
 6. **Spoken test** in `hemb check` and Help.
 7. **Alexa/Google manual linking**: instructions only, behind the "expose to the internet" practice setting.
 

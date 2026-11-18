@@ -128,7 +128,8 @@ const ICON = {
   bad: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>',
 };
 const note = (kind, html) => '<div class="note ' + kind + '">' + ICON[kind] + "<span>" + html + "</span></div>";
-const NAMES = ["Welcome", "Purpose", "Apps", "Storage", "Backups", "Smart home", "Passwords", "Review", "Installing", "Done"];
+const NAMES = ["Welcome", "Purpose", "Apps", "Storage", "Backups", "Smart home", "Voice", "Passwords", "Review", "Installing", "Done"];
+const AT = Object.fromEntries(NAMES.map((n, i) => [n, i])); // step numbers by name
 const SYSTEM_MB = 600;
 const PRESETS = [
   { id: "media", name: "Media server", what: "Movies, TV, music and home videos with Jellyfin", apps: ["jellyfin", "glances"] },
@@ -186,25 +187,26 @@ function presetFit(p) {
 }
 
 function stepBlocked() {
-  if (step === 6 && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
-  if (step === 3 && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
-  if (step === 5 && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
-  if (step === 8 && !(apply && apply.done)) return "";
+  if (step === AT.Passwords && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
+  if (step === AT.Storage && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
+  if (step === AT["Smart home"] && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
+  if (step === AT.Voice && S.voice.want !== "no" && !S.voice.ha_cloud) return "Answer the Home Assistant Cloud question to continue";
   return "";
 }
 
 function go(n) {
   step = n;
+  if (n === AT.Voice && !S.voiceRec) refreshVoice();
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function renderNav() {
-  $("stepLabel").textContent = "Step " + (step + 1) + " of 10 · " + NAMES[step];
-  $("progress").style.width = Math.round((step + 1) / 10 * 100) + "%";
+  $("stepLabel").textContent = "Step " + (step + 1) + " of " + NAMES.length + " · " + NAMES[step];
+  $("progress").style.width = Math.round((step + 1) / NAMES.length * 100) + "%";
   $("steps").innerHTML = NAMES.map((n, i) => {
     const cls = i === step ? "cur" : i < step ? "done" : "";
-    const can = i < step && step < 8;
+    const can = i < step && step < AT.Installing;
     return '<button type="button" class="' + cls + '" data-go="' + i + '"' + (can ? "" : " disabled") + (i === step ? ' aria-current="step"' : "") +
       '><span class="dot">' + (i < step ? "✓" : i + 1) + "</span><span>" + n + "</span></button>";
   }).join("");
@@ -289,7 +291,7 @@ function vBackups() {
       '<div style="align-self:end"><button type="button" class="btn" data-action="test-sftp">Test connection</button></div></div>';
   } else if (b.enabled && b.target === "usb") {
     where = '<div class="fields"><label class="f">Drive folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="/mnt/backup" spellcheck="false">' +
-      '<span class="h">Plug the drive in and mount it (for example under /mnt). HEMB waits until it is mounted, so backups never land on this machine's own drive.</span></label>' +
+      '<span class="h">Plug the drive in and mount it (for example under /mnt). HEMB waits until it is mounted, so backups never land on this machine\'s own drive.</span></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="drives">Find drives</button></div></div>' +
       (S.drives ? (S.drives.length ? '<div class="chips">' + S.drives.map((d) => '<button type="button" class="chip" data-drive="' + esc(d) + '">' + esc(d) + "</button>").join("") + "</div>" : '<div class="muted">Nothing is mounted under /media or /mnt yet.</div>') : "");
   }
@@ -319,6 +321,118 @@ function vSmart() {
     '<span class="h">In Home Assistant: your profile, then Security, then Long-lived access tokens, Create token. HEMB keeps it only on this machine.</span></label>' +
     '<div class="row"><button type="button" class="btn" data-action="test-ha">Test connection</button>' +
     (t ? (t.busy ? '<span class="muted">Testing…</span>' : t.ok ? '<span style="color:var(--ok);font-weight:600">' + esc(t.detail) + "</span>" : '<span class="err">' + esc(t.detail) + "</span>") : "") + "</div></div>") + "</div>";
+}
+
+const VOICE_WANTS = [
+  ["no", "No", "Skip voice for now. You can add it later from Help."],
+  ["local", "Yes, fully local", "Everything you say stays on your network."],
+  ["cloud-ok", "Yes, cloud is fine", "Local first; a cloud service may answer open questions."],
+];
+const VOICE_DEVICES = [
+  ["voice-speaker", "A Home Assistant Voice speaker or similar", "Voice Preview Edition, Satellite1, ESP32-S3-BOX and other ESPHome speakers"],
+  ["echo", "An Echo", "A repurposed Amazon Echo (some models only)"],
+  ["linux-box", "A spare Raspberry Pi or old computer", "With a USB speakerphone or a microphone hat"],
+  ["phones", "Phones, tablets and browsers", "The Home Assistant app, or a wall tablet"],
+];
+const VOICE_ECHOS = [
+  ["dot2", "Echo Dot, 2nd gen", "Round, flat, 2016. Easiest: a micro-USB cable only"],
+  ["dot3", "Echo Dot, 3rd gen", "Fabric-covered puck, 2018. The case is opened and wires attached"],
+  ["echo2", "Echo, 2nd gen", "Tall fabric cylinder, 2017. Needs soldering inside"],
+  ["show", "Echo Show 5 or 8", "With a screen (2019 or 2021 models)"],
+  ["spot", "Echo Spot", "Small round screen"],
+  ["newer", "Something newer", "Echo Dot 4th/5th gen (ball-shaped) and later"],
+];
+const VOICE_LINKS = [["alexa", "Alexa"], ["google", "Google / Gemini"], ["siri", "Siri"]];
+const VOICE_CLOUD = [
+  ["yes", "Yes", "I pay for Home Assistant Cloud (Nabu Casa)"],
+  ["no", "No", "I don't have it"],
+  ["unsure", "Not sure", "You can see it in Home Assistant under Settings, Home Assistant Cloud"],
+];
+
+const voiceBody = () => {
+  const v = S.voice;
+  if (v.want === "no") return { want: "no" };
+  return { want: v.want, devices: v.devices, echo: v.devices.includes("echo") ? v.echo : "", link: v.link, ha_cloud: v.ha_cloud, language: v.language.trim(), profile: v.profile };
+};
+
+let voiceTimer = null;
+function refreshVoice() {
+  clearTimeout(voiceTimer);
+  voiceTimer = setTimeout(async () => {
+    try { S.voiceRec = await api("api/setup/voice", voiceBody()); } catch (e) { S.voiceRec = { error: e.message }; }
+    if (step === AT.Voice) render();
+  }, 250);
+}
+
+const choiceCards = (attr, list, cur) => '<div class="cards">' + list.map(([id, n, w]) =>
+  '<button type="button" class="card small" data-' + attr + '="' + id + '" aria-pressed="' + (cur === id) + '"><span class="n">' + esc(n) + '</span><span class="w">' + esc(w) + "</span></button>").join("") + "</div>";
+const chips = (attr, list, cur) => '<div class="chips">' + list.map(([id, n]) =>
+  '<label class="chip' + (cur.includes(id) ? " on" : "") + '"><input type="checkbox" data-' + attr + '="' + id + '"' + (cur.includes(id) ? " checked" : "") + ">" + esc(n) + "</label>").join("") + "</div>";
+
+function voiceLinkNotes() {
+  const v = S.voice, out = [];
+  if (v.devices.includes("echo") && v.echo === "newer")
+    out.push(note("info", "Newer Echos can't be unlocked yet. You can still keep it as an Alexa speaker and let Alexa control Home Assistant (tick Alexa below)."));
+  if (v.devices.includes("echo") && v.echo && v.echo !== "newer")
+    out.push(note("warn", "Unlocking an Echo is done by you, from the project's guide, and can break the device. HEMB shows the steps for this model and takes over once the Echo is on your network. HEMB never flashes a device itself."));
+  const ag = v.link.filter((x) => x === "alexa" || x === "google").map((x) => x === "alexa" ? "Alexa" : "Google");
+  if (ag.length && v.ha_cloud === "yes")
+    out.push(note("info", "HEMB links " + ag.join(" and ") + " through your Home Assistant Cloud. You finish it by enabling the skill or linking the account in the " + ag.join(" or ") + " app."));
+  if (ag.length && v.ha_cloud === "no")
+    out.push(note("warn", "Linking " + ag.join(" and ") + " without Home Assistant Cloud needs Home Assistant reachable from the internet. HEMB won't open that by itself: it shows the steps and the risks. (Home Assistant Cloud avoids the open port, if you ever want it.)"));
+  if (ag.length && v.ha_cloud === "unsure")
+    out.push(note("info", "Check Home Assistant under Settings, Home Assistant Cloud, then answer Yes or No: it decides how " + ag.join(" and ") + " get linked."));
+  if (v.link.includes("siri"))
+    out.push(note("ok", "Siri goes through Home Assistant's HomeKit Bridge: fully local, no account, and HEMB can set it up for you."));
+  return out.join("");
+}
+
+function voiceRecBox() {
+  const r = S.voiceRec;
+  if (!r) return '<div class="muted">Working out what fits this machine…</div>';
+  if (r.error) return note("bad", "Couldn't get a recommendation: " + esc(r.error));
+  const p = r.profile || {};
+  const engines = p.cloud ? "Speech and voice: Home Assistant Cloud" :
+    (r.stt ? "Speech-to-text: " + esc(r.stt.engine) : "") + (r.tts ? " · Voice: " + esc(r.tts.engine) : "");
+  const choices = (r.choices || []).map((c) => '<option value="' + esc(c.id) + '"' + ((S.voice.profile || r.suggested) === c.id ? " selected" : "") + ">" + esc(c.name) + (c.id === r.suggested ? " (recommended)" : "") + "</option>").join("");
+  return '<div class="box"><div class="label">' + (r.chosen ? "Your choice" : "Recommended for this machine") + ": " + esc(p.name || "") + "</div>" +
+    '<div class="muted">' + esc((r.why || []).join(" ")) + "</div>" +
+    "<div>" + engines + " · Agent: " + esc(p.agent || "") + (r.cloud_helper ? " · plus a cloud helper for open questions" : "") + "</div>" +
+    '<div class="muted">' + esc(p.expect || "") + "</div>" +
+    (r.notes || []).map((n) => note("info", esc(n))).join("") + (r.problem ? note("bad", esc(r.problem)) : "") +
+    '<label class="f">Change<select data-vprofile="1">' + choices + "</select></label></div>";
+}
+
+function vVoice() {
+  const v = S.voice;
+  const head = '<div class="step"><div><h1>Voice assistant</h1><p class="lead">Talk to your home: lights, timers, music and questions, answered by Home Assistant on your own server.</p></div>';
+  let body = '<div class="box"><div class="label">Do you want a voice assistant?</div>' + choiceCards("vwant", VOICE_WANTS, v.want) + "</div>";
+  if (v.want !== "no") {
+    body += (S.ha.enabled ? "" : note("warn", "Voice runs through Home Assistant. Link it on the Smart home step, or HEMB saves these answers and sets voice up once it's linked.")) +
+      '<div class="box"><div class="label">Which devices will listen?</div>' + chips("vdevice", VOICE_DEVICES, v.devices) +
+      '<div class="muted">' + VOICE_DEVICES.map(([, n, w]) => esc(n) + ": " + esc(w)).join(". ") + ".</div>" +
+      (v.devices.includes("echo") ? '<div class="label">Which Echo is it?</div>' + choiceCards("vecho", VOICE_ECHOS, v.echo) : "") + "</div>" +
+      '<div class="box"><div class="label">Keep using Alexa, Google or Siri too?</div>' + chips("vlink", VOICE_LINKS, v.link) +
+      '<div class="muted">They keep their own assistant and can also switch things in Home Assistant.</div></div>' +
+      '<div class="box"><div class="label">Do you have a Home Assistant Cloud (Nabu Casa) subscription?</div>' + choiceCards("vcloud", VOICE_CLOUD, v.ha_cloud) +
+      '<div class="muted">HEMB doesn\'t need it. It only changes how Alexa and Google are linked, and whether Home Assistant Cloud\'s own speech engines are offered.</div></div>' +
+      voiceLinkNotes() +
+      '<label class="f">Language<input type="text" data-field="voice.language" value="' + esc(v.language) + '" spellcheck="false"><span class="h">A code like en or en-US, filled in from this browser.</span></label>' +
+      voiceRecBox();
+  }
+  return head + body + "</div>";
+}
+
+function voiceSummary() {
+  const v = S.voice;
+  if (v.want === "no") return "No voice assistant";
+  const r = S.voiceRec || {};
+  const devs = VOICE_DEVICES.filter(([id]) => v.devices.includes(id)).map(([, n]) => n);
+  const links = VOICE_LINKS.filter(([id]) => v.link.includes(id)).map(([, n]) => n);
+  return (v.want === "local" ? "Fully local" : "Local, cloud allowed") + (r.profile ? " · " + r.profile.name + " engines" : "") +
+    " · " + (devs.length ? devs.join(", ") : "no devices yet") + (links.length ? " · also " + links.join(", ") : "") +
+    " · Home Assistant Cloud: " + ((VOICE_CLOUD.find(([id]) => id === v.ha_cloud) || [, "not answered"])[1]) +
+    " · answers saved; HEMB sets up voice in a later version";
 }
 
 function vPasswords() {
@@ -351,13 +465,14 @@ function reviewRows() {
   const inc = INCLUDES.filter(([k]) => b.include.includes(k)).map(([, n]) => n);
   const missing = chosenApps().flatMap((a) => (a.needs || []).filter((n) => !n.set && !S.secrets[a.id + "." + n.name]).map((n) => a.name + " " + n.label.toLowerCase()));
   return [
-    ["Server type", preset, 1],
-    ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", 2],
-    ["Storage", S.data_dir + " (settings) and " + S.media_dir + " (media)", 3],
-    ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", 4],
-    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", 5],
+    ["Server type", preset, AT.Purpose],
+    ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
+    ["Storage", S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
+    ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
+    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", AT["Smart home"]],
+    ["Voice", voiceSummary(), AT.Voice],
     ["Passwords", (b.enabled ? (info.backup_password_set ? "Backup password already saved" : S.pwSaved ? "Backup password saved" : "Backup password NOT saved yet") : "No backup password") +
-      (missing.length ? " · still needed: " + missing.join(", ") : ""), 6],
+      (missing.length ? " · still needed: " + missing.join(", ") : ""), AT.Passwords],
   ];
 }
 
@@ -439,15 +554,15 @@ function vDone() {
     '<div><a class="btn primary" href="/">Open the dashboard</a></div></div>';
 }
 
-const VIEWS = [vWelcome, vPurpose, vApps, vStorage, vBackups, vSmart, vPasswords, vReview, vInstalling, vDone];
+const VIEWS = [vWelcome, vPurpose, vApps, vStorage, vBackups, vSmart, vVoice, vPasswords, vReview, vInstalling, vDone];
 
 function render() {
   renderNav();
   const blocked = stepBlocked();
-  const installing = step === 8;
+  const installing = step === AT.Installing;
   const nextDisabled = !!blocked || (installing && !(apply && apply.done)) || S.saving;
-  const nextLabel = step === 7 ? (S.saving ? "Saving…" : info.can_install ? "Install" : "Save") : installing ? "Continue" : "Next";
-  const footer = step < 9 ? '<footer><button type="button" class="btn ghost" data-action="back"' + (step === 0 || installing ? " disabled" : "") + '>Back</button><span class="msg">' + esc(blocked) +
+  const nextLabel = step === AT.Review ? (S.saving ? "Saving…" : info.can_install ? "Install" : "Save") : installing ? "Continue" : "Next";
+  const footer = step < AT.Done ? '<footer><button type="button" class="btn ghost" data-action="back"' + (step === 0 || installing ? " disabled" : "") + '>Back</button><span class="msg">' + esc(blocked) +
     '</span><button type="button" class="btn primary" data-action="next"' + (nextDisabled ? " disabled" : "") + ">" + nextLabel + "</button></footer>" : "";
   const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.field || document.activeElement.dataset.secret : null;
   $("main").innerHTML = VIEWS[step]() + footer;
@@ -471,11 +586,12 @@ async function save() {
     ha: { enabled: S.ha.enabled, url: S.ha.url.trim(), token: S.ha.token.trim() },
     backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
     secrets: S.secrets,
+    voice: voiceBody(),
   };
   try {
     apply = await api("api/setup/save", body);
     S.saving = false;
-    go(8);
+    go(AT.Installing);
     poll();
   } catch (e) {
     S.saving = false; S.saveError = "Couldn't save: " + e.message; render();
@@ -485,7 +601,7 @@ async function save() {
 async function poll() {
   clearTimeout(pollTimer);
   try { apply = await api("api/apply"); } catch (e) { /* keep showing the last state */ }
-  if (step === 8) render();
+  if (step === AT.Installing) render();
   if (apply && apply.running) pollTimer = setTimeout(poll, 1500);
 }
 
@@ -512,12 +628,15 @@ document.addEventListener("click", async (ev) => {
     if (p.apps) S.apps = presetApps(p);
     return render();
   }
+  if (d.vwant) { S.voice.want = d.vwant; refreshVoice(); return render(); }
+  if (d.vecho) { S.voice.echo = d.vecho; return render(); }
+  if (d.vcloud) { S.voice.ha_cloud = d.vcloud; refreshVoice(); return render(); }
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
   switch (d.action) {
     case "back": return go(Math.max(0, step - 1));
     case "next":
-      if (step === 7) return save();
+      if (step === AT.Review) return save();
       return go(step + 1);
     case "more": S.showMore = !S.showMore; return render();
     case "pw-show": S.pwShow = !S.pwShow; return render();
@@ -556,6 +675,12 @@ document.addEventListener("change", (ev) => {
     S.backups.include = ev.target.checked ? [...new Set(inc.concat(d.include))] : inc.filter((x) => x !== d.include);
     return render();
   }
+  if (d.vdevice || d.vlink) {
+    const key = d.vdevice ? "devices" : "link", val = d.vdevice || d.vlink, list = S.voice[key];
+    S.voice[key] = ev.target.checked ? [...new Set(list.concat(val))] : list.filter((x) => x !== val);
+    return render();
+  }
+  if (d.vprofile) { S.voice.profile = ev.target.value === (S.voiceRec || {}).suggested ? "" : ev.target.value; refreshVoice(); return; }
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
   if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
@@ -566,6 +691,7 @@ document.addEventListener("input", (ev) => {
   if (d.field) {
     setPath(d.field, ev.target.value);
     if (d.field === "backups.location") S.test = null;
+    if (d.field === "voice.language") refreshVoice();
     if (d.field.startsWith("ha.")) { S.haTest = null; if (d.field === "ha.url") S.haFind = null; }
     // only the footer depends on typing; re-render it without losing the caret
     const b = stepBlocked();
@@ -587,11 +713,16 @@ document.addEventListener("input", (ev) => {
     data_dir: a.data_dir, media_dir: a.media_dir,
     backups: { enabled: a.backups.enabled, target: a.backups.target || "share", location: a.backups.location || "", include: a.backups.include || [] },
     ha: { enabled: !!a.ha.enabled, url: a.ha.url || "http://homeassistant.local:8123", token: "" },
+    voice: {
+      want: (a.voice && a.voice.want) || "no", devices: (a.voice && a.voice.devices) || [], echo: (a.voice && a.voice.echo) || "",
+      link: (a.voice && a.voice.link) || [], ha_cloud: (a.voice && a.voice.ha_cloud) || "", // never assumed: the person answers
+      language: (a.voice && a.voice.language) || navigator.language || "en", profile: (a.voice && a.voice.profile) || "",
+    },
     backupPassword: makePassword(), pwShow: false, pwSaved: false, secrets: {}, showMore: apps.some((id) => !PRESETS.some((p) => (p.apps || []).includes(id))),
   };
   // an install already running (page reopened): show it
   apply = await api("api/apply").catch(() => null);
-  if (apply && apply.running) { go(8); poll(); return; }
+  if (apply && apply.running) { go(AT.Installing); poll(); return; }
   render();
 })();
 </script>

@@ -138,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/setup/test", post(s.handleTest))
 	mux.HandleFunc("/api/setup/ha", post(s.handleHATest))
 	mux.HandleFunc("/api/setup/drives", s.handleDrives)
+	mux.HandleFunc("/api/setup/voice", post(s.handleVoice))
 	mux.HandleFunc("/api/setup/save", post(s.handleSetupSave))
 	mux.HandleFunc("/api/apply", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.apply.snapshot()) })
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
