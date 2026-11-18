@@ -32,6 +32,12 @@
       "text": "Open Gerbera's page; TVs and consoles on the network should now list it as a media server. Content is read from /mnt/content."
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/gerbera",
+      "owner": "image"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",

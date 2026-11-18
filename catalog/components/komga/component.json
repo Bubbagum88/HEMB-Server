@@ -18,18 +18,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/komga"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },

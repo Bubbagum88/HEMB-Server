@@ -68,18 +68,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{media_dir}/tv"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -102,6 +90,11 @@
       "verb": "manual",
       "url": "http://{host}:{port}/",
       "text": "Open Sonarr and set a login (Settings > General > Authentication). HEMB has already added /data/media/tv as its root folder and connects its download client."
+    }
+  ],
+  "folders": [
+    {
+      "path": "{media_dir}/tv"
     }
   ],
   "check": {

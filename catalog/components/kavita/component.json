@@ -18,19 +18,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/kavita",
-        "{books_dir}"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -44,6 +31,11 @@
       "verb": "manual",
       "url": "http://{host}:{port}/",
       "text": "Open Kavita, create the admin account, and add a library for /books."
+    }
+  ],
+  "folders": [
+    {
+      "path": "{books_dir}"
     }
   ],
   "check": {

@@ -18,18 +18,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/qbittorrent/qBittorrent"
-      ]
-    },
-    {
       "verb": "template",
       "file": "hemb-login.py",
       "dest": "{data_dir}/qbittorrent/hemb-login.py"
@@ -42,6 +30,11 @@
       "verb": "wait-for",
       "probe": "tcp",
       "timeout": 300
+    }
+  ],
+  "folders": [
+    {
+      "path": "{data_dir}/qbittorrent/qBittorrent"
     }
   ],
   "check": {

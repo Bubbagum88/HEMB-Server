@@ -56,7 +56,12 @@ needs nobody can meet), and CI runs it on every push.
     the same file everywhere (Sonarr asks Jellyfin to rescan `/data/media/tv/Show` and Jellyfin finds it).
     Anything that writes into the library runs as the media user (`PUID`/`PGID`, `user: "{puid}:{pgid}"`, or
     the image's own setting), so the other programs can rename and delete its files.
-    Folders a container writes as a fixed user get a `run` step first: `install -d -o {puid} -g {pgid} <dir>`.
+    HEMB makes every folder a component bind-mounts under `{data_dir}`, `{media_dir}`, `{downloads_dir}` or
+    `{library_root}` before its first step, owned by the media user (mode 2775), and records the ones it made in
+    `state/installed/<id>.json`. A `folders` list adds the rest: a library subfolder the compose file doesn't mount
+    (`{"path": "{media_dir}/tv"}`), a folder the person chose (`{books_dir}`), a database's own folder
+    (`"owner": "image"`: made empty and left to the image, which `go test ./catalog` requires for Postgres, MariaDB,
+    MySQL and Mongo), or an image's fixed user (`"owner": "1000:1000"`). No `run install -d` steps.
     `go test ./catalog` enforces all of this (`catalog/layout_test.go`, with the few exceptions and why).
 12. **Starting configs and checks**: a program that reads a config file at first start can get one from a `template`
     step with `"once": true` (written only when the file doesn't exist, so the program's own changes are kept;

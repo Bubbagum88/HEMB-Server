@@ -18,21 +18,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/audiobookshelf/config",
-        "{data_dir}/audiobookshelf/metadata",
-        "{audiobooks_dir}",
-        "{podcasts_dir}"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -46,6 +31,14 @@
       "verb": "manual",
       "url": "http://{host}:{port}/",
       "text": "Open Audiobookshelf, create the root user, and add libraries for /audiobooks and /podcasts."
+    }
+  ],
+  "folders": [
+    {
+      "path": "{audiobooks_dir}"
+    },
+    {
+      "path": "{podcasts_dir}"
     }
   ],
   "check": {

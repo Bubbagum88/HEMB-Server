@@ -19,21 +19,6 @@
   ],
   "install": [
     {
-      "verb": "run",
-      "cmd": [
-        "install",
-        "-d",
-        "-o",
-        "{puid}",
-        "-g",
-        "{pgid}",
-        "{data_dir}/gonic/data",
-        "{data_dir}/gonic/cache",
-        "{data_dir}/gonic/playlists",
-        "{podcasts_dir}"
-      ]
-    },
-    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -47,6 +32,11 @@
       "verb": "manual",
       "url": "http://{host}:{port}/",
       "text": "Open gonic and log in as admin / admin, then change that password right away. Subsonic apps connect to http://{host}:{port}."
+    }
+  ],
+  "folders": [
+    {
+      "path": "{podcasts_dir}"
     }
   ],
   "check": {

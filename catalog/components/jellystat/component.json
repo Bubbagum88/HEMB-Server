@@ -48,6 +48,12 @@
       "text": "Open Jellystat, create its login, then give it your Jellyfin address and an API key (Jellyfin: Dashboard > API Keys > +)."
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/jellystat/postgres",
+      "owner": "image"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",

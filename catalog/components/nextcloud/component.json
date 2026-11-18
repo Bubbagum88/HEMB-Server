@@ -40,6 +40,20 @@
       "text": "Open Nextcloud and log in as {admin_user}. Phones: install the Nextcloud app and point it at http://{host}:{port}."
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/nextcloud/postgres",
+      "owner": "image"
+    },
+    {
+      "path": "{data_dir}/nextcloud/html",
+      "owner": "image"
+    },
+    {
+      "path": "{files_dir}",
+      "owner": "33:33"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",

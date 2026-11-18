@@ -33,6 +33,12 @@
       "text": "Open PhotoPrism and log in as admin with the password you set. It reads your photos folder without changing it, and indexes new photos by itself once a day; to see them sooner, use Library > Index > Start."
     }
   ],
+  "folders": [
+    {
+      "path": "{data_dir}/photoprism/database",
+      "owner": "image"
+    }
+  ],
   "check": {
     "verb": "test",
     "probe": "http",
