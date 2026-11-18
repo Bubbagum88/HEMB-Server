@@ -85,6 +85,19 @@
         {
           "verb": "ha-integration",
           "domain": "mqtt",
+          "when": "provider.id=mosquitto-docker",
+          "data": {
+            "_menu": "broker",
+            "broker": "{provider.host}",
+            "port": "{provider.port}",
+            "username": "{provider.opt.mqtt_user}",
+            "password": "{secret:provider.mqtt_password}"
+          }
+        },
+        {
+          "verb": "ha-integration",
+          "domain": "mqtt",
+          "when": "provider.id!=mosquitto-docker",
           "data": {
             "broker": "{provider.host}",
             "port": "{provider.port}"

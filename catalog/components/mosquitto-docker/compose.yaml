@@ -1,0 +1,23 @@
+services:
+  # Writes the password file (a salted hash of the password HEMB made) with Mosquitto's own tool, then exits;
+  # the broker starts after it. The password reaches it only through .env.
+  mosquitto-login:
+    image: eclipse-mosquitto:2
+    environment:
+      MQTT_USER: "{mqtt_user}"
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    entrypoint: ["sh", "-c", "mosquitto_passwd -c -b /mosquitto/config/passwd \"$$MQTT_USER\" \"$$MQTT_PASSWORD\" && chmod 0600 /mosquitto/config/passwd"]
+    volumes:
+      - {data_dir}/mosquitto/config:/mosquitto/config
+    restart: "no"
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "{port}:1883"
+    volumes:
+      - {data_dir}/mosquitto/config:/mosquitto/config
+      - {data_dir}/mosquitto/data:/mosquitto/data
+    depends_on:
+      mosquitto-login:
+        condition: service_completed_successfully
+    restart: unless-stopped

@@ -104,6 +104,29 @@ type flowResult struct {
 	Errors     map[string]string `json:"errors"`
 	Title      string            `json:"title"`
 	DataSchema []formField       `json:"data_schema"`
+	// MenuOptions are a menu step's choices: a list of step ids, or step id to label.
+	MenuOptions json.RawMessage `json:"menu_options"`
+}
+
+// MenuChoice is the data key that picks a menu step's option ("broker" in MQTT's add-on-or-broker menu on Home
+// Assistant OS). It's never sent as a form field.
+const MenuChoice = "_menu"
+
+// offers says whether a menu's options include id.
+func (r flowResult) offers(id string) bool {
+	var list []string
+	if json.Unmarshal(r.MenuOptions, &list) == nil {
+		for _, o := range list {
+			if o == id {
+				return true
+			}
+		}
+		return false
+	}
+	var named map[string]string
+	_ = json.Unmarshal(r.MenuOptions, &named)
+	_, ok := named[id]
+	return ok
 }
 
 // formField is one field of a config-flow form. A section (type "expandable", Sonarr's collapsed "more options")
@@ -113,6 +136,7 @@ type formField struct {
 	Required bool        `json:"required"`
 	Type     string      `json:"type"`
 	Schema   []formField `json:"schema"`
+	Default  any         `json:"default"` // a required field with a default takes it when HEMB sends none
 }
 
 // fillForm picks the form's fields out of data. A section's fields come from the same data, so a manifest never
@@ -131,7 +155,7 @@ func fillForm(schema []formField, data map[string]any) (fields map[string]any, m
 		}
 		if v, ok := data[f.Name]; ok {
 			fields[f.Name] = v
-		} else if f.Required {
+		} else if f.Required && f.Default == nil {
 			return nil, f.Name
 		}
 	}
@@ -151,7 +175,7 @@ func (c *Client) AddIntegration(ctx context.Context, domain string, data map[str
 	if err := c.do(ctx, "POST", "/api/config/config_entries/flow", map[string]any{"handler": domain, "show_advanced_options": false}, &r); err != nil {
 		return "", err
 	}
-	for step := 0; step < 4; step++ {
+	for step := 0; step < 6; step++ {
 		switch r.Type {
 		case "create_entry":
 			return fmt.Sprintf("added %q to Home Assistant", r.Title), nil
@@ -160,6 +184,18 @@ func (c *Client) AddIntegration(ctx context.Context, domain string, data map[str
 				return "already set up in Home Assistant", nil
 			}
 			return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant stopped the %s setup: %s", domain, r.Reason)}
+		case "menu":
+			choice, _ := data[MenuChoice].(string)
+			if choice == "" || !r.offers(choice) {
+				c.abort(ctx, r.FlowID)
+				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks you to choose (%s step)", domain, r.StepID)}
+			}
+			id := r.FlowID
+			r = flowResult{}
+			if err := c.do(ctx, "POST", "/api/config/config_entries/flow/"+id, map[string]any{"next_step_id": choice}, &r); err != nil {
+				c.abort(ctx, id)
+				return "", err
+			}
 		case "form":
 			fields, missing := fillForm(r.DataSchema, data)
 			if missing != "" {

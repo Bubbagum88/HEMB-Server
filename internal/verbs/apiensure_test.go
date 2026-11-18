@@ -614,3 +614,17 @@ func TestImmichFirstRun(t *testing.T) {
 		}
 	}
 }
+
+// An MQTT check signs in with the broker's own login: its options when checking itself, the provider's when
+// checking a link to it.
+func TestMQTTTargetLogin(t *testing.T) {
+	r := &Runner{}
+	vars := map[string]string{"host": "h", "port": "1883", "mqtt_user": "hemb", engine.SecretKey("secret:consumer.mqtt_password"): "pw",
+		"provider.host": "b", "provider.port": "1883", "provider.opt.mqtt_user": "hemb2", engine.SecretKey("secret:provider.mqtt_password"): "pw2"}
+	if tg := r.Target(catalog.Step{Probe: "mqtt"}, vars); tg.User != "hemb" || tg.Password != "pw" {
+		t.Errorf("own login: %+v", tg)
+	}
+	if tg := r.Target(engine.ProbeFor(catalog.Endpoint{Protocol: "mqtt", Port: 1883}), vars); tg.User != "hemb2" || tg.Password != "pw2" {
+		t.Errorf("provider login: %+v", tg)
+	}
+}
