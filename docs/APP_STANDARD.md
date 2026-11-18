@@ -153,11 +153,16 @@ its own:
 | `absent` | make sure it doesn't exist: the undo |
 | `items` | the answer's field holding the list, when the answer isn't a bare list (Jellyfin: `Items`) |
 | `save` | secret option (or `login`) ← field of the object: keeps a key the program made (Jellyfin's API key) beside the config, for later runs and the steps after it. Taken from the create answer when it holds the field (Mealie shows a new token only there), else read back from the list |
+| `flow` | create through the program's own setup flow instead (Music Assistant's providers): `create` starts the flow, `flow` is the call that submits each form, and each form's fields are filled from `data` by key (fields `data` doesn't name keep the program's default; a boolean or number field gets a boolean or number). A form that comes back with errors fails the step with the program's words; a step a person must do (sign in on another site, wait) gives the `url` and `text`. An object made this way is then the program's own: HEMB only checks it's there and doesn't change its settings |
 | `url`, `text` | the settings page and the exact instructions, used when HEMB has no API key for the program yet |
 
 - It signs in with the program's `login`: `header` and `format` as for `hemb login`, `base` for the API's base
   path (`/api/v3`), and the key from the generated secret `login.secret` names (HEMB passes it to the program at
   install, like `SONARR__AUTH__APIKEY`) or else the one saved with `hemb login`.
+- `login.rpc` is for a program that takes every command on one call, as `{"command", "args"}` (Music Assistant:
+  `POST /api`). The step's paths are then commands, with their `?query` as the arguments
+  (`/config/providers?provider_domain=jellyfin`). A `delete` can name the object by a field of its own:
+  `/config/providers/remove?instance_id={found.instance_id}`.
 - With no key yet, `login.session` signs in with a user and password HEMB set (Jellyfin's admin, made in its
   first run) or the program's documented first-start account (Mealie's `changeme@example.com`): a sign-in call
   whose answer holds a token, used for that run only (`token_header` names the header it goes in when that isn't the
@@ -271,5 +276,6 @@ so HEMB never removes them.
 | Tautulli: its API key set at install (`TAUTULLI_API_KEY`) and given to Home Assistant; the Plex sign-in stays the person's | done |
 | Mosquitto as its own container (`mosquitto-docker`) for installs without add-ons: a login HEMB makes, no anonymous clients, Home Assistant's MQTT integration gets it. The HA client answers a config-flow menu from the data's `_menu` and lets required fields with a default keep it | done |
 | Music Assistant's first admin by its `POST /setup` (409 = already done) and sign-in by `/auth/login` (one sign-in per run, reused by every step for a few minutes). It answers plain HTTP (`POST /api`), so HEMB needs no websocket client | done |
-| Music Assistant's providers (Jellyfin, Home Assistant, Subsonic, Plex, Squeezebox, Snapcast, Audiobookshelf) through its setup flow | next |
+| Music Assistant adds Jellyfin (the admin HEMB made) and Audiobookshelf (its saved API key) through its own setup flow, over its command API (`login.rpc`, `flow`) | done |
+| Music Assistant's other sources: Subsonic (Navidrome, gonic) once HEMB makes their first account; Home Assistant; Snapcast. Plex's setup asks for its sign-in and a library choice, so it stays the person's for now | next |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |

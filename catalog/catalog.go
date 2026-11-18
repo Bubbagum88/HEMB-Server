@@ -66,6 +66,10 @@ type Login struct {
 	Base   string `json:"base,omitempty"`   // the API's base path, put before an api-ensure step's paths (/api/v3)
 	Secret string `json:"secret,omitempty"` // a generated secret option that is the key, passed to the program at install
 
+	// RPC is the one call a program takes every command on, as {"command", "args"} (Music Assistant: /api). An
+	// api-ensure step's paths are then commands (/config/providers) and their ?query the arguments.
+	RPC string `json:"rpc,omitempty"`
+
 	// Session signs in with a user and password when HEMB has no key yet (Jellyfin before its API key exists):
 	// the token from the answer is used as the key for that run. A step's save can then keep a real key.
 	Session *Session `json:"session,omitempty"`
@@ -237,6 +241,7 @@ type Step struct {
 	Absent     bool              `json:"absent,omitempty"`     // make sure it doesn't exist (undo)
 	Items      string            `json:"items,omitempty"`      // the answer's field holding the list, when it isn't a bare list (Jellyfin: Items)
 	Save       map[string]string `json:"save,omitempty"`       // secret option (or login) <- field of the object, kept beside the config
+	Flow       string            `json:"flow,omitempty"`       // create through the program's setup flow: create starts it, flow submits each form, filled from data (Music Assistant: /config/flows/submit)
 
 	// http: skip the call when the program already says it's done (a first-run wizard that's complete).
 	Unless *Unless `json:"unless,omitempty"`
@@ -459,9 +464,12 @@ func (cat *Catalog) Validate() []error {
 			if s.On != "provider" && c.Login == nil {
 				bad(c, "%s: api-ensure on %s needs a login in its manifest (how HEMB uses its API)", where, c.ID)
 			}
+			if s.Flow != "" && (!strings.HasPrefix(s.Flow, "/") || s.Create == "" || s.Schema != "" || len(s.Save) > 0) {
+				bad(c, "%s: flow (starting with /) needs create (the call that starts the flow), and no schema or save", where)
+			}
 		}
-		if s.Verb != "api-ensure" && (s.On != "" || s.Collection != "" || len(s.Match) > 0 || s.Schema != "" || s.Test != "" || s.Absent || s.Items != "" || len(s.Save) > 0) {
-			bad(c, "%s: on, collection, match, schema, test, absent, items and save are for api-ensure steps", where)
+		if s.Verb != "api-ensure" && (s.On != "" || s.Collection != "" || len(s.Match) > 0 || s.Schema != "" || s.Test != "" || s.Absent || s.Items != "" || len(s.Save) > 0 || s.Flow != "") {
+			bad(c, "%s: on, collection, match, schema, test, absent, items, save and flow are for api-ensure steps", where)
 		}
 		if s.Unless != nil && (s.Verb != "http" || s.Unless.URL == "" || s.Unless.Field == "") {
 			bad(c, "%s: unless is for http steps, with a url and a field", where)
@@ -549,6 +557,9 @@ func (cat *Catalog) Validate() []error {
 			}
 			if l.Base != "" && !strings.HasPrefix(l.Base, "/") {
 				bad(c, "login: base must start with /")
+			}
+			if l.RPC != "" && !strings.HasPrefix(l.RPC, "/") {
+				bad(c, "login: rpc must start with /")
 			}
 			if l.Secret != "" {
 				ok := false

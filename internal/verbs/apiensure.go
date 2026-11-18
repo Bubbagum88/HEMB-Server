@@ -39,6 +39,7 @@ var secretRef = regexp.MustCompile(`\{secret:[a-z_]+\.[a-z0-9_]+\}`)
 // apiTarget is the program an api-ensure step talks to.
 type apiTarget struct {
 	name, base, header, value string
+	rpc                       string // the program's one command call (Music Assistant: /api), or ""
 }
 
 // dry is true in a plan (no sign-in); a check signs in even when the Runner plans, since it only reads.
@@ -61,6 +62,7 @@ func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.S
 	}
 	t.base += basePath + x(vars[prefix+"login.base"])
 	t.header = vars[prefix+"login.header"]
+	t.rpc = vars[prefix+"login.rpc"]
 	key, ok := vars[engine.SecretKey(prefix+"login.key")]
 	if !ok && !dry {
 		if key, ok = r.session(ctx, t, prefix, vars); ok {
@@ -197,7 +199,7 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 		if mode == apiCheck {
 			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s still has %s", t.name, what)}
 		}
-		path := x(s.Delete)
+		path := engine.Expand(s.Delete, withFound(vars, found))
 		if path == "" {
 			id, ok := found["id"]
 			if !ok {
@@ -226,6 +228,11 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 			}
 			return Outcome{Status: Manual, Detail: detail, URL: x(s.URL), Text: text}
 		}
+	}
+	if found != nil && s.Flow != "" {
+		// made through the program's setup flow: its settings are the program's own from then on, changed in
+		// the program (a flow can't be run again on the same object)
+		return Outcome{Status: Done, Detail: fmt.Sprintf("%s already has %s", t.name, what)}
 	}
 	if found != nil {
 		diff := differences(found, data, secret)
@@ -259,6 +266,10 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	}
 	if mode == apiCheck {
 		return Outcome{Status: Failed, Detail: fmt.Sprintf("%s has no %s", t.name, what)}
+	}
+
+	if s.Flow != "" {
+		return api.flow(ctx, x(s.Create), x(s.Flow), data, what, Outcome{URL: x(s.URL), Text: x(s.Text)})
 	}
 
 	// Missing: build it from the program's blank object (schema) or the step's body, then the match and data fields.
@@ -558,6 +569,9 @@ type apiClient struct {
 }
 
 func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]byte, error) {
+	if a.t.rpc != "" {
+		method, path, body = "POST", a.t.rpc, rpcCommand(path, body)
+	}
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -634,7 +648,7 @@ func problem(b []byte) string {
 	}
 	var obj map[string]any
 	if json.Unmarshal(b, &obj) == nil {
-		for _, k := range []string{"message", "title", "error"} {
+		for _, k := range []string{"message", "title", "error", "details"} {
 			if m, ok := obj[k].(string); ok {
 				return ": " + m
 			}
@@ -648,4 +662,115 @@ func problem(b []byte) string {
 		return ""
 	}
 	return ": " + s
+}
+
+// rpcCommand turns a path into a command for a program that takes every command on one call (Music Assistant):
+// /config/providers?provider_domain=jellyfin is the command config/providers with that argument. A body's fields
+// are arguments too. Argument values that read as JSON (true, 8, [..]) are sent as such.
+func rpcCommand(path string, body any) map[string]any {
+	command, query, _ := strings.Cut(strings.TrimPrefix(path, "/"), "?")
+	args := map[string]any{}
+	q, _ := url.ParseQuery(query)
+	for k := range q {
+		v := q.Get(k)
+		var j any
+		if json.Unmarshal([]byte(v), &j) == nil {
+			args[k] = j
+		} else {
+			args[k] = v
+		}
+	}
+	if m, ok := body.(map[string]any); ok {
+		for k, v := range m {
+			args[k] = v
+		}
+	}
+	return map[string]any{"message_id": "hemb", "command": command, "args": args}
+}
+
+// withFound adds the found object's plain fields to vars as {found.<field>}, for a delete call that names the
+// object by a field of its own (Music Assistant: ?instance_id={found.instance_id}).
+func withFound(vars map[string]string, found map[string]any) map[string]string {
+	out := make(map[string]string, len(vars)+len(found))
+	for k, v := range vars {
+		out[k] = v
+	}
+	for k, v := range found {
+		switch v.(type) {
+		case string, float64, bool:
+			out["found."+k] = jsonScalar(v)
+		}
+	}
+	return out
+}
+
+// flowStep is one step of a program's setup flow (Music Assistant: a form to fill, then finish).
+type flowStep struct {
+	FlowID  string            `json:"flow_id"`
+	StepID  string            `json:"step_id"`
+	Type    string            `json:"type"`
+	Entries []flowEntry       `json:"entries"`
+	Errors  map[string]string `json:"errors"`
+	Reason  string            `json:"reason"`
+}
+
+type flowEntry struct {
+	Key  string `json:"key"`
+	Type string `json:"type"`
+}
+
+// flow adds an object through the program's own setup flow, the way its settings page does: start starts the
+// flow, and each form is answered from data (fields the step doesn't name keep the program's default). A form
+// that comes back with errors, or a step a person must do (sign in elsewhere, wait), stops it.
+func (a *apiClient) flow(ctx context.Context, start, submit string, data map[string]string, what string, manual Outcome) Outcome {
+	b, err := a.do(ctx, "POST", start, nil)
+	for i := 0; i < 6; i++ {
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		var st flowStep
+		if err := json.Unmarshal(b, &st); err != nil {
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s: its setup flow answered something HEMB can't read: %v", a.t.name, err)}
+		}
+		switch st.Type {
+		case "finish":
+			return Outcome{Status: Done, Detail: fmt.Sprintf("added %s to %s", what, a.t.name)}
+		case "abort":
+			return Outcome{Status: Failed, Detail: fmt.Sprintf("%s stopped adding %s: %s", a.t.name, what, st.Reason)}
+		case "form":
+			if i > 0 && len(st.Errors) > 0 {
+				return Outcome{Status: Failed, Detail: fmt.Sprintf("%s didn't take %s: %s", a.t.name, what, describe(st.Errors))}
+			}
+			values := map[string]any{}
+			for _, e := range st.Entries {
+				if v, ok := data[e.Key]; ok {
+					values[e.Key] = flowValue(e.Type, v)
+				}
+			}
+			b, err = a.do(ctx, "POST", submit, map[string]any{"flow_id": st.FlowID, "values": values})
+		default: // external (sign in on another site), progress: a person finishes it in the program
+			manual.Status = Manual
+			manual.Detail = fmt.Sprintf("%s's setup of %s needs a person at step %s", a.t.name, what, st.StepID)
+			if manual.Text == "" {
+				manual.Text = fmt.Sprintf("In %s, add %s.", a.t.name, what)
+			}
+			return manual
+		}
+	}
+	return Outcome{Status: Failed, Detail: fmt.Sprintf("%s's setup of %s didn't finish after 6 steps", a.t.name, what)}
+}
+
+// flowValue is a form value in the field's type: a boolean or number field gets a JSON boolean or number.
+func flowValue(kind, v string) any {
+	switch kind {
+	case "boolean":
+		if b, err := strconv.ParseBool(v); err == nil {
+			return b
+		}
+	case "integer", "float":
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return n
+		}
+	}
+	return v
 }
