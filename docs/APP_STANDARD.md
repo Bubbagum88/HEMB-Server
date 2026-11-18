@@ -264,4 +264,5 @@ so HEMB never removes them.
 | NZBGet: *arr apps add it by API with the login set at install (`arr-download-client`), and Home Assistant's NZBGet integration gets that login | done |
 | Deluge: HEMB sets the web password (and, on a first start, the download folder, port and Label plugin) before it starts; *arr apps add it by API | done |
 | SABnzbd: HEMB sets its API key before it starts; *arr apps add it by API and Home Assistant gets the key. Every download client in the catalog is now automatic, so `arr-download-client-by-hand` is gone | done |
+| Transmission: downloads go to /data/downloads/torrents from the first start (a starting settings.json) and the incoming port is fixed; no login by default on the trusted home network | done |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |

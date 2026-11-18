@@ -1,0 +1,6 @@
+{
+  "download-dir": "/data/downloads/torrents",
+  "incomplete-dir": "/data/downloads/torrents/incomplete",
+  "incomplete-dir-enabled": true,
+  "watch-dir-enabled": false
+}

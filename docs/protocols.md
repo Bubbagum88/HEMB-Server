@@ -73,7 +73,7 @@ the config, like `ha-token`.
 | **Prowlarr** (indexers) | 9696 | REST `/api/v1` | `X-Api-Key` | `/ping` *(to confirm)* | none |
 | **Jellyseerr / Seerr / Overseerr** | 5055 | REST `/api/v1` (docs at `/api-docs`) | `X-Api-Key`, or a cookie session | `GET /api/v1/status` (public) | `overseerr` *(to confirm the domain)* |
 | **qBittorrent** | 8080 (WebUI) | REST `/api/v2/<group>/<method>` | Cookie (`SID`) from `POST /api/v2/auth/login`. Every method except login needs it, and `Referer`/`Origin` must match the host. | only the login page itself | `qbittorrent` |
-| **Transmission** | 9091 | JSON-RPC at `/transmission/rpc` | Optional basic auth, plus CSRF: the first call gets **409** with an `X-Transmission-Session-Id` to resend | the 409 itself identifies it | `transmission` |
+| **Transmission** | 9091 | JSON-RPC at `/transmission/rpc` | Optional basic auth, plus CSRF: the first call gets **409** with an `X-Transmission-Session-Id` to resend | the 409 itself identifies it | `transmission` Settings live in `settings.json`; linuxserver copies its own only when there is none, then applies `USER`/`PASS` (login), `WHITELIST`, `HOST_WHITELIST` and `PEERPORT` on every start (its init-transmission-config script) |
 
 ### Home: recipes, calendar
 
