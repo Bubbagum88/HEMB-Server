@@ -289,7 +289,7 @@ function vBackups() {
       '<div style="align-self:end"><button type="button" class="btn" data-action="test-sftp">Test connection</button></div></div>';
   } else if (b.enabled && b.target === "usb") {
     where = '<div class="fields"><label class="f">Drive folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="/mnt/backup" spellcheck="false">' +
-      '<span class="h">Plug the drive in and mount it (for example under /mnt). HEMB waits until it is mounted, so backups never land on this machine's own drive.</span></label>' +
+      '<span class="h">Plug the drive in and mount it (for example under /mnt). HEMB waits until it is mounted, so backups never land on this machine\'s own drive.</span></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="drives">Find drives</button></div></div>' +
       (S.drives ? (S.drives.length ? '<div class="chips">' + S.drives.map((d) => '<button type="button" class="chip" data-drive="' + esc(d) + '">' + esc(d) + "</button>").join("") + "</div>" : '<div class="muted">Nothing is mounted under /media or /mnt yet.</div>') : "");
   }
