@@ -1,6 +1,6 @@
 {
   "id": "mosquitto",
-  "name": "Mosquitto (MQTT broker)",
+  "name": "Mosquitto (Home Assistant add-on)",
   "category": "hub",
   "tier": "hub",
   "what": "The message broker devices and add-ons use to talk to Home Assistant",
@@ -29,5 +29,6 @@
       "url": "{ha_url}/hassio/store",
       "text": "In Home Assistant, install and start the Mosquitto broker add-on (Settings > Apps or Add-ons > Add-on store > Mosquitto broker)."
     }
-  ]
+  ],
+  "notes": "For Home Assistant OS: the one-click add-on, which Home Assistant finds and connects by itself. On other installs, use mosquitto-docker."
 }

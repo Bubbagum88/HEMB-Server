@@ -117,3 +117,33 @@ func TestFillFormSections(t *testing.T) {
 		t.Fatalf("missing %q", missing)
 	}
 }
+
+// A menu step (MQTT on Home Assistant OS: set up the add-on, or a broker) is answered with the data's _menu
+// choice; without one it's left to a person. A required field with a default needs no value from HEMB.
+func TestMenuAndDefaults(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/api/config/config_entries/flow":
+			json.NewEncoder(w).Encode(map[string]any{"type": "menu", "flow_id": "f1", "step_id": "user", "menu_options": []string{"addon", "broker"}})
+		case r.Method == "POST" && body["next_step_id"] == "broker":
+			json.NewEncoder(w).Encode(map[string]any{"type": "form", "flow_id": "f1", "step_id": "broker", "data_schema": []map[string]any{
+				{"name": "broker", "required": true}, {"name": "port", "required": true, "default": 1883},
+				{"name": "protocol", "required": true, "default": "3.1.1"}, {"name": "password"}}})
+		case r.Method == "POST":
+			got = body
+			json.NewEncoder(w).Encode(map[string]any{"type": "create_entry", "title": "10.0.0.5"})
+		}
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "tok")
+	if _, err := c.AddIntegration(context.Background(), "mqtt", map[string]any{"broker": "10.0.0.5", "port": 1883}); err == nil {
+		t.Fatal("a menu with no choice must need a person")
+	}
+	msg, err := c.AddIntegration(context.Background(), "mqtt", map[string]any{MenuChoice: "broker", "broker": "10.0.0.5", "password": "p"})
+	if err != nil || !strings.Contains(msg, "10.0.0.5") || got["broker"] != "10.0.0.5" || got["password"] != "p" || got[MenuChoice] != nil {
+		t.Fatalf("%q %v, sent %v", msg, err, got)
+	}
+}

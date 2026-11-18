@@ -25,7 +25,7 @@ the config, like `ha-token`.
 |---|---|---|---|
 | **Wyoming** | Piper, Whisper, openWakeWord, the echo-stt bridge | TCP, JSON line + optional binary payload | `{"type":"describe"}` → `info` lists the services. Already a HEMB probe. |
 | **ESPHome native API** | the Echo (ESPHome firmware), ESP32 satellites | TCP 6053 | Plaintext hello, or an encrypted-frame marker (0x01). mDNS `_esphomelib._tcp` with `friendly_name` and `version` TXT. Already a HEMB probe. |
-| **MQTT** | Mosquitto, Zigbee2MQTT, Frigate, HA | TCP 1883 | CONNECT/CONNACK. Already a HEMB probe. |
+| **MQTT** | Mosquitto, Zigbee2MQTT, Frigate, HA | TCP 1883 | CONNECT/CONNACK. Already a HEMB probe; it signs in with the broker's login when HEMB set one (mosquitto-docker). The official `eclipse-mosquitto:2` image reads `/mosquitto/config/mosquitto.conf`, keeps data in `/mosquitto/data`; `mosquitto_passwd -c -b <file> <user> <password>` writes a salted hash. |
 | **Subsonic API** | Navidrome, Airsonic, Gonic, Ampache... | HTTP `/rest/<method>.view` | Auth by `u`, then `t = md5(password + salt)` and `s` (or plain `p`). `ping` tests connectivity. The music-app standard (DSub, Symfonium, Feishin). |
 | **DLNA / UPnP AV** | MiniDLNA, Jellyfin/Emby/Plex (DLNA mode), TVs, speakers | SSDP UDP 1900 multicast 239.255.255.250, then HTTP | `M-SEARCH` with `ST: urn:schemas-upnp-org:device:MediaServer:1` (or `MediaRenderer:1`). The reply's `LOCATION` is an XML description. Control is SOAP. |
 | **Chromecast (Google Cast)** | Chromecasts, Google/Nest speakers, Cast TVs | mDNS `_googlecast._tcp`, TCP 8009 (TLS) | Players for Music Assistant and HA. |
@@ -167,6 +167,7 @@ HA's default.
 | `jellyfin` | `url`, `username`, `password` |
 | `mealie` | `host` (a URL), `api_token`, `verify_ssl`; Mealie v3.2.0 or newer |
 | `immich` | `url`, `api_key`, `verify_ssl` |
+| `mqtt` | on Home Assistant OS a menu first (`addon` or `broker`); `broker` step: `broker`, `port` (default 1883), `protocol` (default 3.1.1), `username`, `password`, section `other_settings` |
 | `nzbget` | `host`, `username`, `password` (both optional), `port` (int, default 6789), `ssl`; section `more_options` with `verify_ssl` |
 
 ## Gotchas found

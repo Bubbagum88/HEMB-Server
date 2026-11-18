@@ -286,6 +286,10 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 				if len(s.Data) > 0 {
 					var kv []string
 					for k, v := range s.Data {
+						if k == ha.MenuChoice {
+							kv = append(kv, "choose "+v)
+							continue
+						}
 						// a secret is never written into instructions: say where HEMB keeps it instead
 						kv = append(kv, k+": "+secretRef.ReplaceAllStringFunc(x(v), secretHint(vars)))
 					}
@@ -424,8 +428,14 @@ func (r *Runner) Target(s catalog.Step, vars map[string]string) probe.Target {
 			path = vars["base_path"] + "/" + strings.TrimPrefix(path, "/")
 		}
 	}
+	// An MQTT broker HEMB set a login for (mosquitto-docker) is checked with that login: the broker's own, or the
+	// provider's when this checks a link to it.
+	side, user := "consumer", vars["mqtt_user"]
+	if s.Host != "" {
+		side, user = "provider", vars["provider.opt.mqtt_user"]
+	}
 	return probe.Target{Kind: s.Probe, Host: host, Port: port, Path: path, Domain: s.Domain, HA: r.HA,
-		User: vars["mqtt_user"], Password: vars["mqtt_password"], Scheme: scheme}
+		User: user, Password: vars[engine.SecretKey("secret:"+side+".mqtt_password")], Scheme: scheme}
 }
 
 func writeIfChanged(path, content string, mode os.FileMode) error {

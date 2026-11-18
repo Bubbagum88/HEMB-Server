@@ -1,0 +1,64 @@
+{
+  "id": "mosquitto-docker",
+  "name": "Mosquitto (container)",
+  "category": "hub",
+  "tier": "hub",
+  "what": "The MQTT message broker devices use to talk to Home Assistant, as its own container (for Home Assistant installs without add-ons)",
+  "homepage": "https://mosquitto.org",
+  "requires": {
+    "ram_mb": 30,
+    "docker": true
+  },
+  "provides": [
+    {
+      "kind": "mqtt",
+      "protocol": "mqtt",
+      "port": 1883
+    }
+  ],
+  "install": [
+    {
+      "verb": "template",
+      "file": "mosquitto.conf",
+      "dest": "{data_dir}/mosquitto/config/mosquitto.conf"
+    },
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "tcp",
+      "timeout": 120
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "mqtt"
+  },
+  "settings": {
+    "note": "No settings page: {data_dir}/mosquitto/config/mosquitto.conf"
+  },
+  "identify": {
+    "probe": "mqtt"
+  },
+  "options": [
+    {
+      "name": "mqtt_user",
+      "label": "MQTT login name",
+      "type": "text",
+      "default": "hemb",
+      "advanced": true,
+      "help": "Home Assistant and your devices sign in to the broker with this name and the password HEMB makes."
+    },
+    {
+      "name": "mqtt_password",
+      "label": "MQTT password",
+      "type": "secret",
+      "env": "MQTT_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes it, writes its hash for Mosquitto at install, and gives it to Home Assistant's MQTT integration. Devices (Zigbee2MQTT, ESPHome, Tasmota) use the same login. It's kept in secrets/mosquitto-docker.mqtt_password beside hemb.json."
+    }
+  ],
+  "notes": "The official eclipse-mosquitto image. Anonymous clients are refused (allow_anonymous false); the password file is written before each start by the image's own mosquitto_passwd, as root in a one-off container, and the image's entrypoint hands /mosquitto to its mosquitto user. On Home Assistant OS, use the Mosquitto add-on instead (the mosquitto component): Home Assistant finds it by itself."
+}

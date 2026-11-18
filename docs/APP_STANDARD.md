@@ -266,4 +266,5 @@ so HEMB never removes them.
 | SABnzbd: HEMB sets its API key before it starts; *arr apps add it by API and Home Assistant gets the key. Every download client in the catalog is now automatic, so `arr-download-client-by-hand` is gone | done |
 | Transmission: downloads go to /data/downloads/torrents from the first start (a starting settings.json) and the incoming port is fixed; no login by default on the trusted home network | done |
 | Tautulli: its API key set at install (`TAUTULLI_API_KEY`) and given to Home Assistant; the Plex sign-in stays the person's | done |
+| Mosquitto as its own container (`mosquitto-docker`) for installs without add-ons: a login HEMB makes, no anonymous clients, Home Assistant's MQTT integration gets it. The HA client answers a config-flow menu from the data's `_menu` and lets required fields with a default keep it | done |
 | Home Assistant's remaining integrations with the credentials HEMB holds; then Deluge, SABnzbd, NZBGet logins | next, one app at a time |
