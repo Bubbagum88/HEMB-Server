@@ -7,7 +7,13 @@
   "homepage": "https://syncthing.net",
   "requires": {
     "ram_mb": 80,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 500,
+    "cpu": "burst",
+    "disk_mb": 50,
+    "grows": "index database per synced folder",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

@@ -7,8 +7,15 @@
   "homepage": "https://ersatztv.org",
   "requires": {
     "ram_mb": 500,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 1500,
+    "cpu": "heavy",
+    "disk_mb": 200,
+    "grows": "channel guide data (transcodes go to a tmpfs)",
+    "gpu": "recommended",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "live-tv",

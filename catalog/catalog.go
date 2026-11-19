@@ -41,6 +41,7 @@ type Component struct {
 	What     string     `json:"what"`
 	Homepage string     `json:"homepage,omitempty"`
 	Requires Requires   `json:"requires,omitempty"`
+	Profile  string     `json:"profile,omitempty"` // priority profile (one of Profiles); empty = normal
 	Provides []Endpoint `json:"provides,omitempty"`
 	Needs    []Need     `json:"needs,omitempty"`
 	Install  []Step     `json:"install,omitempty"` // empty: HEMB connects to it but doesn't install it
@@ -122,11 +123,106 @@ type Network struct {
 // HostNetwork reports whether the component runs on the host's network.
 func (c Component) HostNetwork() bool { return c.Network.Mode == "host" }
 
+// Requires is what a component needs from the machine it runs on. The memory, processor, disk and graphics
+// figures are the per-app resource table of docs/container-practices.md section 5, kept as data so the plan and
+// the setup wizard can add them up; docs/APP_RESOURCES.md is generated from them. Memory figures are the app's
+// own share (all its containers), added to the other apps'; MachineRAMMB is upstream's whole-machine minimum.
 type Requires struct {
-	RAMMB  int      `json:"ram_mb,omitempty"`
+	RAMMB  int      `json:"ram_mb,omitempty"` // typical use, idle to light, all of the app's containers
 	X86V2  bool     `json:"x86_v2,omitempty"` // needs a ~2012+ x86 CPU
 	Arch   []string `json:"arch,omitempty"`   // amd64, arm64, arm (empty: any)
 	Docker bool     `json:"docker,omitempty"`
+
+	RAMPeakMB    int    `json:"ram_peak_mb,omitempty"`    // during a scan, index, transcode or model load
+	RAMLimitMB   *int   `json:"ram_limit_mb,omitempty"`   // safe hard limit if memory limits are ever on; 0 = never limit this app; unset = not decided
+	MachineRAMMB int    `json:"machine_ram_mb,omitempty"` // upstream's minimum for the whole machine, when it gives one
+	SwapMB       int    `json:"swap_mb,omitempty"`        // swap upstream asks for
+	CPU          string `json:"cpu,omitempty"`            // idle, light, burst or heavy: how much processor it uses while working
+	Cores        int    `json:"cores,omitempty"`          // upstream's minimum processor cores, when it gives one
+	DiskMB       int    `json:"disk_mb,omitempty"`        // app state at first start, beside {data_dir}/<id>
+	Grows        string `json:"grows,omitempty"`          // what makes its state bigger over time, in plain words
+	GPU          string `json:"gpu,omitempty"`            // none, optional, recommended or required
+	Source       string `json:"source,omitempty"`         // where the figures come from (upstream page, or "estimate")
+
+	// When holds figures that depend on an option's value (Immich's machine learning, Whisper's model).
+	// Every entry whose condition holds is laid over the figures above, in order.
+	When []ResourceWhen `json:"when,omitempty"`
+}
+
+// ResourceWhen is a set of resource figures that replace the base ones when an option has a value.
+type ResourceWhen struct {
+	If           string `json:"if"` // like "machine_learning=true" (an option of the component)
+	RAMMB        int    `json:"ram_mb,omitempty"`
+	RAMPeakMB    int    `json:"ram_peak_mb,omitempty"`
+	MachineRAMMB int    `json:"machine_ram_mb,omitempty"`
+	DiskMB       int    `json:"disk_mb,omitempty"`
+	Cores        int    `json:"cores,omitempty"`
+	CPU          string `json:"cpu,omitempty"`
+	X86V2        bool   `json:"x86_v2,omitempty"`
+}
+
+// CPULevels and GPUNeeds are the words a manifest's cpu and gpu figures use.
+var (
+	CPULevels = []string{"idle", "light", "burst", "heavy"}
+	GPUNeeds  = []string{"none", "optional", "recommended", "required"}
+)
+
+// Profiles are the priority profiles of docs/container-practices.md section 4.1: who wins when apps want the
+// processor or memory at the same time. Only data for now; nothing applies them to containers yet.
+var Profiles = map[string]string{
+	"interactive": "people wait on it: voice, the MQTT broker, Music Assistant",
+	"streaming":   "plays to a screen or speaker while someone watches or listens",
+	"normal":      "everything else (Docker's default weight)",
+	"background":  "batch work that can wait: transcoders, backups, photo indexing",
+}
+
+// For gives the figures for these option values (each option's answer, or its default): the base figures with
+// every matching When entry laid over them.
+func (r Requires) For(vars map[string]string) Requires {
+	out := r
+	out.When = nil
+	for _, w := range r.When {
+		if !applies(w.If, vars) {
+			continue
+		}
+		if w.RAMMB > 0 {
+			out.RAMMB = w.RAMMB
+		}
+		if w.RAMPeakMB > 0 {
+			out.RAMPeakMB = w.RAMPeakMB
+		}
+		if w.MachineRAMMB > 0 {
+			out.MachineRAMMB = w.MachineRAMMB
+		}
+		if w.DiskMB > 0 {
+			out.DiskMB = w.DiskMB
+		}
+		if w.Cores > 0 {
+			out.Cores = w.Cores
+		}
+		if w.CPU != "" {
+			out.CPU = w.CPU
+		}
+		out.X86V2 = out.X86V2 || w.X86V2
+	}
+	if out.RAMPeakMB < out.RAMMB {
+		out.RAMPeakMB = out.RAMMB
+	}
+	return out
+}
+
+// Defaults are the component's option defaults, as For takes them, with the given answers laid over them.
+func (c Component) Defaults(answers map[string]string) map[string]string {
+	v := map[string]string{}
+	for _, o := range c.Options {
+		if o.Type != "secret" {
+			v[o.Name] = o.Default
+		}
+	}
+	for k, a := range answers {
+		v[k] = a
+	}
+	return v
 }
 
 // Endpoint is something a component offers to others, in a protocol others speak.
@@ -533,6 +629,7 @@ func (cat *Catalog) Validate() []error {
 		if Tiers[c.Tier] == "" {
 			bad(c, "tier must be one of %s, not %q", strings.Join(TierOrder, ", "), c.Tier)
 		}
+		errs = append(errs, validateResources(c)...)
 		if installs(c) && answersOnPort(c) {
 			// A program with no port (Diun only sends notices) has nothing to probe, and nothing waits for it.
 			if c.Check == nil {
@@ -699,6 +796,57 @@ func (cat *Catalog) Validate() []error {
 					bad(c, "needs %s/%s: the link is automatic, so it needs undo", n.Kind, n.Protocol)
 				}
 			}
+		}
+	}
+	return errs
+}
+
+// validateResources checks a component's resource figures. Every app HEMB installs must give its typical and
+// peak memory, processor use, starting disk and graphics need, so the plan and setup can weigh it.
+func validateResources(c Component) []error {
+	var errs []error
+	bad := func(format string, a ...any) {
+		errs = append(errs, fmt.Errorf("%s: requires: %s", c.ID, fmt.Sprintf(format, a...)))
+	}
+	r := c.Requires
+	if installs(c) {
+		if r.RAMMB <= 0 || r.RAMPeakMB <= 0 || r.CPU == "" || r.DiskMB <= 0 || r.GPU == "" {
+			bad("an app HEMB installs needs ram_mb, ram_peak_mb, cpu, disk_mb and gpu (docs/writing-components.md, Resources)")
+		}
+		if r.Grows == "" {
+			bad("an app HEMB installs needs grows: what makes its state bigger over time")
+		}
+	}
+	if r.RAMPeakMB > 0 && r.RAMPeakMB < r.RAMMB {
+		bad("ram_peak_mb (%d) is below ram_mb (%d)", r.RAMPeakMB, r.RAMMB)
+	}
+	if r.CPU != "" && !contains(CPULevels, r.CPU) {
+		bad("cpu must be one of %s, not %q", strings.Join(CPULevels, ", "), r.CPU)
+	}
+	if r.GPU != "" && !contains(GPUNeeds, r.GPU) {
+		bad("gpu must be one of %s, not %q", strings.Join(GPUNeeds, ", "), r.GPU)
+	}
+	if r.RAMLimitMB != nil && *r.RAMLimitMB != 0 && *r.RAMLimitMB < r.RAMPeakMB {
+		bad("ram_limit_mb (%d) is below ram_peak_mb (%d): the app would be killed at its normal peak", *r.RAMLimitMB, r.RAMPeakMB)
+	}
+	if c.Profile != "" && Profiles[c.Profile] == "" {
+		bad("profile must be one of interactive, streaming, normal, background, not %q", c.Profile)
+	}
+	for i, w := range r.When {
+		on, val, ok := strings.Cut(w.If, "=")
+		opt, known := c.Option(on)
+		if !ok || val == "" || !known {
+			bad("when[%d]: if must name one of the component's options and a value, like machine_learning=true", i)
+			continue
+		}
+		if opt.Type == "choice" && !contains(opt.Choices, val) {
+			bad("when[%d]: %q isn't one of %s's choices", i, val, on)
+		}
+		if w.CPU != "" && !contains(CPULevels, w.CPU) {
+			bad("when[%d]: cpu must be one of %s", i, strings.Join(CPULevels, ", "))
+		}
+		if peak := w.RAMPeakMB; peak == 0 && w.RAMMB > r.RAMPeakMB || peak > 0 && peak < w.RAMMB {
+			bad("when[%d]: its ram_peak_mb must be given and not below its ram_mb", i)
 		}
 	}
 	return errs

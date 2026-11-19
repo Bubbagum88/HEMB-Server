@@ -173,21 +173,40 @@ func clashes(nodes []*Node, cfg config.Config) []string {
 	return w
 }
 
-// fit warns about components this machine can't run well.
+// fit warns about components this machine can't run well, from each one's resource figures (catalog
+// Requires, for the options it was given). Warnings only: the person decides.
 func fit(nodes []*Node, sys sysinfo.Info) []string {
 	var w []string
-	ram := 600 // the system itself
+	ram := SystemMB
+	burst, burstBy := 0, ""
 	for _, n := range nodes {
 		if !n.Instance.Install {
 			continue
 		}
-		req := n.Component.Requires
+		c := n.Component
+		req := c.Requires.For(c.Defaults(n.Instance.Vars))
 		ram += req.RAMMB
+		if extra := req.RAMPeakMB - req.RAMMB; extra > burst {
+			burst, burstBy = extra, c.Name
+		}
 		if req.X86V2 && !sys.X86V2() {
-			w = append(w, fmt.Sprintf("%s needs a newer processor (x86-64-v2, about 2012 on) than this one", n.Component.Name))
+			w = append(w, fmt.Sprintf("%s needs a newer processor (x86-64-v2, about 2012 on) than this one%s", c.Name, x86Why(c, n.Instance.Vars)))
 		}
 		if len(req.Arch) > 0 && !contains(req.Arch, sys.Arch) {
-			w = append(w, fmt.Sprintf("%s has no build for %s (only %s)", n.Component.Name, sys.Arch, strings.Join(req.Arch, ", ")))
+			w = append(w, fmt.Sprintf("%s has no build for %s (only %s)", c.Name, sys.Arch, strings.Join(req.Arch, ", ")))
+		}
+		if sys.RAMMB > 0 && req.MachineRAMMB > sys.RAMMB {
+			w = append(w, fmt.Sprintf("%s's makers ask for a machine with at least %s of memory%s; this one has %s", c.Name, GB(req.MachineRAMMB), optionNote(c, n.Instance.Vars), GB(sys.RAMMB)))
+		}
+		if sys.Cores > 0 && req.Cores > sys.Cores {
+			w = append(w, fmt.Sprintf("%s's makers ask for at least %d processor cores; this machine has %d", c.Name, req.Cores, sys.Cores))
+		}
+		if sys.Probed && req.SwapMB > sys.SwapMB {
+			have := "none"
+			if sys.SwapMB > 0 {
+				have = GB(sys.SwapMB)
+			}
+			w = append(w, fmt.Sprintf("%s's makers ask for at least %s of swap, so a busy moment slows it down instead of stopping it; this machine has %s: add a swap file or zram", c.Name, GB(req.SwapMB), have))
 		}
 		if sys.Probed {
 			w = append(w, GraphicsProblems(n, sys)...)
@@ -195,8 +214,67 @@ func fit(nodes []*Node, sys sysinfo.Info) []string {
 	}
 	if sys.RAMMB > 0 && ram > sys.RAMMB {
 		w = append(w, fmt.Sprintf("the components installed here typically need about %d MB; this machine has %d MB", ram, sys.RAMMB))
+	} else if sys.RAMMB > 0 && ram+burst > sys.RAMMB+sys.SwapMB {
+		w = append(w, fmt.Sprintf("the components installed here typically need about %d MB, and up to %d MB while %s is busy (scanning, indexing or transcoding); this machine has %d MB and %s of swap, so that can stop an app: add swap or memory, or pick fewer apps", ram, ram+burst, burstBy, sys.RAMMB, swapText(sys.SwapMB)))
 	}
 	return w
+}
+
+// SystemMB is the memory set aside for the system itself when adding up what the apps need.
+const SystemMB = 600
+
+// GB writes megabytes as gigabytes, the way people read them ("6 GB", "1.5 GB").
+func GB(mb int) string {
+	s := strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64)
+	return strings.TrimSuffix(s, ".0") + " GB"
+}
+
+func swapText(mb int) string {
+	if mb <= 0 {
+		return "no"
+	}
+	return GB(mb)
+}
+
+// optionNote names the option answers that raised a component's figures (", with Face recognition on").
+func optionNote(c catalog.Component, answers map[string]string) string {
+	vars := c.Defaults(answers)
+	var on []string
+	for _, w := range c.Requires.When {
+		name, val, _ := strings.Cut(w.If, "=")
+		if vars[name] != val {
+			continue
+		}
+		o, _ := c.Option(name)
+		switch {
+		case o.Type == "bool" && val == "true":
+			on = append(on, strings.ToLower(o.Label)+" on")
+		case o.Type == "bool":
+			on = append(on, strings.ToLower(o.Label)+" off")
+		default:
+			on = append(on, fmt.Sprintf("%s %s", strings.ToLower(o.Label), val))
+		}
+	}
+	if len(on) == 0 {
+		return ""
+	}
+	return " (with " + strings.Join(on, ", ") + ")"
+}
+
+// x86Why says which option needs the newer processor when the component itself doesn't, and how to avoid it.
+func x86Why(c catalog.Component, answers map[string]string) string {
+	if c.Requires.X86V2 {
+		return ""
+	}
+	vars := c.Defaults(answers)
+	for _, w := range c.Requires.When {
+		name, val, _ := strings.Cut(w.If, "=")
+		if w.X86V2 && vars[name] == val {
+			o, _ := c.Option(name)
+			return fmt.Sprintf(" for %s: set %s to something other than %s", strings.ToLower(o.Label), name, val)
+		}
+	}
+	return ""
 }
 
 // GraphicsProblems says what's missing on this machine for the graphics choice a component was given

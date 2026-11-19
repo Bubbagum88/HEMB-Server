@@ -7,8 +7,15 @@
   "homepage": "https://github.com/sentriz/gonic",
   "requires": {
     "ram_mb": 100,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 300,
+    "cpu": "light",
+    "disk_mb": 50,
+    "grows": "cache and podcasts",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "music-library",

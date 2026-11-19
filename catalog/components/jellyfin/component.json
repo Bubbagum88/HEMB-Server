@@ -7,8 +7,16 @@
   "homepage": "https://jellyfin.org",
   "requires": {
     "ram_mb": 450,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 2000,
+    "machine_ram_mb": 4096,
+    "cpu": "burst",
+    "disk_mb": 300,
+    "grows": "metadata and images (1-5 GB per few thousand titles); transcode cache = largest file x streams",
+    "gpu": "recommended",
+    "source": "upstream: 4 GB machine without a desktop, 8 GB recommended, a GPU recommended (https://jellyfin.org/docs/general/administration/hardware-selection); peak is an estimate"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "media-library",

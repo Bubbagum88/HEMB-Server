@@ -7,7 +7,13 @@
   "homepage": "https://nzbget.com",
   "requires": {
     "ram_mb": 150,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 500,
+    "cpu": "burst",
+    "disk_mb": 20,
+    "grows": "downloads and unpack temp in the library",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

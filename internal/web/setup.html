@@ -175,6 +175,25 @@ const chosenApps = () => S.apps.map(appById).filter(Boolean);
 const memMB = (ids) => SYSTEM_MB + ids.map(appById).filter(Boolean).reduce((t, a) => t + (a.ram_mb || 0), 0);
 const ramGB = () => (info.machine.RAMMB / 1024);
 const fmtGB = (mb) => (mb / 1024).toFixed(1);
+// Warnings for the chosen apps against this machine, from each app's resource figures in the catalog (the same
+// rules as the plan's warnings in `hemb plan`): upstream's machine minimums, cores and swap, and the memory total.
+function fitWarnings(ids) {
+  const m = info.machine, apps = ids.map(appById).filter(Boolean), out = [];
+  if (!m.RAMMB) return out;
+  const gb = (mb) => (Math.round(mb / 1024 * 10) / 10) + " GB";
+  for (const a of apps) {
+    if (a.machine_ram_mb > m.RAMMB) out.push(a.name + "'s makers ask for a machine with at least " + gb(a.machine_ram_mb) + " of memory; this one has " + gb(m.RAMMB) + ".");
+    if (a.cores > m.Cores) out.push(a.name + "'s makers ask for at least " + a.cores + " processor cores; this machine has " + m.Cores + ".");
+    if (a.swap_mb > (m.SwapMB || 0)) out.push(a.name + "'s makers ask for at least " + gb(a.swap_mb) + " of swap, so a busy moment slows it down instead of stopping it. This machine has " + (m.SwapMB ? gb(m.SwapMB) : "none") + ": add a swap file or zram.");
+  }
+  const used = memMB(ids);
+  let burst = 0, by = "";
+  for (const a of apps) { const x = (a.ram_peak_mb || 0) - (a.ram_mb || 0); if (x > burst) { burst = x; by = a.name; } }
+  if (used > m.RAMMB) out.push("These apps typically need about " + gb(used) + " of memory and this machine has " + gb(m.RAMMB) + ". Pick fewer apps or add memory.");
+  else if (used + burst > m.RAMMB + (m.SwapMB || 0)) out.push("These apps need up to " + gb(used + burst) + " while " + by + " is busy (scanning, indexing or transcoding), more than this machine's " + gb(m.RAMMB) + (m.SwapMB ? " plus " + gb(m.SwapMB) + " of swap" : " with no swap") + ". An app can be stopped when that happens: add swap or memory, or pick fewer apps.");
+  return out;
+}
+
 const presetApps = (p) => (p.apps || []).filter((id) => appById(id) && !appById(id).blocked);
 
 function presetFit(p) {
@@ -265,6 +284,7 @@ function vApps() {
   return '<div class="step"><div><h1>Choose your apps</h1><p class="lead">HEMB installs each one in its own container and keeps checking that it answers.</p></div>' +
     (total ? '<div class="meter"><div class="row"><span>Memory these apps need</span><span>' + fmtGB(used) + " of " + fmtGB(total) + ' GB</span></div><div class="track"><div style="width:' + pct + "%;background:" + (pct > 85 ? "#B4500F" : "var(--accent)") + '"></div></div><div class="muted">' +
       (pct > 85 ? "That is most of this machine's memory: things may get slow." : "Includes about 0.6 GB for the system itself.") + "</div></div>" : "") +
+    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") +
     '<div class="apps">' + featured.map(appRow).join("") + "</div>" +
     '<div><button type="button" class="linkbtn" data-action="more">' + (S.showMore ? "Hide the other apps" : "More apps from the catalog (" + more.length + (moreOn ? ", " + moreOn + " chosen" : "") + ")") + "</button></div>" +
     (S.showMore ? '<div class="apps">' + more.map(appRow).join("") + "</div>" : "") + "</div>";
@@ -487,6 +507,7 @@ function vReview() {
   const removed = (info.answers.apps || []).filter((id) => !S.apps.includes(id)).map((id) => (appById(id) || { name: id }).name);
   return '<div class="step"><div><h1>Review</h1><p class="lead">Here\'s what HEMB will set up. Nothing has changed yet.</p></div><div class="review">' +
     reviewRows().map(([k, v, n]) => '<div class="r"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><button type="button" class="btn" data-go="' + n + '">Edit</button></div>').join("") + "</div>" +
+    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") +
     (removed.length ? note("info", esc(removed.join(", ")) + " will leave HEMB's list. HEMB stops managing " + (removed.length > 1 ? "them" : "it") + "; nothing is deleted.") : "") +
     (info.can_install ? "" : note("warn", "This page can't install here (" + esc(info.why_not) + "). Install saves your answers; then run <code>sudo hemb apply</code> on the server.")) +
     (S.saveError ? note("bad", esc(S.saveError)) : "") + "</div>";

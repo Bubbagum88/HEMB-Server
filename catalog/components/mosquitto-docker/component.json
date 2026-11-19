@@ -7,8 +7,15 @@
   "homepage": "https://mosquitto.org",
   "requires": {
     "ram_mb": 30,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 50,
+    "cpu": "idle",
+    "disk_mb": 1,
+    "grows": "retained messages",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "interactive",
   "provides": [
     {
       "kind": "mqtt",

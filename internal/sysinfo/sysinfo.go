@@ -18,6 +18,7 @@ type Info struct {
 	CPUModel string
 	Cores    int
 	RAMMB    int
+	SwapMB   int // swap and zram swap (SwapTotal)
 	Flags    map[string]bool
 	Laptop   bool
 	Debian   bool // apt-based (Debian, Ubuntu, OpenMediaVault, Raspberry Pi OS)
@@ -58,7 +59,8 @@ func Read() Info {
 		}
 		f.Close()
 	}
-	i.RAMMB = MemInfo()["MemTotal"] / 1024
+	mem := MemInfo()
+	i.RAMMB, i.SwapMB = mem["MemTotal"]/1024, mem["SwapTotal"]/1024
 	if entries, err := os.ReadDir("/sys/class/power_supply"); err == nil {
 		for _, e := range entries {
 			if strings.HasPrefix(e.Name(), "BAT") {

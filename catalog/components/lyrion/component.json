@@ -7,8 +7,15 @@
   "homepage": "https://lyrion.org",
   "requires": {
     "ram_mb": 400,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 800,
+    "cpu": "light",
+    "disk_mb": 200,
+    "grows": "artwork cache",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "music-library",

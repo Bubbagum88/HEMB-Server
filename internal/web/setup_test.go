@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
 var jsonHdr = map[string]string{"Content-Type": "application/json"}
@@ -622,5 +623,31 @@ func TestVoiceEnginesInstalled(t *testing.T) {
 		if in.ID == "home-assistant" && len(in.Use) > 0 {
 			t.Errorf("Home Assistant still pointed at %v", in.Use)
 		}
+	}
+}
+
+// On an old processor, Immich stays on offer with machine learning turned off, and saving writes that answer.
+func TestSetupTurnsOffWhatDoesNotFit(t *testing.T) {
+	s := testServer(t)
+	s.Sys = sysinfo.Info{Arch: "amd64", RAMMB: 8192, Cores: 4, Probed: true, Flags: map[string]bool{"ssse3": true}}
+	im, _ := s.Catalog.Get("immich")
+	cfg := config.Default()
+	a := s.appInfo(im, cfg)
+	if a.Blocked || !strings.Contains(a.Fit, "face recognition and smart search off") || a.MachineRAMMB != 4096 {
+		t.Fatalf("Immich on a Core 2: %+v", a)
+	}
+	out, err := s.applyAnswers(cfg, wizAnswers{Apps: []string{"immich"}, DataDir: cfg.DataDir, MediaDir: cfg.MediaDir}, "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range out.Components {
+		if in.ID == "immich" && in.Vars["machine_learning"] != "false" {
+			t.Errorf("Immich saved with machine_learning=%q, want false", in.Vars["machine_learning"])
+		}
+	}
+	// An answer the person gave is kept.
+	cfg.Components = []config.Instance{{ID: "immich", Install: true, Vars: map[string]string{"machine_learning": "true"}}}
+	if a := s.appInfo(im, cfg); !a.Blocked {
+		t.Errorf("machine learning chosen on a Core 2 should block: %+v", a)
 	}
 }

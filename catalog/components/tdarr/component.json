@@ -7,8 +7,15 @@
   "homepage": "https://tdarr.io",
   "requires": {
     "ram_mb": 500,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 2000,
+    "cpu": "heavy",
+    "disk_mb": 500,
+    "grows": "cache = files being transcoded",
+    "gpu": "recommended",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "background",
   "provides": [
     {
       "kind": "transcoder",

@@ -7,7 +7,13 @@
   "homepage": "https://nextcloud.com",
   "requires": {
     "ram_mb": 1000,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 2000,
+    "cpu": "light",
+    "disk_mb": 1000,
+    "grows": "files in the files folder and their previews",
+    "gpu": "none",
+    "source": "upstream: 512 MB per PHP process recommended (https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html); totals are an estimate"
   },
   "provides": [
     {

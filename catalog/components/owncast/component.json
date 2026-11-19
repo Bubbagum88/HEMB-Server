@@ -7,8 +7,15 @@
   "homepage": "https://owncast.online",
   "requires": {
     "ram_mb": 300,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 1500,
+    "cpu": "heavy",
+    "disk_mb": 100,
+    "grows": "stream segments",
+    "gpu": "optional",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "live-stream",

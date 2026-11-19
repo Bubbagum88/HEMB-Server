@@ -8,8 +8,35 @@
   "requires": {
     "ram_mb": 1000,
     "x86_v2": true,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 1200,
+    "cpu": "heavy",
+    "disk_mb": 100,
+    "grows": "nothing after the model download",
+    "gpu": "optional",
+    "source": "estimate (docs/container-practices.md section 5.2)",
+    "when": [
+      {
+        "if": "model=base-int8",
+        "ram_mb": 1200,
+        "ram_peak_mb": 1500,
+        "disk_mb": 200
+      },
+      {
+        "if": "model=small-int8",
+        "ram_mb": 1500,
+        "ram_peak_mb": 2000,
+        "disk_mb": 500
+      },
+      {
+        "if": "model=medium-int8",
+        "ram_mb": 3000,
+        "ram_peak_mb": 3500,
+        "disk_mb": 1500
+      }
+    ]
   },
+  "profile": "interactive",
   "provides": [
     {
       "kind": "stt",
