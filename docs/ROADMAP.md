@@ -51,6 +51,8 @@ proxy, VPN access) become optional settings in a `practices` section of the conf
 network that is trusted. The design, a security baseline checklist and the sprint for each practice are in
 [practices.md](practices.md): the small pieces land in S1/S2, then S3 (health checks, bind address), S4 (backup
 rule, restore tests, Docker secrets) and S5 (Caddy, Tailscale).
+What a container manager still needs on top of that (resource figures per app, Docker-state checks, database
+stop times, network ranges, backing up HEMB itself, per-app housekeeping) is in [container-practices.md](container-practices.md).
 
 ### Running alongside: help and control from HEMB
 
