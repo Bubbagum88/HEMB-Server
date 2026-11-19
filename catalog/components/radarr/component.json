@@ -7,7 +7,13 @@
   "homepage": "https://radarr.video",
   "requires": {
     "ram_mb": 250,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 600,
+    "cpu": "light",
+    "disk_mb": 100,
+    "grows": "database, logs and its own backups",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

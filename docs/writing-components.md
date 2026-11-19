@@ -27,7 +27,12 @@ needs nobody can meet), and CI runs it on every push.
    `wait-for`, then any `manual` first-run step (create an account, pick folders).
 6. **check**: a probe that proves it's up, in its real protocol when possible (`wyoming`, `mqtt`), else `http`.
 7. **settings**: its settings page `url`, or a `note` saying where settings live when there's no page.
-8. **requires**: typical RAM, `x86_v2` if it needs a 2012+ x86 CPU, `arch` if not every architecture has a build.
+8. **requires**: `x86_v2` if it needs a 2012+ x86 CPU, `arch` if not every architecture has a build, and the
+   resource figures every installed app must give (`go test ./catalog` checks): `ram_mb` (typical), `ram_peak_mb`,
+   `cpu`, `disk_mb`, `grows` and `gpu`, plus `machine_ram_mb`, `cores`, `swap_mb` and `when` (figures per option
+   value) where upstream asks for them, and a `source`. Optionally `profile` beside `requires`. Field meanings and
+   the generated table: [APP_RESOURCES.md](APP_RESOURCES.md); regenerate it with
+   `go test ./catalog -run TestResourcesDoc -update`.
 9. **identify**: how `hemb scan` recognizes it on the network without a login. Ports are shared (8080, 8096,
    9000...), so it asks and looks for words only this program says:
    - `"probe": "http"` with a `path` and `contains` words. The text searched is the `Server` and

@@ -6,11 +6,29 @@
   "what": "Photo and video backup from phones, with face and search features (self-hosted Google Photos)",
   "homepage": "https://immich.app",
   "requires": {
-    "ram_mb": 2500,
+    "ram_mb": 1500,
     "docker": true,
     "arch": [
       "amd64",
       "arm64"
+    ],
+    "ram_peak_mb": 3000,
+    "machine_ram_mb": 4096,
+    "cpu": "heavy",
+    "cores": 2,
+    "disk_mb": 1000,
+    "grows": "thumbnails and transcodes add 10-20% of the photo library; machine learning models 1-2 GB",
+    "gpu": "optional",
+    "source": "upstream: machine with 6 GB of memory minimum (8 recommended), 4 GB only with machine learning off, 2 cores minimum (4 recommended), machine learning on amd64 needs x86-64-v2 (https://docs.immich.app/install/requirements)",
+    "when": [
+      {
+        "if": "machine_learning=true",
+        "ram_mb": 2500,
+        "ram_peak_mb": 6000,
+        "machine_ram_mb": 6144,
+        "disk_mb": 3000,
+        "x86_v2": true
+      }
     ]
   },
   "provides": [

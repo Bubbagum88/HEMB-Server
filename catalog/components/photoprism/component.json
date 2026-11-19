@@ -7,7 +7,17 @@
   "homepage": "https://www.photoprism.app",
   "requires": {
     "ram_mb": 2000,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 4000,
+    "ram_limit_mb": 0,
+    "machine_ram_mb": 3072,
+    "swap_mb": 4096,
+    "cpu": "heavy",
+    "cores": 2,
+    "disk_mb": 500,
+    "grows": "sidecars, thumbnails and cache (often 10-30% of the photo library)",
+    "gpu": "optional",
+    "source": "upstream: at least 2 cores, 3 GB of memory and 4 GB of swap, memory about equal to cores, no hard memory limits (https://docs.photoprism.app/getting-started/)"
   },
   "provides": [
     {

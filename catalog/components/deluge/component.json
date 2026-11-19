@@ -7,7 +7,13 @@
   "homepage": "https://deluge-torrent.org",
   "requires": {
     "ram_mb": 200,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 600,
+    "cpu": "burst",
+    "disk_mb": 10,
+    "grows": "downloads go to the library",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

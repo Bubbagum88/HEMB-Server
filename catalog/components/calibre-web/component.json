@@ -7,7 +7,13 @@
   "homepage": "https://github.com/janeczku/calibre-web",
   "requires": {
     "ram_mb": 200,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 400,
+    "cpu": "light",
+    "disk_mb": 50,
+    "grows": "its database (books stay in the Calibre library)",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

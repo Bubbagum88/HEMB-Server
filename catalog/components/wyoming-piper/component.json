@@ -7,8 +7,15 @@
   "homepage": "https://github.com/rhasspy/wyoming-piper",
   "requires": {
     "ram_mb": 300,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 500,
+    "cpu": "burst",
+    "disk_mb": 100,
+    "grows": "voice files, 20-100 MB per voice",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "interactive",
   "provides": [
     {
       "kind": "tts",

@@ -7,7 +7,13 @@
   "homepage": "https://nicolargo.github.io/glances/",
   "requires": {
     "ram_mb": 60,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 100,
+    "cpu": "light",
+    "disk_mb": 1,
+    "grows": "nothing",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

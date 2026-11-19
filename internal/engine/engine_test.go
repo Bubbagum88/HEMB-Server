@@ -290,3 +290,43 @@ func TestAPIVars(t *testing.T) {
 		t.Errorf("a template could spell a secret: %q", got)
 	}
 }
+
+// The catalog's resource figures turn into plain warnings: makers' machine minimums, cores, swap, and memory
+// running out while one app is busy.
+func TestResourceWarnings(t *testing.T) {
+	cat, _ := catalog.Load()
+	old := sysinfo.Info{Arch: "amd64", RAMMB: 4096, Cores: 1, Probed: true, Flags: map[string]bool{"ssse3": true}}
+	p := Build(home(config.Instance{ID: "immich", Install: true}, config.Instance{ID: "photoprism", Install: true}), cat, old)
+	joined := strings.Join(p.Warnings, " | ")
+	for _, want := range []string{
+		"Immich needs a newer processor (x86-64-v2, about 2012 on) than this one for face recognition and smart search: set machine_learning to something other than true",
+		"Immich's makers ask for a machine with at least 6 GB of memory (with face recognition and smart search on); this one has 4 GB",
+		"PhotoPrism's makers ask for at least 2 processor cores; this machine has 1",
+		"PhotoPrism's makers ask for at least 4 GB of swap",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in: %s", want, joined)
+		}
+	}
+
+	// Without machine learning, Immich fits a 4 GB machine with a newer processor.
+	v2 := sysinfo.Info{Arch: "amd64", RAMMB: 4096, Cores: 4, SwapMB: 4096, Probed: true, Flags: map[string]bool{"sse4_2": true, "popcnt": true, "ssse3": true, "cx16": true}}
+	p = Build(home(config.Instance{ID: "immich", Install: true, Vars: map[string]string{"machine_learning": "false"}}), cat, v2)
+	if len(p.Warnings) != 0 {
+		t.Errorf("Immich without machine learning on 4 GB: %v", p.Warnings)
+	}
+
+	// Typical use fits 8 GB, but Immich's machine learning at its peak doesn't, with no swap.
+	eight := v2
+	eight.RAMMB, eight.SwapMB = 8192, 0
+	p = Build(home(config.Instance{ID: "immich", Install: true}, config.Instance{ID: "photoprism", Install: true}), cat, eight)
+	joined = strings.Join(p.Warnings, " | ")
+	if !strings.Contains(joined, "while Immich is busy") || strings.Contains(joined, "typically need about") && !strings.Contains(joined, "and up to") {
+		t.Errorf("want the busy-peak warning: %s", joined)
+	}
+	eight.SwapMB = 4096
+	p = Build(home(config.Instance{ID: "immich", Install: true}, config.Instance{ID: "photoprism", Install: true}), cat, eight)
+	if joined := strings.Join(p.Warnings, " | "); strings.Contains(joined, "is busy") {
+		t.Errorf("4 GB of swap covers the peak: %s", joined)
+	}
+}

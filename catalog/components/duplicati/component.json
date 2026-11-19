@@ -7,8 +7,15 @@
   "homepage": "https://duplicati.com",
   "requires": {
     "ram_mb": 400,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 1000,
+    "cpu": "burst",
+    "disk_mb": 100,
+    "grows": "its local database",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "background",
   "provides": [
     {
       "kind": "backups",

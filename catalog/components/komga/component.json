@@ -7,7 +7,13 @@
   "homepage": "https://komga.org",
   "requires": {
     "ram_mb": 500,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 1500,
+    "cpu": "burst",
+    "disk_mb": 200,
+    "grows": "thumbnails and its database",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

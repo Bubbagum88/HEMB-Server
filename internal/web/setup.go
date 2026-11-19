@@ -40,10 +40,16 @@ type wizApp struct {
 	What     string `json:"what"`
 	Category string `json:"category"`
 	RAMMB    int    `json:"ram_mb"`
-	Port     int    `json:"port,omitempty"`
-	Fit      string `json:"fit,omitempty"`     // empty: fits
-	Blocked  bool   `json:"blocked,omitempty"` // can't run on this machine at all
-	Needs    []need `json:"needs,omitempty"`   // logins the person must choose before it can install
+	// The rest of the app's resource figures (catalog requires, for its answers), so the page can warn when
+	// the chosen apps add up to more than this machine has.
+	RAMPeakMB    int    `json:"ram_peak_mb,omitempty"`
+	MachineRAMMB int    `json:"machine_ram_mb,omitempty"`
+	SwapMB       int    `json:"swap_mb,omitempty"`
+	Cores        int    `json:"cores,omitempty"`
+	Port         int    `json:"port,omitempty"`
+	Fit          string `json:"fit,omitempty"`     // empty: fits
+	Blocked      bool   `json:"blocked,omitempty"` // can't run on this machine at all
+	Needs        []need `json:"needs,omitempty"`   // logins the person must choose before it can install
 }
 
 type need struct {
@@ -137,16 +143,36 @@ func (s *Server) loadConfig() (config.Config, bool, error) {
 }
 
 func (s *Server) appInfo(c catalog.Component, cfg config.Config) wizApp {
-	a := wizApp{ID: c.ID, Name: c.Name, What: c.What, Category: c.Category, RAMMB: c.Requires.RAMMB}
+	var answers map[string]string
+	for _, in := range cfg.Components {
+		if in.ID == c.ID {
+			answers = in.Vars
+		}
+	}
+	off := s.fallbacks(c, answers)
+	vars := c.Defaults(answers)
+	for k, v := range off {
+		vars[k] = v
+	}
+	req := c.Requires.For(vars)
+	a := wizApp{ID: c.ID, Name: c.Name, What: c.What, Category: c.Category, RAMMB: req.RAMMB,
+		RAMPeakMB: req.RAMPeakMB, MachineRAMMB: req.MachineRAMMB, SwapMB: req.SwapMB, Cores: req.Cores}
 	if len(c.Provides) > 0 {
 		a.Port = c.Provides[0].Port
 	}
 	switch {
-	case len(c.Requires.Arch) > 0 && !containsStr(c.Requires.Arch, s.Sys.Arch):
+	case len(req.Arch) > 0 && !containsStr(req.Arch, s.Sys.Arch):
 		a.Fit, a.Blocked = "doesn't run on this kind of processor", true
-	case c.Requires.X86V2 && !s.Sys.X86V2():
+	case req.X86V2 && !s.Sys.X86V2():
 		a.Fit, a.Blocked = "needs a newer processor than this one", true
-	case c.Requires.RAMMB > 0 && s.Sys.RAMMB > 0 && c.Requires.RAMMB > s.Sys.RAMMB/2:
+	case len(off) > 0:
+		for name := range off {
+			o, _ := c.Option(name)
+			a.Fit = strings.ToLower(o.Label) + " off: too much for this machine"
+		}
+	case req.MachineRAMMB > 0 && s.Sys.RAMMB > 0 && req.MachineRAMMB > s.Sys.RAMMB:
+		a.Fit = "wants a " + engine.GB(req.MachineRAMMB) + " machine"
+	case req.RAMMB > 0 && s.Sys.RAMMB > 0 && req.RAMMB > s.Sys.RAMMB/2:
 		a.Fit = "heavy for this machine"
 	}
 	for _, o := range c.Options {
@@ -156,6 +182,31 @@ func (s *Server) appInfo(c catalog.Component, cfg config.Config) wizApp {
 		}
 	}
 	return a
+}
+
+// fallbacks are option answers the wizard picks for an app on this machine: a yes/no option that, left at its
+// default, needs more than the machine has (Immich's machine learning on an old processor, or on a machine
+// under the 6 GB Immich asks for with it) is turned off, unless the person already answered it. Read from the
+// catalog's resource figures, so any app with such an option gets the same treatment.
+func (s *Server) fallbacks(c catalog.Component, answers map[string]string) map[string]string {
+	if !s.Sys.Probed {
+		return nil
+	}
+	base := c.Requires.For(nil)
+	out := map[string]string{}
+	for _, w := range c.Requires.When {
+		name, val, _ := strings.Cut(w.If, "=")
+		o, ok := c.Option(name)
+		if _, answered := answers[name]; answered || !ok || o.Type != "bool" || o.Default != val {
+			continue
+		}
+		tooOld := w.X86V2 && !base.X86V2 && !s.Sys.X86V2()
+		tooSmall := w.MachineRAMMB > 0 && s.Sys.RAMMB > 0 && w.MachineRAMMB > s.Sys.RAMMB && base.MachineRAMMB <= s.Sys.RAMMB
+		if tooOld || tooSmall {
+			out[name] = strconv.FormatBool(val != "true")
+		}
+	}
+	return out
 }
 
 func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
@@ -504,6 +555,16 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		in, had := old[id]
 		if !had || !in.Install {
 			in = config.Instance{ID: id, Install: true, Vars: in.Vars, Ports: in.Ports, Use: in.Use}
+		}
+		if off := s.fallbacks(c, in.Vars); len(off) > 0 {
+			vars := map[string]string{}
+			for k, v := range in.Vars {
+				vars[k] = v
+			}
+			for k, v := range off {
+				vars[k] = v
+			}
+			in.Vars = vars
 		}
 		kept = append(kept, in)
 	}

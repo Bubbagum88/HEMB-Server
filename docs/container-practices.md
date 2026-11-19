@@ -236,6 +236,10 @@ when one app wants more than half. Proposed additions, all optional, all data:
 
 ### 5.2 Per-app table
 
+> **Now in the catalog (2026-11-19).** These figures moved into each app's `requires` (step 1 of section 6), with
+> the Immich and PhotoPrism corrections from 5.3. The live table is [APP_RESOURCES.md](APP_RESOURCES.md), generated
+> from the catalog; change figures there, in the manifests, not here. This table stays as the original analysis.
+
 From the catalog on `main` (containers, typical RAM, ports, writable and read-only mounts) plus estimates for the
 new fields. **Estimates are marked "est."**; figures quoted from upstream docs are marked with ★ and listed in §5.3.
 Writable mounts are under `{data_dir}/<id>` unless named; `library` is `{library_root}` mounted at `/data`, `media`

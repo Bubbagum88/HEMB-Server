@@ -7,7 +7,13 @@
   "homepage": "https://github.com/CyferShepard/Jellystat",
   "requires": {
     "ram_mb": 400,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 800,
+    "cpu": "light",
+    "disk_mb": 100,
+    "grows": "play history and its own backups",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

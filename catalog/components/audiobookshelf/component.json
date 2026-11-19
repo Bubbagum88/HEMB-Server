@@ -7,8 +7,15 @@
   "homepage": "https://www.audiobookshelf.org",
   "requires": {
     "ram_mb": 200,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 600,
+    "cpu": "light",
+    "disk_mb": 100,
+    "grows": "metadata and podcast downloads",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "audiobooks",

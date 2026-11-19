@@ -7,7 +7,13 @@
   "homepage": "https://tautulli.com",
   "requires": {
     "ram_mb": 150,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 300,
+    "cpu": "light",
+    "disk_mb": 50,
+    "grows": "play history",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

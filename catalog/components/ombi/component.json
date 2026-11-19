@@ -7,7 +7,13 @@
   "homepage": "https://ombi.io",
   "requires": {
     "ram_mb": 300,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 500,
+    "cpu": "light",
+    "disk_mb": 50,
+    "grows": "its database",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
     {

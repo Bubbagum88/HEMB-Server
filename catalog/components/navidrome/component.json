@@ -7,8 +7,15 @@
   "homepage": "https://www.navidrome.org",
   "requires": {
     "ram_mb": 150,
-    "docker": true
+    "docker": true,
+    "ram_peak_mb": 400,
+    "cpu": "light",
+    "disk_mb": 50,
+    "grows": "cover art cache",
+    "gpu": "none",
+    "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "profile": "streaming",
   "provides": [
     {
       "kind": "music-library",
