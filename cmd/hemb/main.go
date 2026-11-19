@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -401,7 +402,7 @@ func cmdApply(path string, args []string) error {
 	if !*dry {
 		if b, err := json.MarshalIndent(results, "", "  "); err == nil {
 			_ = os.MkdirAll(filepath.Dir(web.LastApplyFile), 0o755)
-			_ = os.WriteFile(web.LastApplyFile, b, 0o644)
+			_ = atomicfile.Write(web.LastApplyFile, b, 0o644)
 		}
 	}
 	if manual > 0 {

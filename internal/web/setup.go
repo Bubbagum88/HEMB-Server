@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -468,7 +471,7 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		p := cfg.TokenPath()
 		err := os.MkdirAll(filepath.Dir(p), 0o700)
 		if err == nil {
-			err = os.WriteFile(p, []byte(strings.TrimSpace(ans.HA.Token)+"\n"), 0o600)
+			err = atomicfile.Write(p, []byte(strings.TrimSpace(ans.HA.Token)+"\n"), 0o600)
 		}
 		if err != nil {
 			http.Error(w, "couldn't save the Home Assistant token: "+err.Error(), http.StatusInternalServerError)
@@ -733,23 +736,45 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 
 	go func() {
 		defer cancel()
-		results := run(ctx, func(sr ops.StepResult) {
+		results := guardJob(kind, func() []ops.StepResult {
+			return run(ctx, func(sr ops.StepResult) {
+				a.mu.Lock()
+				a.Steps = append(a.Steps, sr)
+				a.mu.Unlock()
+			})
+		}, func(sr ops.StepResult) {
 			a.mu.Lock()
 			a.Steps = append(a.Steps, sr)
 			a.mu.Unlock()
 		})
 		if b, err := json.MarshalIndent(results, "", "  "); err == nil && kind == "apply" { // feeds "Needs you"
 			_ = os.MkdirAll(filepath.Dir(LastApplyFile), 0o755)
-			_ = os.WriteFile(LastApplyFile, b, 0o644)
+			_ = atomicfile.Write(LastApplyFile, b, 0o644)
 		}
 		a.mu.Lock()
 		a.Running, a.Done = false, true
 		a.mu.Unlock()
 		cctx, ccancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer ccancel()
-		s.check(cctx)
+		s.safeCheck(cctx)
 	}()
 	return a.snapshot()
+}
+
+// guardJob runs a background job and turns a crash inside it (a bug, or an answer from another program that
+// HEMB didn't expect) into a failed step, so the web page keeps running, the job shows as finished and the
+// next one can start. A crash in a goroutine would otherwise end the whole program.
+func guardJob(kind string, run func() []ops.StepResult, progress func(ops.StepResult)) (results []ops.StepResult) {
+	defer func() {
+		if v := recover(); v != nil {
+			log.Printf("%s crashed: %v\n%s", kind, v, debug.Stack())
+			sr := ops.StepResult{Component: "hemb", Label: kind, Outcome: verbs.Outcome{Status: verbs.Failed,
+				Detail: fmt.Sprintf("HEMB hit a bug and stopped this %s: %v (details in HEMB's log; please report it)", kind, v)}}
+			progress(sr)
+			results = append(results, sr)
+		}
+	}()
+	return run()
 }
 
 func (s *Server) runApply(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {

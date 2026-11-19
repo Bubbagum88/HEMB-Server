@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 )
 
 // The page can change the machine (the setup wizard installs software), so it is locked two ways:
@@ -44,7 +46,7 @@ func LoadOrCreateKey(path string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(path, []byte(k+"\n"), 0o600); err != nil {
+	if err := atomicfile.Write(path, []byte(k+"\n"), 0o600); err != nil {
 		return "", err
 	}
 	return k, nil
