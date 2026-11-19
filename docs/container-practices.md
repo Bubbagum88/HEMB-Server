@@ -41,7 +41,7 @@ for a generic check or setting; family originals stay **read-only** to apps.
   through the APIs it already uses.
 - **Recommended order:** (1) resource data in the catalog plus the two corrections, (2) Docker-state checks in
   `hemb check`, (3) the deployment fixes (grace period, pull-before-stop, network pools, back up HEMB itself),
-  (4) optional memory limits and priorities as a `practices` setting, (5) per-app housekeeping settings, one app at
+  (4) one shared pool where every app takes what it needs, with per-app priority profiles HEMB can turn live (§4.1), (5) per-app housekeeping settings, one app at
   a time with the tracker. Details in §6.
 
 ---
@@ -100,10 +100,99 @@ connection templates. Missing are settings that a container manager applies **ac
 | # | Gap | Proposed answer | Where |
 |---|---|---|---|
 | A1 | **Heavy jobs all run at once** | Library scans, Immich's machine learning jobs, PhotoPrism's index, Tdarr and Unmanic, Backrest at 3:30, and Diun's checks can overlap and starve the machine at night or, worse, during the evening. A `practices.quiet_hours` window (default `01:00-06:00`) that manifests use for their schedules (`{quiet_start}`), set through each app's own setting or API: Backrest's plan time, Jellyfin's scheduled tasks, Tdarr and Unmanic schedules, Immich's job concurrency. Apps without a schedule setting just ignore it. | `practices` + catalog data |
-| A2 | **Priority between apps** | Interactive things (Home Assistant, the voice pipeline, a stream someone is watching) should win over batch work. `cpu_shares` (relative weight, never a hard cap) per tier: hub and voice high, service normal, utility and transcoders low. `oom_score_adj` so the kernel kills a transcoder before a database. Both through the same generated overlay as log rotation. | `practices.priorities` (on in `careful`) |
+| A2 | **Priority between apps** (designed in §4.1) | Interactive things (Home Assistant, the voice pipeline, a stream someone is watching) should win over batch work. `cpu_shares` (relative weight, never a hard cap) per tier: hub and voice high, service normal, utility and transcoders low. `oom_score_adj` so the kernel kills a transcoder before a database. Both through the same generated overlay as log rotation. | `practices.priorities` (on in `careful`) |
 | A3 | **Memory limits** | `mem_limit` from §5.1's `ram_limit_mb`, only where the app tolerates it, as an option: `practices.memory_limits: off / soft / hard` (soft = `mem_reservation`, hard = `mem_limit`). **Off by default**: PhotoPrism's docs advise against hard limits (unexpected restarts), Immich's say Postgres needs at least 2 GB when limits are used, and Mealie's upstream file already sets `mem_limit: 600m`. Requires the cgroup memory controller (missing on some Raspberry Pi OS installs until `cgroup_enable=memory` is set): `hemb check` tests it. | `practices` (`careful` = soft) |
 | A4 | **Graphics for every app that can use it** | `gpu` options exist for Jellyfin, Plex, Emby, ErsatzTV, Tdarr and Unmanic. Missing: Immich (transcoding and machine learning: CUDA, OpenVINO), PhotoPrism (transcoding), Whisper (a GPU image), Tunarr. And one card shared by many apps needs a note: consumer NVIDIA cards limit concurrent encode sessions (raised by NVIDIA in 2024; to confirm the current number). | catalog data per app, in the tracker |
 | A5 | **Base URL and names** | When `proxy` is on (S5), apps need their own base URL setting (`JELLYFIN_PublishedServerUrl`, Immich's external domain, Nextcloud's trusted domains). A `url` var per app (`{url.jellyfin}`) filled from the proxy or `{host}:{port}`. | S5, with `proxy` |
+
+### 4.1 One shared pool, with priorities HEMB can turn
+
+isaac asked (2026-11-19) whether HEMB could give the apps a more flexible allocation: services take what they need
+from a central pool, set up per app and customizable. Yes. This is how it fits.
+
+**What Go can and can't do.** HEMB's Go code manages its own memory and threads only. The apps run in separate
+containers, and the Linux kernel shares the machine between them through cgroups. Go has no say over that. What HEMB
+*can* do is set the kernel's sharing rules for each container, through Docker. It sets the rules and steps back: it
+never sits between the apps and the processor, memory or disk (the rule in APP_STANDARD.md).
+
+**The pool is already there.** With no limits set (today's catalog, except Mealie's upstream `mem_limit`), every
+container draws from the whole machine as it needs. What's missing is a way to say who wins when two apps want the
+same thing at once, and that is what this section adds. Three layers, each optional:
+
+1. **Weights, not caps (the default when the setting is on).** Each app gets a profile. The profile sets
+   `cpu_shares`, the relative weight the kernel uses only when the processor is busy (an idle machine lets any app
+   use all of it). It also sets `mem_reservation`, a soft floor the kernel tries to keep for the app when memory runs
+   short, and `oom_score_adj`, so a transcoder is stopped before a database. All three go into the generated overlay
+   that log rotation already uses (`compose.hemb.yaml`), so they survive a restart and a power cut.
+
+   | Profile | `cpu_shares` | Memory | Example apps (default) |
+   |---|---|---|---|
+   | `interactive` | 2048 | reservation = `ram_mb`; least likely to be killed | Home Assistant's helpers, Whisper, Piper, openWakeWord, Mosquitto, Music Assistant |
+   | `streaming` | 1536 | reservation = `ram_mb` | Jellyfin, Plex, Emby, ErsatzTV, Navidrome, Lyrion, Audiobookshelf |
+   | `normal` | 1024 (Docker's default) | none | most services and the *arr apps |
+   | `background` | 256 | none; first to be killed | Tdarr, Unmanic, Backrest, Duplicati, PhotoPrism's index, Immich's machine learning |
+   | `database` | 1024 | reservation = what the app needs (Immich's Postgres: 2 GB per Immich's docs); last to be killed | every Postgres, MariaDB, Redis and Valkey helper |
+
+   The default profile per app comes from the catalog (a `profile` field next to `requires`, filled from tier and
+   `cpu`). Hard caps (`mem_limit`, `cpus`) stay the separate opt-in safety net of A3.
+
+2. **Live adjustment (adaptive mode, off by default).** Weights can change while containers run:
+   `docker update --cpu-shares` (and `--memory-reservation`) applies at once, with no restart. HEMB uses that for a
+   small set of rules it checks every minute or so from its own service, out of band:
+   - **Someone is watching:** Jellyfin's `/Sessions` or Plex's `/status/sessions` shows a playing item (HEMB already
+     holds both logins). Background apps drop to a lower weight (for example 64) until playback has stopped for 10
+     minutes, then go back to their profile.
+   - **Someone is talking to the assistant:** the voice services keep the top weight; nothing to do except never
+     lower them.
+   - **Quiet hours** (A1): background apps go up to `normal` during the window, so overnight work finishes sooner.
+   - **Pausing is better than slowing where the app can do it.** Tdarr, Unmanic and Immich's job queues can be paused
+     through their own APIs (to confirm per app), which frees memory as well as processor time. `docker pause` is
+     not used: it freezes an app mid-write and its clients time out.
+
+   Safety: every change is recorded, a weight is the only thing adaptive mode touches, and memory is never taken
+   back from a running app (lowering a cap below what an app uses gets it killed). If HEMB stops, the containers
+   keep their last weights. The next `hemb apply` or a Compose recreate puts the profile's values back, so nothing
+   drifts for long. `hemb check` shows the current weight next to the profile's.
+
+3. **Customizable per app.** The wizard's "Server practices" step and each app's card in the dashboard show the
+   profile as a choice ("Gets priority", "Normal", "Runs in the background", or "Custom": your own weight and
+   reservation). In `hemb.json` it is a setting like any other:
+
+   ```json
+   "practices": {
+     "resources": {
+       "mode": "weights",
+       "adaptive": false,
+       "profiles": {"tdarr": "background", "jellyfin": "streaming"},
+       "custom": {"photoprism": {"cpu_shares": 512, "mem_reservation_mb": 2048}}
+     }
+   }
+   ```
+
+   `mode`: `off` (today), `weights` (layer 1) or `adaptive` (layers 1 and 2). Keys left out use the catalog's
+   profile, so a family can ignore all of it. The `careful` profile turns on `weights`; `adaptive` is always the
+   person's own choice.
+
+**When it's offered.** isaac's rule: the shared pool is only an option when the setup meets certain criteria. HEMB
+checks them in `hemb check` and in the wizard. If a check fails, the choice is greyed out with the reason in plain
+words, and the apps keep today's static behaviour (no weights, no live changes). Nothing breaks.
+
+| # | Criterion | How HEMB checks | If it fails, the person sees |
+|---|---|---|---|
+| P1 | **The apps are containers HEMB installed on this machine.** Connect-only apps, Home Assistant OS and its add-ons, NAS app stores (Synology, Unraid, TrueNAS) and apps on other hosts are outside the pool: HEMB doesn't control how their machine shares resources. | `Instance.Install` and the ledger; one pool per machine (with S5, each host gets its own pool) | "Priorities only apply to the apps HEMB runs on this machine. Jellyfin runs on your NAS, so its NAS decides." The rest of the pool still works. |
+| P2 | **Docker can set CPU weights and memory reservations here.** | `docker info --format {{json .}}`: `CgroupVersion` (2 preferred), `CpuShares` and `MemoryLimit` true, no "No memory limit support" warning | "This machine's Docker can't share memory by priority. On Raspberry Pi OS, add `cgroup_enable=memory` to `/boot/firmware/cmdline.txt` and restart." (The path is to confirm per Pi OS version.) |
+| P3 | **Rootful Docker, or rootless with the cpu and memory controllers delegated.** Rootless Docker only gets controllers that systemd hands it. | `docker info` `Rootless`; with rootless, read `cgroup.controllers` for the user's systemd slice | "Docker runs rootless here without CPU and memory control. See Docker's rootless guide on delegating cgroup controllers, or keep the static setup." |
+| P4 | **At least 2 processor cores and enough memory for the apps' typical use.** Priorities share a pool. They can't make a pool that is too small big enough. | `sysinfo` cores, and RAM against the plan's total (`ram_mb` + 600 MB, as `fit()` adds it today) | "These apps need about 9 GB at normal use and this machine has 8 GB. Priorities can't fix that: remove an app or add memory." |
+| P5 | **Swap or zram for adaptive mode** (recommended for weights). Without it, a memory spike kills a process instead of slowing it, and memory reservations have nothing to give way to. | `/proc/meminfo` `SwapTotal` (D8) | "Adaptive mode needs swap. Add a swap file (the help page shows how) or keep fixed priorities." |
+| P6 | **For adaptive mode, HEMB's service runs all the time** (`hemb serve` as a system service). Live changes need something awake to make them and to undo them. | systemd unit enabled and active (S3's boot check) | "Adaptive mode needs HEMB's service running at boot. `sudo hemb service install` sets it up." (Command to be added in S3.) |
+| P7 | **For the "someone is watching" rule, HEMB can see playback.** | Jellyfin, Plex or Emby installed or connected, with a working login (`hemb check` login status) | That rule is left out and the others still run: "HEMB can't see what's playing, so background jobs won't slow down during a film." |
+
+P1 to P4 gate `weights`; `adaptive` also needs P5 and P6. P7 only switches its own rule. Every result is a line in
+`hemb check`'s host group, so a machine that later passes (swap added, Pi fixed) offers the option on the next check.
+
+Disk is the one resource not in the first version. Docker can weight disk access (`blkio_config.weight`), but on
+cgroup v2 hosts it only works with the BFQ I/O scheduler, which most installs don't use (to confirm on Debian 12
+and Ubuntu 24.04). Pausing a background app's queue (layer 2) frees the disk more reliably.
 
 ## 5. Resources for each app
 
@@ -249,7 +338,7 @@ note in `source` keeps the upstream figure for the wizard's "this machine is too
 | 1 | **Resource data in the catalog** (§5.1 schema, §5.2 figures, §5.3 corrections, `image_mb` from the refresh job), a catalog test, and a Resources column in the tracker | medium, data + one struct | S2 | Everything else (disk check, swap warning, limits, priorities) reads it. The two corrections stop the wizard from offering Immich and PhotoPrism on machines too small for them. |
 | 2 | **Docker-state checks** (M1 crash loops and memory kills, M3 drift, M4 sizes per app) | small, read-only | S2/S3 | The field test needs them: "it's green but it keeps restarting" is the failure nobody sees today. |
 | 3 | **Deployment fixes**: D1 grace period (catalog test), D6 time zone (catalog test), D3 network pool check, D5 Docker-root free space, D4 HEMB's own folders in the backup | small each | S2–S4 | Cheap, and D1 and D4 prevent the two ways a home loses data during normal use. |
-| 4 | **`practices.priorities` and `practices.memory_limits`** (A2, A3), off by default, `careful` turns on priorities and soft limits | medium | S3 | Needs item 1's figures, and the power-cut drill tests them. |
+| 4 | **One shared pool with priorities** (§4.1): per-app profiles as weights in the overlay (`practices.resources.mode: weights`, on in `careful`), customizable in the wizard and on each app card; then adaptive mode (live `docker update` while someone is watching, quiet hours, pausing queues), off by default. Hard memory limits (A3) stay a separate opt-in | medium, then medium | S3 (weights), S4 (adaptive) | Needs item 1's figures; the power-cut drill tests the weights, and adaptive mode needs the Jellyfin and Plex logins HEMB already holds. |
 | 5 | **Per-app housekeeping** (C2 recycle bins, C3 completed downloads, A4 graphics for Immich, PhotoPrism and Whisper, A1 quiet hours) | small per app | tracker order | Follows isaac's one-app-at-a-time rule; each app's row in the tracker gains its housekeeping and resource items. |
 | 6 | **C1 scratch folders** out of backups and optionally on `tmpfs`; M6 logs and `hemb report` | small | S2 (report), S4 (with folder roles) | `hemb report` helps the field test; scratch folders come with the backup plan built from folder roles. |
 | 7 | **M5 Glances → Home Assistant** connection template | small | any | Resource history with no new code. |
