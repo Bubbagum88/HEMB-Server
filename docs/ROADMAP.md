@@ -54,6 +54,12 @@ rule, restore tests, Docker secrets) and S5 (Caddy, Tailscale).
 What a container manager still needs on top of that (resource figures per app, Docker-state checks, database
 stop times, network ranges, backing up HEMB itself, per-app housekeeping) is in [container-practices.md](container-practices.md).
 
+### Running alongside: robustness
+
+How bugs are kept out and unfinished features get finished (power-cut-safe writes, one lock for changes, a
+service unit, a supported Go, a weekly real-Docker job, fuzzing, CLI tests) is in [ROBUSTNESS.md](ROBUSTNESS.md),
+with the PRs in order. R1 to R5 come before v0.1.0 is published.
+
 ### Running alongside: help and control from HEMB
 
 A "how do I…" help for each home ([help.md](help.md)) grows with the milestones rather than in a sprint of its own:
