@@ -35,6 +35,25 @@ type Service struct {
 	Component string         `json:"component"`       // catalog id it matches ("" = none)
 	CompName  string         `json:"component_name"`  // that component's name
 	Ports     map[string]int `json:"ports,omitempty"` // endpoint kind -> port on this machine, where it differs from the catalog
+	Docker    DockerState    `json:"docker"`          // Docker's own record of the container: restarts, exit, health
+}
+
+// DockerState is what Docker itself knows about a container, beyond "running": the restart policy and how often
+// it has used it, how the last run ended, and the image's health check. Read from the same docker inspect.
+type DockerState struct {
+	Container     string    `json:"container"`                 // container name (for docker logs)
+	RestartPolicy string    `json:"restart_policy,omitempty"`  // no, always, unless-stopped, on-failure
+	Restarts      int       `json:"restarts"`                  // times Docker restarted it since it was created
+	Restarting    bool      `json:"restarting,omitempty"`      // waiting to be restarted again right now
+	OOMKilled     bool      `json:"oom_killed,omitempty"`      // its last run was killed for lack of memory
+	ExitCode      int       `json:"exit_code"`                 // how its last run ended (0 while running)
+	Error         string    `json:"error,omitempty"`           // why Docker couldn't start it
+	MemoryLimitMB int64     `json:"memory_limit_mb,omitempty"` // its own memory cap (0 = none)
+	Health        string    `json:"health,omitempty"`          // starting, healthy, unhealthy ("" = no health check)
+	HealthLog     string    `json:"health_log,omitempty"`      // the last health check's output, when it failed
+	Created       time.Time `json:"created"`
+	StartedAt     time.Time `json:"started_at"`
+	FinishedAt    time.Time `json:"finished_at"`
 }
 
 // container is the part of `docker inspect` that's read.
@@ -43,8 +62,28 @@ type container struct {
 		Image  string
 		Labels map[string]string
 	}
-	State           struct{ Status string }
-	HostConfig      struct{ NetworkMode string }
+	Name    string
+	Created time.Time
+	State   struct {
+		Status                string
+		Restarting, OOMKilled bool
+		ExitCode              int
+		Error                 string
+		StartedAt, FinishedAt time.Time
+		Health                *struct {
+			Status string
+			Log    []struct {
+				ExitCode int
+				Output   string
+			}
+		}
+	}
+	RestartCount int
+	HostConfig   struct {
+		NetworkMode   string
+		RestartPolicy struct{ Name string }
+		Memory        int64
+	}
 	NetworkSettings struct {
 		Ports map[string][]struct{ HostIP, HostPort string }
 	}
@@ -89,7 +128,7 @@ func Parse(inspect []byte, cat *catalog.Catalog) ([]Project, error) {
 			projects[name] = p
 		}
 		s := Service{Name: l["com.docker.compose.service"], Image: c.Config.Image, State: c.State.Status,
-			HostNet: c.HostConfig.NetworkMode == "host", Published: map[int]int{}}
+			HostNet: c.HostConfig.NetworkMode == "host", Published: map[int]int{}, Docker: dockerState(c)}
 		for spec, binds := range c.NetworkSettings.Ports {
 			port, proto, _ := strings.Cut(spec, "/")
 			cp, err := strconv.Atoi(port)
@@ -113,6 +152,19 @@ func Parse(inspect []byte, cat *catalog.Catalog) ([]Project, error) {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 	return list, nil
+}
+
+func dockerState(c container) DockerState {
+	d := DockerState{Container: strings.TrimPrefix(c.Name, "/"), RestartPolicy: c.HostConfig.RestartPolicy.Name,
+		Restarts: c.RestartCount, Restarting: c.State.Restarting, OOMKilled: c.State.OOMKilled, ExitCode: c.State.ExitCode,
+		Error: c.State.Error, MemoryLimitMB: c.HostConfig.Memory >> 20, Created: c.Created, StartedAt: c.State.StartedAt, FinishedAt: c.State.FinishedAt}
+	if h := c.State.Health; h != nil {
+		d.Health = h.Status
+		if n := len(h.Log); n > 0 && h.Log[n-1].ExitCode != 0 {
+			d.HealthLog = strings.TrimSpace(h.Log[n-1].Output)
+		}
+	}
+	return d
 }
 
 // moved: the endpoints this container publishes on another port than the catalog's (8097 instead of 8096).

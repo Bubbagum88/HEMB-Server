@@ -232,7 +232,9 @@ function render(st) {
 
   if (!rep) return;
   const hostBad = (rep.host || []).filter((h) => !h.ok);
-  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter((n) => n.checked && !n.result.ok).length + hostBad.length;
+  // Docker's view counts too: an app can answer between crashes. One problem per app, not two.
+  const unwell = (n) => (n.checked && !n.result.ok) || (n.docker && !n.docker.ok);
+  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter(unwell).length + hostBad.length;
   const ov = $("overall");
   ov.className = "pill " + (broken ? "bad" : needs.length ? "warn" : "ok");
   ov.textContent = broken ? broken + " need attention" : needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " need you" : "✓ All good";
@@ -245,7 +247,7 @@ function render(st) {
 
   // the four boxes at the top
   const apps = rep.nodes.filter((n) => n.id !== "home-assistant");
-  const up = apps.filter((n) => n.checked && n.result.ok).length, checked = apps.filter((n) => n.checked).length;
+  const up = apps.filter((n) => n.checked && !unwell(n)).length, checked = apps.filter((n) => n.checked).length;
   const br = inHome["backrest"], ha = inHome["home-assistant"];
   const brNeeds = needs.some((s) => s.component === "backrest");
   const media = disks[0];
@@ -260,11 +262,14 @@ function render(st) {
       ha.result.ok ? stat("Smart home", "Linked", "good", "Home Assistant answers") : stat("Smart home", "Not answering", "badv", ha.result.detail));
 
   $("appList").innerHTML = apps.length ? apps.map((n) => {
-    const cls = !n.checked ? "n" : n.result.ok ? "g" : "r";
-    const status = !n.checked ? "No check" : n.result.ok ? "Running" : "Not answering";
+    const dk = n.docker, dkBad = dk && !dk.ok, down = n.checked && !n.result.ok;
+    const cls = down || dkBad ? "r" : !n.checked && !dk ? "n" : "g";
+    const status = down ? "Not answering" : dkBad ? "Needs attention" : !n.checked && !dk ? "No check" : "Running";
+    const dkNote = !dk ? "" : dkBad ? " · " + dk.detail + (dk.fix ? " (" + dk.fix + ")" : "") :
+      dk.detail !== "running" && !dk.detail.startsWith("all ") ? " · " + dk.detail : "";
     const open = safeURL(n.settings_url) ? '<a href="' + safeURL(n.settings_url) + '" target="_blank" rel="noopener">Open</a>' : "";
     return '<div class="appr"><span class="sdot ' + cls + '" aria-hidden="true"></span><div class="t"><div class="n">' + esc(n.name) + '</div><div class="d">' + esc(status) +
-      (n.local ? "" : " · on " + esc(n.host)) + (n.checked && !n.result.ok ? " · " + esc(n.result.detail) : "") + "</div></div>" + open +
+      (n.local ? "" : " · on " + esc(n.host)) + (down ? " · " + esc(n.result.detail) : "") + esc(dkNote) + "</div></div>" + open +
       '<button type="button" class="small" data-remove="' + esc(n.id) + '" data-name="' + esc(n.name) + '"' + (ap.running ? " disabled" : "") + ">Remove</button></div>";
   }).join("") : '<div class="empty">No apps yet: add some under Apps.</div>';
 

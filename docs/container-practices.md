@@ -80,6 +80,14 @@ All of these answer "is it there". The gaps are about "is it well":
 | M6 | **Logs for troubleshooting** | Logs are rotated (PR #27) but nobody can see them without a terminal. | The app card gets "Show recent log" (`docker compose logs --tail 200`), and `hemb report` writes a support bundle for the field test: versions, `hemb check` output, plan warnings and the last log lines, with secrets removed by value (HEMB knows every secret it holds). | dashboard + CLI, S2 (field-test kit) |
 | M7 | **One alert path** | Each piece (Diun, Backrest, health) would notify on its own. | Everything goes to Home Assistant's notify service, already planned for S4 in practices.md §3.7. Listed so M1–M4 feed the same path rather than adding their own. | S4 |
 
+**Status:** M1, M2 and C4 are built (`internal/ops/containers.go`): `hemb check` and the dashboard's app list read
+`RestartCount`, `State.Restarting`, `OOMKilled` (with the container's own memory limit, when it has one),
+`ExitCode`, `State.Error`, `Health` and `StartedAt` from the stack listing's `docker inspect`, and say in words
+what's wrong and what to do. An app that answers its probe but keeps restarting now shows as needing attention.
+Docker keeps no restart history, so "keeps restarting" means Docker is restarting it now, or it restarted at least
+twice and its current run is under 10 minutes old. A test against a real daemon:
+`HEMB_TEST_DOCKER=1 go test ./internal/ops -run RealDocker`. M3 (drift) and M4 (sizes per app) are still to do.
+
 ## 3. Cleanup
 
 The ledger, `remove`, `purge`, `clean`, the 30-day trash and "never prune" (lifecycle §2) cover the container side.

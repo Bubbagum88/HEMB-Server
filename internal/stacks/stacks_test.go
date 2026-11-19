@@ -62,3 +62,21 @@ func TestParse(t *testing.T) {
 		t.Errorf("hemb-sonarr: %+v", list[0].Services[0])
 	}
 }
+
+func TestParseDockerState(t *testing.T) {
+	const one = `[{"Name":"/hemb-sonarr-sonarr-1","Created":"2026-11-18T10:00:00.5Z","RestartCount":14,
+  "Config":{"Image":"lscr.io/linuxserver/sonarr","Labels":{"com.docker.compose.project":"hemb-sonarr","com.docker.compose.service":"sonarr"}},
+  "State":{"Status":"restarting","Restarting":true,"OOMKilled":true,"ExitCode":137,"Error":"","StartedAt":"2026-11-19T04:00:00Z","FinishedAt":"2026-11-19T04:00:30Z",
+    "Health":{"Status":"unhealthy","Log":[{"ExitCode":0,"Output":"ok"},{"ExitCode":1,"Output":"  no answer on 8989\n"}]}},
+  "HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"unless-stopped"},"Memory":629145600},"NetworkSettings":{"Ports":{}}}]`
+	list, err := Parse([]byte(one), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := list[0].Services[0].Docker
+	if d.Container != "hemb-sonarr-sonarr-1" || d.Restarts != 14 || !d.Restarting || !d.OOMKilled || d.ExitCode != 137 ||
+		d.RestartPolicy != "unless-stopped" || d.MemoryLimitMB != 600 || d.Health != "unhealthy" || d.HealthLog != "no answer on 8989" ||
+		d.StartedAt.IsZero() || d.Created.IsZero() {
+		t.Errorf("docker state: %+v", d)
+	}
+}
