@@ -272,12 +272,27 @@ func cmdCheck(path string, args []string) error {
 	}
 	fmt.Println("Components:")
 	for _, n := range rep.Nodes {
-		if !n.Checked {
+		if !n.Checked && n.Docker == nil {
 			continue
 		}
-		fmt.Printf("  %s %-22s %s\n", mark(n.Result.OK), n.Name, n.Result.Detail)
-		if !n.Result.OK {
-			bad++
+		if n.Checked {
+			fmt.Printf("  %s %-22s %s\n", mark(n.Result.OK), n.Name, n.Result.Detail)
+			if !n.Result.OK {
+				bad++
+			}
+		} else {
+			fmt.Printf("  %s %-22s %s\n", mark(n.Docker.OK), n.Name, "(no check of its own)")
+		}
+		if d := n.Docker; d != nil && (!d.OK || d.Detail != "running" && !strings.HasPrefix(d.Detail, "all ")) {
+			fmt.Printf("      %s Docker: %s\n", mark(d.OK), d.Detail)
+			if !d.OK {
+				if !n.Checked || n.Result.OK { // one problem per app: a down app that's also stopped is one thing to fix
+					bad++
+				}
+				if d.Fix != "" {
+					fmt.Printf("      fix: %s\n", d.Fix)
+				}
+			}
 		}
 		if n.Login != nil {
 			fmt.Printf("      %s API login: %s\n", mark(n.Login.OK), n.Login.Detail)

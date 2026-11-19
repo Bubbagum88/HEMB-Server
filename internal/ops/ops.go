@@ -140,6 +140,9 @@ type NodeStatus struct {
 	Login *probe.Result `json:"login,omitempty"`
 	// LoginHint: how to save one, for a program HEMB connects to that has an API login but no key yet.
 	LoginHint string `json:"login_hint,omitempty"`
+	// Docker: Docker's own record of the app's containers (restarts, memory kills, exit codes, health checks), for
+	// apps HEMB installs on this machine when Docker answers. An app can answer its probe and still be unwell here.
+	Docker *DockerHealth `json:"docker,omitempty"`
 }
 
 type Link struct {
@@ -215,13 +218,24 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 		defer wg.Done()
 		rep.Host = hostChecks(ctx, p)
 	}()
+	var projects []stacks.Project
+	var stacksErr error
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		projects, _ := ListStacks(ctx) // Docker not answering: only the compose folders are looked at
+		projects, stacksErr = ListStacks(ctx) // Docker not answering: only the compose folders are looked at
 		rep.LeftoverStacks = LeftoverStacks(p.Cfg, projects)
 	}()
 	wg.Wait()
+	if stacksErr == nil {
+		for id, h := range dockerHealth(p.Cfg, rep.Nodes, projects) {
+			for i := range rep.Nodes {
+				if rep.Nodes[i].ID == id {
+					rep.Nodes[i].Docker = h
+				}
+			}
+		}
+	}
 	return rep
 }
 

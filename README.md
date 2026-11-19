@@ -28,7 +28,9 @@ sudo hemb remove <id>  take an app out: undoes the links HEMB made, stops and re
                    keeps its data, secrets and compose folder (hemb add <id> brings it back as it was)
 hemb check         test this machine (Docker and Compose v2, free space, graphics, downloads that hardlink
                    into the library, and Safety: secret files private, no auto-updater, not directly on
-                   the internet), every program and every route; names the broken link and where to fix it
+                   the internet), every program and every route; names the broken link and where to fix it.
+                   For apps installed here it also reads Docker's own record: crash loops and restart counts,
+                   memory kills, exit codes, failing health checks, and containers stopped that should run
 hemb machine       what this machine is: CPU, Docker (rootful or rootless), graphics and the render
                    group's number, free space where your folders go, and the voice engines that fit it
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
