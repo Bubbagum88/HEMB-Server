@@ -48,6 +48,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/verbs` | the nine step verbs (`apiensure.go`: the generic API verb); `install` writes compose files, overlays and the `.env` for secrets |
 | `internal/probe`, `internal/scan` | protocol checks (http, line, wyoming, mqtt, esphome, ha) and the network scan |
 | `internal/config`, `internal/paths` | `hemb.json`, the `home` answers, secrets beside the config, OS-specific locations |
+| `internal/atomicfile` | every file HEMB writes goes through `atomicfile.Write` (temp file, fsync, rename), so a power cut never leaves a half-written secret, ledger or compose file |
 | `internal/ops`, `internal/web` | apply/check orchestration and the web page |
 | `voice/` | the Echo speech bridge (Python, its own installer); `home-assistant/`: the Awexa package |
 | `docs/protocols.md` | researched ports, APIs, logins and no-login identify endpoints for every program |

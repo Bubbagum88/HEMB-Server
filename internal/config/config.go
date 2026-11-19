@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 )
 
@@ -110,11 +111,7 @@ func (c Config) Save(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, append(b, '\n'), 0o600)
 }
 
 func (c Config) Validate() error {
@@ -202,5 +199,7 @@ func (c Config) SetSecret(component, option, value string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(value+"\n"), 0o600)
+	// atomic: a power cut right after a database password is made must not leave an empty file, or the
+	// next apply would make a different one than the database was set up with
+	return atomicfile.Write(p, []byte(value+"\n"), 0o600)
 }

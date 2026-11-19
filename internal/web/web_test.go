@@ -11,7 +11,9 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
 func testServer(t *testing.T) *Server {
@@ -236,5 +238,17 @@ func TestLinks(t *testing.T) {
 	}
 	if l := Links(":8780", "k"); len(l) == 0 || !strings.HasSuffix(l[len(l)-1], "localhost:8780/?key=k") {
 		t.Errorf("all-interfaces links %v", l)
+	}
+}
+
+func TestGuardJobTurnsCrashIntoFailedStep(t *testing.T) {
+	var seen []ops.StepResult
+	res := guardJob("apply", func() []ops.StepResult {
+		var m map[string]int
+		m["boom"]++ // a nil map write: the kind of bug that would end the program
+		return nil
+	}, func(sr ops.StepResult) { seen = append(seen, sr) })
+	if len(res) != 1 || len(seen) != 1 || res[0].Outcome.Status != verbs.Failed || !strings.Contains(res[0].Outcome.Detail, "bug") {
+		t.Fatalf("results %+v, progress %+v", res, seen)
 	}
 }

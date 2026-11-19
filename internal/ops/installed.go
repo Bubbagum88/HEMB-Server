@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 )
@@ -98,9 +99,5 @@ func writeInstalled(cfg config.Config, in Installed) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	tmp := p + ".hemb-tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return atomicfile.Write(p, append(b, '\n'), 0o644)
 }

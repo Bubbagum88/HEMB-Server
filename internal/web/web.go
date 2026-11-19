@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -210,10 +211,21 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+// safeCheck is one timed check that can't take the web page down with it: a crash is logged, and the next
+// tick tries again.
+func (s *Server) safeCheck(ctx context.Context) {
+	defer func() {
+		if v := recover(); v != nil {
+			log.Printf("check crashed: %v\n%s", v, debug.Stack())
+		}
+	}()
+	s.check(ctx)
+}
+
 // Run serves the page and re-checks every route every interval.
 func (s *Server) Run(ctx context.Context, listen string, every time.Duration) error {
 	go func() {
-		s.check(ctx)
+		s.safeCheck(ctx)
 		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
@@ -221,7 +233,7 @@ func (s *Server) Run(ctx context.Context, listen string, every time.Duration) er
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				s.check(ctx)
+				s.safeCheck(ctx)
 			}
 		}
 	}()
