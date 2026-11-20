@@ -328,6 +328,11 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		data := map[string]any{}
 		for k, v := range s.Data {
 			if missing := missingIn(x(v), vars); len(missing) > 0 {
+				// A key HEMB was never given (an agent's API key the person typed into Home Assistant before
+				// HEMB) isn't needed when Home Assistant already has the integration set up.
+				if entries, err := r.HA.Entries(ctx, s.Domain); err == nil && len(entries) > 0 {
+					return Outcome{Status: Done, Detail: fmt.Sprintf("already in Home Assistant (%s); HEMB doesn't need its key", entries[0].Title)}
+				}
 				return manual("HEMB doesn't know " + strings.Join(missing, ", ") + " yet")
 			}
 			ev := r.fillSecrets(x(v), vars)
