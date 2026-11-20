@@ -77,8 +77,20 @@ Each piece moves on its own, with the assistant working between steps. Order, ea
    flow) with the API key as a `type: secret` option the person types once, so a rebuilt Home Assistant gets the
    same agent without hand setup. Fields and the "Assist only" tool-set setting are to confirm against HA's
    integration before writing the manifest. Agent options (prompt, web search) stay the person's.
-4. **Awexa package and instructions**: install `home-assistant/packages` into the HA config and keep it current
-   (a `file`/package verb), plus the plain-English instructions.
+4. **Home Assistant packages** (built; isaac chose "write to a folder you point it at", 2026-11-20): the packages
+   in `home-assistant/packages/` are built into hemb. In hemb.json, `home_assistant.config_dir` is Home Assistant's
+   config folder as HEMB's machine sees it (on Home Assistant OS: the Samba share add-on's `config` share, mounted
+   there), and `home_assistant.packages` names the packages to keep current (`["awexa", "awexa_memory",
+   "awexa_phones"]`, or `["*"]` for all, including the media thread's `hemb_media`). Apply copies only files that
+   differ (after the step 1 backup), asks Home Assistant to check its configuration, and reloads its YAML
+   (`homeassistant.reload_all`, no restart). If the check fails, every file is put back as it was and Home
+   Assistant's error is shown. HEMB never edits `configuration.yaml`: if it doesn't include the packages folder,
+   apply shows the two lines to add.
+   - Tested against Home Assistant 2026.11.2 in a container: all three Awexa packages loaded by reload alone (42
+     automations). The first try failed the check because `awexa_phones` needs the home's own
+     `awexa_contacts.yaml` beside `configuration.yaml`; the files were put back and the error named that file.
+   - The agent's plain-English instructions stay a by-hand paste into the agent's settings (Home Assistant keeps
+     them in the integration's options, which have no stable API to set them yet).
 5. **The Echo**: already connected through ESPHome; a rebuild re-links it from the snapshot's device list.
 6. **Home Assistant itself**: stays a HAOS VM (HEMB doesn't install Home Assistant). On a new server, restore the
    phase-2 backup into a new HAOS install, then run apply.
