@@ -38,7 +38,7 @@ jobs:
 
       - name: Test files
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user
           python -m venv venv && venv/bin/pip install -q --no-index --find-links wheels wyoming sherpa-onnx numpy
           curl -fsSL -o jfk.wav "$JFK_URL"
           # jfk.wav with 8 s of silence after it, like a satellite that kept listening
