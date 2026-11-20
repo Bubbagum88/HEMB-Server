@@ -22,6 +22,21 @@
       "port": 8080
     }
   ],
+  "needs": [
+    {
+      "kind": "voice-hub",
+      "protocol": "http",
+      "optional": true,
+      "why": "Send the shopping list to a Home Assistant to-do list (Tandoor's own Home Assistant connector)",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:{port}/",
+          "text": "Tandoor has no Home Assistant integration; it pushes its shopping list to a Home Assistant to-do list itself. 1) In Home Assistant: Settings > Devices & services > Add integration > Local To-do, named Shopping (skip if you have a to-do list already). 2) In Home Assistant, your profile > Security > Long-lived access tokens > Create token, named Tandoor (a token just for Tandoor, so you can revoke it alone). 3) In Tandoor's settings, open Connectors and add a Home Assistant connector: URL http://{provider.host}:{provider.port}/api (with /api), the token, and the to-do list's entity id (todo.shopping, not its name). New shopping list items then appear in Home Assistant, and Assist can read and add to them."
+        }
+      ]
+    }
+  ],
   "install": [
     {
       "verb": "install",
@@ -36,7 +51,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Tandoor: its setup page asks you to create the first (admin) user. That account is yours; HEMB doesn't need it, since nothing else connects to Tandoor's API yet."
+      "text": "Open Tandoor: its setup page asks you to create the first (admin) user. That account is yours; HEMB doesn't need it."
     }
   ],
   "folders": [

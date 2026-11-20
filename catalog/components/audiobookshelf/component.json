@@ -35,9 +35,51 @@
       "timeout": 300
     },
     {
-      "verb": "manual",
-      "url": "http://{host}:{port}/",
-      "text": "Open Audiobookshelf, create the root user, and add libraries for /audiobooks and /podcasts."
+      "verb": "http",
+      "method": "POST",
+      "url": "http://{host}:{port}/init",
+      "body": "{\"newRoot\": {\"username\": \"{admin_user}\", \"password\": \"{secret:consumer.admin_password}\"}}",
+      "unless": {
+        "url": "http://{host}:{port}/status",
+        "field": "isInit",
+        "equals": "true"
+      }
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/api-keys",
+      "items": "apiKeys",
+      "match": {
+        "name": "HEMB"
+      },
+      "body": "{\"isActive\": true, \"userId\": \"{session.user_id}\"}",
+      "save": {
+        "login": "apiKey.apiKey"
+      },
+      "url": "http://{host}:{port}/config/api-keys",
+      "text": "Audiobookshelf was already set up, so HEMB can't sign in with its own account: in Audiobookshelf, open Settings > API Keys, delete any key named HEMB, add a new one named HEMB, and save it with: hemb login audiobookshelf. HEMB then adds the libraries itself."
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/libraries",
+      "items": "libraries",
+      "match": {
+        "name": "Audiobooks"
+      },
+      "body": "{\"folders\": [{\"fullPath\": \"/audiobooks\"}], \"mediaType\": \"book\"}",
+      "url": "http://{host}:{port}/config/libraries",
+      "text": "In Audiobookshelf: Settings > Libraries > Add your first library: name Audiobooks, media type Books, folder /audiobooks."
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/libraries",
+      "items": "libraries",
+      "match": {
+        "name": "Podcasts"
+      },
+      "body": "{\"folders\": [{\"fullPath\": \"/podcasts\"}], \"mediaType\": \"podcast\"}",
+      "url": "http://{host}:{port}/config/libraries",
+      "text": "In Audiobookshelf: Settings > Libraries > Add library: name Podcasts, media type Podcasts, folder /podcasts."
     }
   ],
   "folders": [
@@ -60,7 +102,16 @@
     "header": "Authorization",
     "format": "Bearer {key}",
     "path": "/api/me",
-    "where": "Audiobookshelf: Settings > API Keys > Add API Key"
+    "base": "/api",
+    "where": "Audiobookshelf: Settings > API Keys > Add API Key (name it HEMB)",
+    "session": {
+      "path": "/login",
+      "body": "{\"username\": \"{admin_user}\", \"password\": \"{secret:consumer.admin_password}\"}",
+      "token": "user.accessToken",
+      "keep": {
+        "user_id": "user.id"
+      }
+    }
   },
   "identify": {
     "probe": "http",
@@ -69,8 +120,24 @@
       "audiobookshelf"
     ]
   },
-  "notes": "Docker publishes container port 80 as 13378. Native installs listen on localhost until HOST=0.0.0.0. API: Bearer token.",
+  "notes": "Docker publishes container port 80 as 13378. Native installs listen on localhost until HOST=0.0.0.0. HEMB runs the first run itself: POST /init makes the root user from admin_user and admin_password (only while /status says isInit is false), then it signs in once (POST /login) to make an API key named HEMB (Audiobookshelf 2.26 and later), which it keeps as Audiobookshelf's login and uses to add the Audiobooks and Podcasts libraries. Music Assistant's Audiobookshelf provider then uses that key.",
   "options": [
+    {
+      "name": "admin_user",
+      "label": "Audiobookshelf admin user name",
+      "type": "text",
+      "default": "admin",
+      "advanced": true,
+      "help": "HEMB creates this root account in Audiobookshelf's first run, so there's no setup page to click through."
+    },
+    {
+      "name": "admin_password",
+      "label": "Audiobookshelf admin password",
+      "type": "secret",
+      "env": "ABS_ADMIN_PASSWORD",
+      "generate": true,
+      "help": "HEMB makes it and sets it in Audiobookshelf's first run. Sign in as admin with the password in secrets/audiobookshelf.admin_password beside hemb.json."
+    },
     {
       "name": "audiobooks_dir",
       "label": "Your audiobooks folder",

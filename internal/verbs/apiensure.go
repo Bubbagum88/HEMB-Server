@@ -39,7 +39,8 @@ var secretRef = regexp.MustCompile(`\{secret:[a-z_]+\.[a-z0-9_]+\}`)
 // apiTarget is the program an api-ensure step talks to.
 type apiTarget struct {
 	name, base, header, value string
-	rpc                       string // the program's one command call (Music Assistant: /api), or ""
+	rpc                       string            // the program's one command call (Music Assistant: /api), or ""
+	kept                      map[string]string // fields of the sign-in answer the step uses as {session.<name>}
 }
 
 // dry is true in a plan (no sign-in); a check signs in even when the Runner plans, since it only reads.
@@ -65,7 +66,7 @@ func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.S
 	t.rpc = vars[prefix+"login.rpc"]
 	key, ok := vars[engine.SecretKey(prefix+"login.key")]
 	if !ok && !dry {
-		if key, ok = r.session(ctx, t, prefix, vars); ok {
+		if key, t.kept, ok = r.session(ctx, t, prefix, vars); ok {
 			if h := vars[prefix+"login.session.token_header"]; h != "" {
 				t.header, t.value = h, key
 				return t, true
@@ -84,14 +85,14 @@ func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.S
 
 // session signs in with the program's user and password (login.session) and returns the token, when HEMB has
 // no key for it yet. The token is used for this run only; a step's save keeps a lasting key.
-func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars map[string]string) (string, bool) {
+func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars map[string]string) (string, map[string]string, bool) {
 	path := vars[prefix+"login.session.path"]
 	if path == "" {
-		return "", false
+		return "", nil, false
 	}
 	tmpl := vars[prefix+"login.session.body"]
 	if len(missingIn(engine.Expand(tmpl, vars), vars)) > 0 {
-		return "", false // HEMB doesn't know the password: nothing to sign in with
+		return "", nil, false // HEMB doesn't know the password: nothing to sign in with
 	}
 	body, ctype := sessionBody(tmpl, func(v string) string { return r.fillSecrets(engine.Expand(v, vars), vars) })
 	root := strings.TrimSuffix(t.base, engine.Expand(vars[prefix+"login.base"], vars))
@@ -100,11 +101,11 @@ func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars m
 	r.sessMu.Lock()
 	defer r.sessMu.Unlock()
 	if got, ok := r.sessions[cacheKey]; ok && time.Since(got.at) < sessionReuse {
-		return got.token, true
+		return got.token, got.kept, true
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", root+path, strings.NewReader(body))
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	req.Header.Set("Content-Type", ctype)
 	if h := vars[prefix+"login.session.header"]; h != "" && t.header != "" {
@@ -112,25 +113,49 @@ func (r *Runner) session(ctx context.Context, t apiTarget, prefix string, vars m
 	}
 	resp, err := r.httpClient().Do(req)
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return "", false
+		return "", nil, false
 	}
 	var answer map[string]any
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil {
-		return "", false
+		return "", nil, false
 	}
-	token, _ := answer[vars[prefix+"login.session.token"]].(string)
+	token, _ := dig(answer, vars[prefix+"login.session.token"]).(string)
 	if token == "" {
-		return "", false
+		return "", nil, false
+	}
+	var kept map[string]string
+	keepPrefix := prefix + "login.session.keep."
+	for k, field := range vars {
+		if strings.HasPrefix(k, keepPrefix) {
+			if v := dig(answer, field); v != nil {
+				if kept == nil {
+					kept = map[string]string{}
+				}
+				kept[k[len(keepPrefix):]] = jsonScalar(v)
+			}
+		}
 	}
 	if r.sessions == nil {
 		r.sessions = map[string]session{}
 	}
-	r.sessions[cacheKey] = session{token, time.Now()}
-	return token, true
+	r.sessions[cacheKey] = session{token, kept, time.Now()}
+	return token, kept, true
+}
+
+// dig reads a field of a JSON answer by a dotted path ("user.accessToken"), or nil.
+func dig(v any, path string) any {
+	for _, part := range strings.Split(path, ".") {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil
+		}
+		v = m[part]
+	}
+	return v
 }
 
 // sessionBody fills a sign-in body: JSON, or form fields (username={admin_email}&password=...) for programs whose
@@ -166,6 +191,10 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	what := describe(match)
 	dry := r.DryRun && mode != apiCheck
 	t, haveKey := r.apiTarget(ctx, c, s, vars, dry)
+	for k, v := range t.kept {
+		// in vars itself, like a saved key, so every expansion below sees {session.<name>}
+		vars["session."+k] = v
+	}
 	if dry {
 		switch {
 		case s.Absent:
@@ -333,7 +362,7 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 // hasAll says whether obj has a value for every field save keeps.
 func hasAll(obj map[string]any, save map[string]string) bool {
 	for _, field := range save {
-		if jsonScalar(obj[field]) == "" {
+		if jsonScalar(dig(obj, field)) == "" {
 			return false
 		}
 	}
@@ -344,7 +373,7 @@ func hasAll(obj map[string]any, save map[string]string) bool {
 // vars for the steps after it in the same run. Saving the same value again changes nothing.
 func (r *Runner) save(c catalog.Component, s catalog.Step, obj map[string]any, vars map[string]string, name, what string) (Outcome, bool) {
 	for secret, field := range s.Save {
-		val := jsonScalar(obj[field])
+		val := jsonScalar(dig(obj, field)) // a dotted field reaches into a nested answer (Audiobookshelf: apiKey.apiKey)
 		if _, held := vars[engine.SecretKey("secret:consumer."+secret)]; val == "" && (held || (secret == "login" && vars[engine.SecretKey("login.key")] != "")) {
 			continue // the program won't show it again (Mealie), and HEMB already holds it
 		}

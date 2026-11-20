@@ -75,6 +75,7 @@ For each need of each component in the home, the engine finds the components in 
 | `run` | `cmd`, `text` | a command (argument list, no shell); with `text` it's a check: if it fails, it becomes "needs you" with that text and the component's later steps wait |
 | `http` | `method`, `url`, `body`, `expect`, `unless`, `already` | e.g. a REST settings call, or a first-run API call skipped once the program says it's done (`unless`), or whose "done already" status is success (`already`: Music Assistant's 409); `{secret:...}` in the body |
 | `ha-integration` | `domain`, `data` | Home Assistant's own setup flow; "already configured" = done; anything it asks that isn't in `data` → needs you |
+| `ha-expose` | `domain`, `expose` | shares the entities an integration made (`expose`: entity domains such as `media_player`, `todo`, `calendar`) with Assist, Home Assistant's voice assistant, through its websocket API; only ones not shared yet are changed; with no token → needs you, with the Expose page |
 | `wait-for` | `probe`, `timeout` | until a probe passes |
 | `test` | `probe` | one probe |
 | `manual` | `text`, `url` | a "needs you" step |

@@ -117,8 +117,9 @@ the download client, logins. Answer them in `hemb setup` or `hemb add <id>`, cha
    Describe each program once; every combination falls out of the matching. Swap Piper for the Echo bridge and the
    routes rewire themselves. A connection many pairs share (an *arr app's download client) is one **connection
    template** in [`catalog/connections/`](catalog/connections), not one set of steps per pair.
-3. **Nine verbs do all the work:** `install` (compose up), `template` (write a config file), `run`, `http`,
-   `ha-integration` (add an integration through Home Assistant's own setup flow), `api-ensure` (make sure a named
+3. **Ten verbs do all the work:** `install` (compose up), `template` (write a config file), `run`, `http`,
+   `ha-integration` (add an integration through Home Assistant's own setup flow), `ha-expose` (share an
+   integration's players or lists with Home Assistant's voice assistant), `api-ensure` (make sure a named
    setting exists in a program, through its own API), `wait-for`, `test`, and `manual`. Each looks before it acts,
    so apply only changes what differs.
 4. **"Needs you" instead of guessing.** When a step can't be automated (a login, a personal choice, a device button),
