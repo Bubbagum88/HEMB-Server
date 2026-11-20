@@ -173,8 +173,10 @@ type Report struct {
 	Leftover []Leftover    `json:"leftover,omitempty"` // links HEMB made that nothing wants any more
 	// LeftoverStacks are HEMB's own Compose projects and compose folders that no app in the config owns.
 	LeftoverStacks []LeftoverStack `json:"leftover_stacks,omitempty"`
-	Warnings       []string        `json:"warnings"`
-	Unknown        []string        `json:"unknown"`
+	// Recovery: will this machine come back by itself after a power cut, and did the other machines (recovery.go).
+	Recovery *Recovery `json:"recovery,omitempty"`
+	Warnings []string  `json:"warnings"`
+	Unknown  []string  `json:"unknown"`
 }
 
 // Check tests every component and route (in parallel; a slow machine doesn't hold up the rest).
@@ -235,7 +237,10 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 				}
 			}
 		}
+	} else {
+		projects = nil
 	}
+	rep.Recovery = recovery(ctx, p, rep.Nodes, projects)
 	return rep
 }
 

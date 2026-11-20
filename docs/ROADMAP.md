@@ -142,6 +142,12 @@ proves the backups work.
 
 Goal: `hemb check` answers "will this come back after a power cut?" and says exactly what to fix.
 
+First part built ([power-cut-recovery.md](power-cut-recovery.md)): the boot checks (Docker, HEMB's unit, the
+speech bridge, restart policies, libvirt autostart and `libvirt-guests`), shares mounted and Docker ordered after
+them, the battery/UPS check, machines that answer nothing, the restart note in the activity log and the dashboard
+card. Still to do: `hemb service install` (R3), a per-app mount gate instead of ordering all of Docker, Proxmox VMs,
+and the hard-reset drill.
+
 - Services enabled at boot (Docker, HEMB's own service, the speech bridge) and a restart policy on every container.
 - VMs set to autostart (libvirt today, Proxmox in M6) and shut down cleanly on low battery (`libvirt-guests`).
 - **Mount-ready gate:** containers that use a network share wait until it is mounted (systemd automount or a

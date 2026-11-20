@@ -117,6 +117,7 @@
       <section>
         <div class="card" id="needsBox" hidden><h2>Needs you</h2><div id="needsShort"></div></div>
         <div class="card"><h2>Apps</h2><div class="applist" id="appList"><div class="empty">Checking…</div></div></div>
+        <div class="card" id="recoveryBox" hidden><h2>Recovers after a power cut</h2><div id="recovery"></div></div>
       </section>
       <aside>
         <div class="card"><h2>Storage</h2><div id="disks"><div class="empty">Unknown</div></div></div>
@@ -234,7 +235,9 @@ function render(st) {
   const hostBad = (rep.host || []).filter((h) => !h.ok);
   // Docker's view counts too: an app can answer between crashes. One problem per app, not two.
   const unwell = (n) => (n.checked && !n.result.ok) || (n.docker && !n.docker.ok);
-  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter(unwell).length + hostBad.length;
+  const rec = rep.recovery || {}, recChecks = rec.checks || [], recDown = rec.down || [];
+  const recBad = recChecks.filter((c) => c.status === "bad").length;
+  const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter(unwell).length + hostBad.length + recBad;
   const ov = $("overall");
   ov.className = "pill " + (broken ? "bad" : needs.length ? "warn" : "ok");
   ov.textContent = broken ? broken + " need attention" : needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " need you" : "✓ All good";
@@ -272,6 +275,16 @@ function render(st) {
       (n.local ? "" : " · on " + esc(n.host)) + (down ? " · " + esc(n.result.detail) : "") + esc(dkNote) + "</div></div>" + open +
       '<button type="button" class="small" data-remove="' + esc(n.id) + '" data-name="' + esc(n.name) + '"' + (ap.running ? " disabled" : "") + ">Remove</button></div>";
   }).join("") : '<div class="empty">No apps yet: add some under Apps.</div>';
+
+  // Will it all come back by itself? Problems first, then what's fine.
+  $("recoveryBox").hidden = !recChecks.length && !recDown.length;
+  const recDot = { ok: "g", warn: "y", bad: "r" };
+  const recRow = (cls, name, detail, fix) => '<div class="ev"><span class="sdot ' + cls + '" aria-hidden="true"></span><div><div>' + esc(name) + '</div><div class="muted" style="font-size:13px">' + esc(detail) + "</div>" +
+    (fix ? '<div style="font-size:13px">Fix: ' + esc(fix) + "</div>" : "") + "</div></div>";
+  const order = { bad: 0, warn: 1, ok: 2 };
+  $("recovery").innerHTML = (rec.settling ? '<div class="warnbox">This machine started ' + esc(Math.round((rec.up_sec || 0) / 60)) + " minutes ago: apps that don't answer yet may still be starting.</div>" : "") +
+    recDown.map((m) => recRow("r", (m.name ? m.name + " (" + m.host + ")" : m.host) + " answers nothing", "It runs " + m.apps.join(", ") + ". It may be off.", m.fix)).join("") +
+    recChecks.slice().sort((a, b) => order[a.status] - order[b.status]).map((c) => recRow(recDot[c.status] || "n", c.name, c.detail, c.status === "ok" ? "" : c.fix)).join("");
 
   $("routeList").innerHTML = rep.routes.length ? rep.routes.map((r) => {
     const links = (r.links || []).map((l) => '<div class="link">' + dot(l.result.ok, l.result.detail) + '<div><div>' + esc(l.label) + '</div><div class="muted" style="font-size:13px">' + esc(l.result.detail) + "</div></div></div>").join("");
