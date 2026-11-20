@@ -106,6 +106,7 @@
     <button type="button" data-tab="overview" aria-current="page">Overview</button>
     <button type="button" data-tab="add">Apps</button>
     <button type="button" data-tab="routes">Connections</button>
+    <button type="button" data-tab="devices">Devices</button>
     <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
     <button type="button" data-tab="activity">Activity</button>
     <button type="button" data-tab="help">Help</button>
@@ -127,6 +128,12 @@
   </div>
   <section id="add" class="card" hidden><h2>Add apps</h2><p class="soft" style="margin-top:-6px">From the HEMB catalog. Apps this machine can't run well are marked. Install adds the app and starts it right away.</p><div class="grid" id="addList"></div></section>
   <section id="routes" class="card" hidden><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
+  <section id="devices" class="card" hidden><h2>Speakers, TVs and Cast devices</h2>
+    <p class="soft" style="margin-top:-6px">Home Assistant finds these by itself. Add one and it becomes a player in Home Assistant, ready for Music Assistant and voice.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button type="button" id="devListen">Look on my networks too</button><span class="soft" id="devNets"></span></div>
+    <div id="devNote" hidden></div>
+    <div class="applist" id="devList"><div class="empty">Loading…</div></div>
+  </section>
   <section id="needs" class="card" hidden><h2>Steps that need you</h2><div id="needList"></div></section>
   <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
   <div id="help" class="two" hidden>
@@ -148,13 +155,14 @@ const local = (u) => { try { const x = new URL(u); if (["127.0.0.1", "localhost"
 const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(local(u)) : "";
 const kinds = { satellite:"Speaker", stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
   recipes:"Recipes", calendar:"Calendar", "system-stats":"System stats", "voice-hub":"Voice assistant", backups:"Backups", "file-sync":"File sync" };
-const TABS = ["overview", "add", "routes", "needs", "activity", "help"];
+const TABS = ["overview", "add", "routes", "devices", "needs", "activity", "help"];
 let last = null;
 
 function showTab(id) {
   document.querySelectorAll("nav button").forEach((x) => x.dataset.tab === id ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
   TABS.forEach((t) => $(t).hidden = t !== id);
   if (id === "help") loadHelp();
+  if (id === "devices") loadDevices(false);
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
@@ -322,6 +330,46 @@ document.addEventListener("click", async (ev) => {
     try { await api("api/apps/add", { id: el.dataset.install }); fastPoll(); }
     catch (e) { el.textContent = "Install"; el.disabled = false; alertBox(e.message); }
   }
+});
+// Devices tab: Home Assistant's discovered players, plus HEMB's own listening when asked (see internal/discover)
+const devState = { waiting: ["y", "Found by Home Assistant, not added yet"], added: ["g", "A player in Home Assistant"],
+  unseen: ["r", "Home Assistant can't see it: is it on another network, or HA without host networking?"], "music-assistant": ["n", "Music Assistant plays it directly (Home Assistant has no integration for it)"] };
+let devListened = false; // after "Look on my networks", keep listening on refresh so heard devices stay listed
+async function loadDevices(listen) {
+  const b = $("devListen");
+  listen = listen || devListened; devListened = listen;
+  if (listen) { b.disabled = true; b.textContent = "Listening…"; }
+  try { renderDevices(await api("api/devices", listen ? {} : undefined)); }
+  catch (e) { $("devList").innerHTML = '<div class="empty">' + esc(e.message) + "</div>"; }
+  finally { b.disabled = false; b.textContent = "Look on my networks too"; }
+}
+function renderDevices(g) {
+  const rep = g.report || {}, nets = g.networks || [];
+  $("devNets").textContent = nets.length ? "Asks " + nets.join(", ") + " by mDNS and SSDP, nothing else" : "List your networks in Change setup first";
+  $("devListen").disabled = !nets.length;
+  const notes = [rep.ha && "Home Assistant: " + rep.ha, rep.listen && "Listening: " + rep.listen].filter(Boolean);
+  $("devNote").hidden = !notes.length;
+  $("devNote").innerHTML = notes.map((n) => '<div class="warnbox" style="margin-bottom:8px">' + esc(n) + "</div>").join("");
+  const list = rep.devices || [];
+  $("devList").innerHTML = list.length ? list.map((d) => {
+    const st = devState[d.state] || ["n", d.state];
+    const bits = [d.integration, d.host, d.model].filter(Boolean).join(" · ");
+    const extra = [d.state === "waiting" && d.pairing, d.music_assistant && d.state !== "unseen" && "Music Assistant: " + d.music_assistant + " provider"].filter(Boolean).join(" · ");
+    const btn = d.state === "waiting" ? '<button type="button" class="small" data-dev-add="' + esc(d.flow_id) + '" data-dev-domain="' + esc(d.domain) + '">Add to Home Assistant</button>' : "";
+    return '<div class="appr"><span class="sdot ' + st[0] + '" aria-hidden="true"></span><div class="t"><div class="n">' + esc(d.name) + '</div><div class="d">' + esc(bits) +
+      '</div><div class="d">' + esc(st[1]) + (extra ? " · " + esc(extra) : "") + "</div></div>" + btn + "</div>";
+  }).join("") : '<div class="empty">Nothing waiting. Home Assistant adds new speakers and TVs here as it finds them.</div>';
+}
+$("devListen").addEventListener("click", () => loadDevices(true));
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("button[data-dev-add]");
+  if (!el || el.disabled) return;
+  el.disabled = true; el.textContent = "Adding…";
+  try {
+    const r = await api("api/devices/add", { flow_id: el.dataset.devAdd, domain: el.dataset.devDomain });
+    if (!r.ok) alertBox(r.detail + ". Finish it in Home Assistant: Settings > Devices & services.");
+    loadDevices(false);
+  } catch (e) { alertBox(e.message); el.disabled = false; el.textContent = "Add to Home Assistant"; }
 });
 // Help tab: the catalog's help topics, answered by the apps in this home (see internal/help)
 let helpTimer = null, helpOpen = new Set();

@@ -29,7 +29,7 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-//go:embed components help connections voice
+//go:embed components help connections voice devices
 var files embed.FS
 
 // Component is one piece of software HEMB knows how to install, connect and check.
@@ -454,6 +454,7 @@ type Catalog struct {
 	Topics      []Topic       // the help topics (help/topics.json), in the order they're listed
 	Connections []Connection  // the connection templates (connections/*.json), by id
 	Voice       VoiceProfiles // the voice engine profiles (voice/profiles.json)
+	Devices     Devices       // speakers, TVs and Cast devices HEMB recognizes (devices/integrations.json)
 	byID        map[string]int
 }
 
@@ -511,6 +512,9 @@ func load(fsys fs.FS) (*Catalog, error) {
 		return nil, err
 	}
 	if cat.Voice, err = loadVoice(fsys); err != nil {
+		return nil, err
+	}
+	if cat.Devices, err = loadDevices(fsys); err != nil {
 		return nil, err
 	}
 	return cat, nil
@@ -619,6 +623,7 @@ func (cat *Catalog) Validate() []error {
 	errs = append(errs, cat.validateHelp()...)
 	errs = append(errs, cat.validateConnections()...)
 	errs = append(errs, cat.validateVoice()...)
+	errs = append(errs, cat.validateDevices()...)
 	for _, c := range cat.List {
 		if c.Name == "" || c.What == "" || c.Category == "" {
 			bad(c, "name, what and category are required")

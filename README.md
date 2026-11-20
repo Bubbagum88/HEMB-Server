@@ -22,6 +22,8 @@ hemb stacks        Docker Compose projects already on this machine and the progr
                    --adopt connects HEMB to them, one yes at a time, without changing them
 hemb voice adopt   take over a voice assistant Home Assistant already runs: keeps your pipeline and its agent,
                    connects the speech programs where they run, changes nothing in HA (docs/voice-adopt.md)
+hemb devices       speakers, TVs and Cast devices Home Assistant found, added as players with one command;
+                   --listen also asks the networks you listed by mDNS and SSDP (docs/devices.md)
 hemb plan          the routes between them (who talks to whom, in which protocol)
 hemb howto <words> where to change things in your apps, for this home:  hemb howto change the voice
 sudo hemb apply    install what's marked for this machine, wire every route; each app's folders are made

@@ -214,6 +214,9 @@ Assistant checks green; a media share mounts at boot before the apps start.
 
 Goal: devices show up as players without a port sweep, only on the networks the person listed.
 
+Started early (Nov 20): `hemb devices` and the Devices tab, built on HA's own Discovered list
+([devices.md](devices.md)). Left: the home-network test, Music Assistant providers, the wizard.
+
 - mDNS and SSDP discovery (standard library), plus Cast and DLNA identification by asking the device.
 - A Devices list on the dashboard and in `hemb scan`.
 - Offer the matching Home Assistant and Music Assistant integrations (Cast, DLNA, Sonos and so on) through the
