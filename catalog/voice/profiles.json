@@ -22,7 +22,7 @@
       "hardware": "An older laptop or PC without AVX2 (before about 2013), 4 to 8 GB",
       "expect": "Open speech in under a second with Parakeet.",
       "stt": [
-        {"engine": "Parakeet 110M", "component": "echo-stt", "languages": ["en"]},
+        {"engine": "Parakeet 110M", "component": "echo-stt", "vars": {"engine": "parakeet110m", "tts_engines": "off"}, "languages": ["en"]},
         {"engine": "Whisper tiny", "component": "wyoming-whisper", "vars": {"model": "tiny-int8"}, "languages": ["*"]}
       ],
       "tts": [

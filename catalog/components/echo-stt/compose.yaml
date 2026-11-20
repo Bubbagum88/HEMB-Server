@@ -1,0 +1,12 @@
+services:
+  echo-stt:
+    image: ghcr.io/bubbagum88/echo-stt:latest
+    user: "{puid}:{pgid}"
+    environment:
+      ENGINE: "{engine}"
+      TTS_ENGINES: "{tts_engines}"
+      TTS_VOICE: "{voice}"
+      LANGUAGE: "{language}"
+    ports: ["10300:10300"]
+    volumes: ["{data_dir}/echo-stt:/data"]
+    restart: unless-stopped
