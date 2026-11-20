@@ -173,11 +173,20 @@ type RegistryEntity struct {
 	DisabledBy    string `json:"disabled_by"`
 }
 
+// Entities is Home Assistant's whole entity registry: which integration (platform) and entry made each entity.
+func (ws *WS) Entities(ctx context.Context) ([]RegistryEntity, error) {
+	var all []RegistryEntity
+	if err := ws.Call(ctx, "config/entity_registry/list", nil, &all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
 // EntryEntities lists the entities an integration entry made whose id starts with domain + "." (like "stt"),
 // so HEMB can name the engines its Wyoming entries added in a pipeline.
 func (ws *WS) EntryEntities(ctx context.Context, entryID, domain string) ([]string, error) {
-	var all []RegistryEntity
-	if err := ws.Call(ctx, "config/entity_registry/list", nil, &all); err != nil {
+	all, err := ws.Entities(ctx)
+	if err != nil {
 		return nil, err
 	}
 	var out []string

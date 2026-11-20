@@ -1,0 +1,89 @@
+# Adopting a voice assistant that already runs
+
+isaac asked on 2026-11-20 for the voice setup that already runs at home (speech-to-text, voices, an Anthropic
+agent and Home Assistant, the "Awexa" setup in [awexa-setup.md](awexa-setup.md)) to be rebuilt and managed by
+HEMB. This page is the plan and what's built so far.
+
+## Rules this follows
+
+- **Nothing changes until the person says so.** Adopting only reads; Home Assistant is changed by `hemb apply`,
+  and only in the ways listed below.
+- **Programs are recognized by asking them**, at addresses the person types. Nothing on the network is scanned.
+- **HEMB never sits in the data path.** The Echo talks to Home Assistant, Home Assistant to the speech service and
+  the agent, directly, exactly as before.
+- **The agent's API key stays in Home Assistant.** HEMB records which agent the pipeline uses (for example
+  `conversation.claude` from the `anthropic` integration), never its settings or key.
+
+## The plan
+
+| Phase | What | State |
+|---|---|---|
+| 1. Adopt in place | `hemb voice adopt`: read the pipeline, connect the pieces where they run, keep the person's pipeline and agent | **built (this page)** |
+| 2. Rebuild piece by piece | move each piece onto a HEMB-installed one, one at a time, with the pipeline following | to do |
+| 3. Rebuild elsewhere | the same, onto a new server, from the snapshot | to do, after the home-network test (on hold) |
+
+### Phase 1: adopt in place (built)
+
+`hemb voice adopt` (run on the machine with HEMB's config, after `hemb setup` with "An existing setup" and a Home
+Assistant token saved):
+
+1. Lists Home Assistant's Assist pipelines (websocket `assist_pipeline/pipeline/list`), the entity registry and
+   the integration entries. It offers the preferred pipeline, or lets the person pick another.
+2. Shows the pipeline: speech-to-text, voice (and its voice name), agent (and the integration behind it), wake
+   word, language.
+3. For each Wyoming service the pipeline uses, asks where it runs. HEMB asks that address its Wyoming name and
+   checks it's the same service Home Assistant uses (the name is the entry's title), then which catalog program
+   it is (`scan.IdentifyAt`: the catalog's identify rules, on that one address). A different service is refused.
+4. For each ESPHome device (the rooted Echo), optionally asks its address so `hemb check` can test it.
+5. After a yes, writes to hemb.json:
+   - the programs as connected, not installed (`install` off, with `host` and any moved port), so apply never
+     reinstalls them;
+   - `home-assistant` if it wasn't there, with its speech needs pointed at the adopted programs (`use`);
+   - `voice.adopted`: the pipeline's name, its agent, the agent's integration, and whether it was preferred;
+   - `voice.want`: `cloud-ok` when the agent is a cloud service (Anthropic, OpenAI, Google), else `local`.
+6. Saves a snapshot of every pipeline and the engines behind them (names and ids only) to
+   `state/voice-adopted.json` beside the config, for putting it back or rebuilding elsewhere.
+
+From then on `hemb apply` **keeps the adopted pipeline instead of making `HEMB voice`**:
+
+- it stays named as it is, and stays preferred if it was;
+- its agent is put back to the adopted one if it was changed in Home Assistant (adopt again to keep a new one);
+- its speech-to-text and voice follow the programs HEMB links to Home Assistant, so moving the speech service in
+  phase 2 updates the pipeline by itself; when the voice engine changes, the voice name becomes the new engine's;
+- if the pipeline is gone or renamed, apply asks the person (adopt again, or drop `voice.adopted` to let HEMB make
+  its own) instead of creating another.
+
+The web wizard keeps `voice.adopted` when its Voice step is saved again.
+
+Before this, apply would have made a new `HEMB voice` pipeline with Home Assistant's built-in agent and made it
+preferred, which on an existing setup like Awexa would have quietly replaced the Anthropic agent on the Echo.
+
+### Phase 2: rebuild piece by piece (to do)
+
+Each piece moves on its own, with the assistant working between steps. Order, easiest and safest first:
+
+1. **Snapshot Home Assistant first**: a full backup through Home Assistant's own backup action before HEMB changes
+   anything (to confirm: the websocket/REST call and where HAOS keeps it).
+2. **Speech service**: install the speech engines as containers (`wyoming-whisper`/`wyoming-piper` today; an
+   `echo-stt` image for old CPUs is an open question in [voice-setup.md](voice-setup.md)), link them, and the
+   adopted pipeline switches over on the next apply. The systemd bridge on the laptop is retired only after the
+   person hears it work.
+3. **Agent as a catalog piece**: an `anthropic` link (Home Assistant's own integration, added through its config
+   flow) with the API key as a `type: secret` option the person types once, so a rebuilt Home Assistant gets the
+   same agent without hand setup. Fields and the "Assist only" tool-set setting are to confirm against HA's
+   integration before writing the manifest. Agent options (prompt, web search) stay the person's.
+4. **Awexa package and instructions**: install `home-assistant/packages` into the HA config and keep it current
+   (a `file`/package verb), plus the plain-English instructions.
+5. **The Echo**: already connected through ESPHome; a rebuild re-links it from the snapshot's device list.
+6. **Home Assistant itself**: stays a HAOS VM (HEMB doesn't install Home Assistant). On a new server, restore the
+   phase-2 backup into a new HAOS install, then run apply.
+
+### Phase 3: rebuild on another server (to do)
+
+The same steps onto the rebuilt media server once the home-network test resumes: restore Home Assistant from its
+backup, install the speech engines there, and re-point the Echo. The snapshot shows what the old setup was.
+
+## Open questions
+
+- Should the rebuilt speech service stay Parakeet (an `echo-stt` image), or move to Whisper on the new server?
+- Where should the rebuilt pieces run: stay on the laptop, or move to the rebuilt media server?

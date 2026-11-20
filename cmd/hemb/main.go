@@ -2,6 +2,7 @@
 //
 //	hemb setup                asks what's already on the network (nothing / running / a reinstall), writes the config
 //	hemb scan                 find the pieces already on the home network [--write] [192.168.1.0/24]
+//	hemb voice adopt          take over a voice assistant Home Assistant already runs (docs/voice-adopt.md)
 //	hemb plan                 the components and the routes between them
 //	hemb check                test every component and route; says which link is broken
 //	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run] [--prune]
@@ -82,6 +83,8 @@ func main() {
 		err = cmdStacks(path, args)
 	case "link":
 		err = cmdLink(path, args)
+	case "voice":
+		err = cmdVoice(path, args)
 	case "login":
 		err = cmdLogin(path, args)
 	case "machine":
@@ -176,6 +179,8 @@ func usage(w io.Writer) {
   hemb options <id>    show a program's install options; change one: hemb options <id> name=value
   hemb stacks          Docker Compose projects already on this machine, and the programs HEMB knows in them;
                        --adopt asks, one by one, whether HEMB should connect to them (it never changes them)
+  hemb voice adopt     take over the voice assistant Home Assistant already runs: keeps your pipeline and
+                       its agent, connects the speech programs where they run (it changes nothing in HA)
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run] [--prune]

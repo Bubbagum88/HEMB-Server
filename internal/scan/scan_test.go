@@ -215,3 +215,37 @@ func TestMerge(t *testing.T) {
 		t.Error("Merge changed the caller's config slice length")
 	}
 }
+
+// A program the person points at on a port it doesn't usually use is still recognized by asking it, and a
+// bare open port doesn't count there.
+func TestIdentifyAtAMovedPort(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				bufio.NewReader(c).ReadString('\n')
+				data := `{"asr":[{"name":"parakeet","installed":true}]}`
+				io.WriteString(c, `{"type":"info","data_length":`+strconv.Itoa(len(data))+"}\n"+data)
+			}(c)
+		}
+	}()
+	cat := &catalog.Catalog{List: []catalog.Component{
+		comp("echo-stt", 10300, catalog.Identify{Probe: "wyoming", Contains: []string{"parakeet"}}),
+		comp("wyoming-whisper", 10300, catalog.Identify{Probe: "wyoming", Contains: []string{"whisper"}}),
+		comp("anything", 9999, catalog.Identify{Probe: "tcp"}),
+	}}
+	host, port := hostPort(t, ln.Addr().String())
+	got := IdentifyAt(context.Background(), cat, host, port)
+	if len(got) != 1 || got[0].ID != "echo-stt" || !got[0].Sure {
+		t.Fatalf("%+v", got)
+	}
+}

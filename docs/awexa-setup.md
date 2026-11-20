@@ -93,6 +93,12 @@ Actions: `tts.clear_cache`), or HA keeps playing the old recordings.
 | Message a phone | `awexa_phones.yaml`: a notification to that phone | same |
 | Phone calls | not possible from the Echo (no phone line); would need a VoIP/SIP service | not set up |
 
+## Handing it to HEMB
+
+`hemb voice adopt` records this setup in HEMB without changing it: the "Awexa" pipeline and its Anthropic agent
+stay as they are, and the bridge and the Echo are connected where they run. Plan for rebuilding each piece:
+[voice-adopt.md](voice-adopt.md).
+
 ## Still open
 
 - Battery or UPS for the laptop (see Start order and power cuts).

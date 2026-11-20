@@ -2,11 +2,13 @@ package ops
 
 import (
 	"context"
+	"net"
 	"strings"
 	"testing"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/ha/hatest"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -76,5 +78,55 @@ func TestApplyDoesNotAddWyomingTwice(t *testing.T) {
 		if strings.HasPrefix(r.Label, "link") && (r.Outcome.Status != verbs.Done || !strings.Contains(r.Outcome.Detail, "already in Home Assistant")) {
 			t.Fatalf("%s: %+v", r.Label, r.Outcome)
 		}
+	}
+}
+
+// An adopted pipeline (hemb voice adopt) is kept as the person's: HEMB doesn't make "HEMB voice", puts the
+// agent back if it changed, keeps it preferred, and asks when the pipeline is gone.
+func TestApplyKeepsAnAdoptedPipeline(t *testing.T) {
+	ctx := context.Background()
+	cfg, _, wy := setup(t, true) // its speech bridge calls itself "parakeet", like the fake's Wyoming entry
+	f := hatest.Start(t, hatest.Awexa())
+	haHost, haPort, _ := net.SplitHostPort(strings.TrimPrefix(f.URL, "http://"))
+	cfg.HA.URL = f.URL
+	cfg.Components[0] = config.Instance{ID: "home-assistant", Host: haHost, Vars: map[string]string{"port": haPort}}
+	cfg.Voice = &config.Voice{Want: "cloud-ok", Adopted: &config.AdoptedPipeline{Name: "Awexa", Agent: "conversation.claude",
+		AgentPlatform: "anthropic", Preferred: true}}
+	run := func(dry bool) *StepResult {
+		return voiceStep(Apply(ctx, plan(t, cfg, wy), verbs.New(ha.New(f.URL, hatest.Token), t.TempDir(), dry), nil))
+	}
+
+	if s := run(true); s == nil || s.Outcome.Status != verbs.Planned || !strings.Contains(s.Outcome.Detail, `"Awexa"`) {
+		t.Fatalf("dry run: %+v", s)
+	}
+	s := run(false)
+	if s == nil || s.Outcome.Status != verbs.Done || !strings.Contains(s.Outcome.Detail, "as adopted") {
+		t.Fatalf("first apply: %+v", s)
+	}
+	if f.Changed() || f.Pipeline(VoicePipeline) != nil {
+		t.Fatalf("apply changed a pipeline that was already right: %v", f.Calls)
+	}
+
+	// someone switched the agent and the preferred pipeline in Home Assistant: apply puts them back
+	f.Mu.Lock()
+	f.Pipelines[1]["conversation_engine"] = "conversation.home_assistant"
+	f.Preferred = "p-ha"
+	f.Mu.Unlock()
+	s = run(false)
+	if s == nil || s.Outcome.Status != verbs.Done || !strings.Contains(s.Outcome.Detail, "agent back to conversation.claude") {
+		t.Fatalf("drift: %+v", s)
+	}
+	if p := f.Pipeline("Awexa"); p["conversation_engine"] != "conversation.claude" || p["tts_voice"] != "en_US-lessac-medium" || f.Preferred != "p-awexa" {
+		t.Fatalf("after drift: %v preferred %s", p, f.Preferred)
+	}
+
+	// the pipeline was renamed: HEMB asks instead of making a new one
+	f.Mu.Lock()
+	f.Pipelines[1]["name"] = "Kitchen"
+	f.Calls = nil
+	f.Mu.Unlock()
+	s = run(false)
+	if s == nil || s.Outcome.Status != verbs.Manual || !strings.Contains(s.Outcome.Text, "hemb voice adopt") || f.Changed() {
+		t.Fatalf("renamed: %+v %v", s, f.Calls)
 	}
 }

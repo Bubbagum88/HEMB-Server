@@ -256,6 +256,33 @@ func sweep(ctx context.Context, hosts []string, ports []int, progress func(done,
 	return open
 }
 
+// IdentifyAt asks one address the person named what it is: the components the catalog expects on that port
+// first, and when none of them answer, every component that says how to recognize it. Nothing else on the
+// network is touched.
+func IdentifyAt(ctx context.Context, cat *catalog.Catalog, host string, port int) []Found {
+	var onPort, all []catalog.Component
+	for _, c := range cat.List {
+		if c.Identify == nil {
+			continue
+		}
+		all = append(all, c)
+		if c.IdentifyPort() == port {
+			onPort = append(onPort, c)
+		}
+	}
+	t := target{host: host, port: port}
+	if f := identify(ctx, t, onPort); len(f) > 0 {
+		return f
+	}
+	var sure []Found
+	for _, f := range identify(ctx, t, all) {
+		if f.Sure { // an open port alone says nothing on a port the program doesn't usually use
+			sure = append(sure, f)
+		}
+	}
+	return sure
+}
+
 // identify asks the open port, once per way of asking, and keeps the components whose words match.
 func identify(ctx context.Context, t target, cands []catalog.Component) []Found {
 	answers := map[string]probe.Result{} // per probe kind / path, so one port is asked each way only once
