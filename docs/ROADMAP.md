@@ -243,6 +243,10 @@ The migrate design is in [design.md](design.md#planned-migrate).
 
 ### S9: Migrate, the plan (Mar 15 – Mar 26)
 
+Started early (2026-11-20): `hemb migrate` moves libraries, users and watch history between media servers, with a
+dry run, from `transfer` blocks in the Plex, Jellyfin and Emby manifests ([migrate.md](migrate.md)). Still open
+here: the file copy and stored-path parts below.
+
 Goal: a dry run that shows everything a move would touch.
 
 - Every media component's catalog entry records where it keeps library paths, its naming convention, and whether it

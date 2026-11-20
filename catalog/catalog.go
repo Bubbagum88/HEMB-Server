@@ -29,7 +29,7 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-//go:embed components help connections voice
+//go:embed components help connections voice migrate
 var files embed.FS
 
 // Component is one piece of software HEMB knows how to install, connect and check.
@@ -53,6 +53,7 @@ type Component struct {
 	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
 	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
 	Network  Network    `json:"network,omitempty"`  // how its container is networked (default: Docker's bridge)
+	Transfer *Transfer  `json:"transfer,omitempty"` // how hemb migrate reads and writes its libraries, users and watch history
 	Notes    string     `json:"notes,omitempty"`
 
 	dir string
@@ -454,6 +455,7 @@ type Catalog struct {
 	Topics      []Topic       // the help topics (help/topics.json), in the order they're listed
 	Connections []Connection  // the connection templates (connections/*.json), by id
 	Voice       VoiceProfiles // the voice engine profiles (voice/profiles.json)
+	Tools       []Tool        // the tools hemb migrate runs once (migrate/*.json)
 	byID        map[string]int
 }
 
@@ -511,6 +513,9 @@ func load(fsys fs.FS) (*Catalog, error) {
 		return nil, err
 	}
 	if cat.Voice, err = loadVoice(fsys); err != nil {
+		return nil, err
+	}
+	if cat.Tools, err = loadTools(fsys); err != nil {
 		return nil, err
 	}
 	return cat, nil
@@ -619,6 +624,7 @@ func (cat *Catalog) Validate() []error {
 	errs = append(errs, cat.validateHelp()...)
 	errs = append(errs, cat.validateConnections()...)
 	errs = append(errs, cat.validateVoice()...)
+	errs = append(errs, cat.validateTransfer()...)
 	for _, c := range cat.List {
 		if c.Name == "" || c.What == "" || c.Category == "" {
 			bad(c, "name, what and category are required")

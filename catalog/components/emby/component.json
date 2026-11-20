@@ -64,6 +64,36 @@
       "Jellyfin"
     ]
   },
+  "transfer": {
+    "libraries": {
+      "list": "/Library/VirtualFolders",
+      "fields": {
+        "name": "Name",
+        "type": "CollectionType",
+        "paths": "Locations"
+      },
+      "types": {
+        "movies": "movies",
+        "tvshows": "tvshows",
+        "music": "music",
+        "musicvideos": "musicvideos",
+        "homevideos": "homevideos",
+        "photos": "photos",
+        "books": "books"
+      }
+    },
+    "users": {
+      "list": "/Users",
+      "fields": {
+        "name": "Name"
+      }
+    },
+    "watched": {
+      "tool": "jellyplex-watched",
+      "as": "emby"
+    },
+    "notes": "Read only for now: HEMB can move an Emby home to Jellyfin; adding libraries and users to Emby isn't written yet (to confirm against Emby's API)."
+  },
   "notes": "Uses Jellyfin's default port (8096); HEMB tells them apart by the product name. Home Assistant: emby integration. Emby and Jellyfin both use port 8096: when both are installed, move one with \"ports\".",
   "options": [
     {

@@ -604,6 +604,18 @@ func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]by
 	return b, nil
 }
 
+// List reads one list from c's API (on: "" for c itself, "provider" for a link's provider), with the same
+// sign-in api-ensure uses: hemb migrate reads a program's libraries and users through it. items names the
+// answer's field holding the list ("" when the answer is the list).
+func (r *Runner) List(ctx context.Context, c catalog.Component, vars map[string]string, path, items string) ([]map[string]any, error) {
+	t, ok := r.apiTarget(ctx, c, catalog.Step{}, vars, false)
+	if !ok {
+		return nil, fmt.Errorf("HEMB has no API key for %s yet (hemb login %s)", t.name, c.ID)
+	}
+	api := &apiClient{t: t, http: r.httpClient(), items: items}
+	return api.list(ctx, engine.Expand(path, vars))
+}
+
 func (a *apiClient) list(ctx context.Context, path string) ([]map[string]any, error) {
 	b, err := a.do(ctx, "GET", path, nil)
 	if err != nil {
@@ -611,13 +623,16 @@ func (a *apiClient) list(ctx context.Context, path string) ([]map[string]any, er
 	}
 	var list []map[string]any
 	if a.items != "" {
-		var wrapped map[string]json.RawMessage
-		if err := json.Unmarshal(b, &wrapped); err != nil {
-			return nil, fmt.Errorf("%s: %s isn't an object: %v", a.t.name, path, err)
-		}
-		b = wrapped[a.items]
-		if len(b) == 0 || string(b) == "null" {
-			return nil, nil
+		// a dotted name goes into nested objects (Plex: MediaContainer.Directory)
+		for _, part := range strings.Split(a.items, ".") {
+			var wrapped map[string]json.RawMessage
+			if err := json.Unmarshal(b, &wrapped); err != nil {
+				return nil, fmt.Errorf("%s: %s isn't an object: %v", a.t.name, path, err)
+			}
+			b = wrapped[part]
+			if len(b) == 0 || string(b) == "null" {
+				return nil, nil
+			}
 		}
 	}
 	if err := json.Unmarshal(b, &list); err != nil {
