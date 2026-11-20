@@ -574,6 +574,18 @@ func TestVoiceStep(t *testing.T) {
 		t.Errorf("voice answers given back as %v", v)
 	}
 
+	// a pipeline adopted with hemb voice adopt survives the wizard, which doesn't ask about it
+	cfg.Voice.Adopted = &config.AdoptedPipeline{Name: "Awexa", Agent: "conversation.claude"}
+	if err := cfg.Save(s.ConfigPath); err != nil {
+		t.Fatal(err)
+	}
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	if cfg, _ = config.Load(s.ConfigPath); cfg.Voice.Adopted == nil || cfg.Voice.Adopted.Name != "Awexa" {
+		t.Errorf("adopted pipeline lost: %+v", cfg.Voice)
+	}
+
 	// "no" keeps only that answer
 	body = strings.Replace(body, `"want":"local"`, `"want":"no"`, 1)
 	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {

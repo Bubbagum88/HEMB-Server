@@ -54,6 +54,9 @@ func applyVoice(ctx context.Context, p *engine.Plan, r *verbs.Runner) (StepResul
 		return res(verbs.Outcome{Status: verbs.Manual, Detail: "voice needs Home Assistant, and it isn't linked",
 			Text: "Link Home Assistant on the setup page's Smart home step, then run apply again."})
 	}
+	if v.Adopted != nil {
+		return res(keepAdopted(ctx, p, r, stt, tts, page))
+	}
 	if v.Profile == "cloud" && v.HasCloud() && v.Want == "cloud-ok" {
 		return res(verbs.Outcome{Status: verbs.Manual, Detail: "you chose Home Assistant Cloud's speech engines", URL: page,
 			Text: "In Home Assistant, open Settings, Voice assistants, and pick Home Assistant Cloud for speech-to-text and text-to-speech in your assistant."})
@@ -144,4 +147,81 @@ func wyomingEntity(ctx context.Context, c *ha.Client, rt *engine.Route, domain s
 		}
 	}
 	return "", fmt.Errorf("Home Assistant's %s entry has no %s entity yet", name, domain)
+}
+
+// keepAdopted looks after the person's own pipeline (hemb voice adopt) instead of making HEMB's: it stays
+// named as it is, keeps the agent recorded when it was adopted, and stays preferred if it was. Only its speech
+// engines follow the programs HEMB links to Home Assistant, so moving the speech service (say, from a laptop
+// to a HEMB-installed container) updates the pipeline. Everything else in it is left as Home Assistant has it.
+func keepAdopted(ctx context.Context, p *engine.Plan, r *verbs.Runner, stt, tts *engine.Route, page string) verbs.Outcome {
+	ad := p.Cfg.Voice.Adopted
+	if r.DryRun {
+		return verbs.Outcome{Status: verbs.Planned, Detail: fmt.Sprintf("keep your Assist pipeline %q with agent %s", ad.Name, ad.Agent)}
+	}
+	if !r.HA.HasToken() {
+		return verbs.Outcome{Status: verbs.Manual, Detail: "HEMB has no Home Assistant token",
+			Text: "Save a long-lived token on the setup page's Smart home step, then run apply again."}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	ws, err := r.HA.Dial(ctx)
+	if err != nil {
+		return verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}
+	}
+	defer ws.Close()
+	list, _, err := ws.Pipelines(ctx)
+	if err != nil {
+		return verbs.Outcome{Status: verbs.Failed, Detail: err.Error(), URL: page}
+	}
+	var want *ha.Pipeline
+	for i := range list {
+		if list[i].Name == ad.Name {
+			want = &list[i]
+		}
+	}
+	if want == nil {
+		return verbs.Outcome{Status: verbs.Manual, URL: page,
+			Detail: fmt.Sprintf("your Assist pipeline %q isn't in Home Assistant any more", ad.Name),
+			Text:   "If you renamed it, run hemb voice adopt again to keep the new one. To let HEMB build its own pipeline instead, remove \"adopted\" from the voice section of hemb.json."}
+	}
+	var changed []string
+	if want.ConversationEngine != ad.Agent {
+		want.ConversationEngine = ad.Agent
+		changed = append(changed, "agent back to "+ad.Agent)
+	}
+	if stt != nil {
+		e, err := wyomingEntity(ctx, r.HA, stt, "stt")
+		if err != nil {
+			return verbs.Outcome{Status: verbs.Manual, Detail: err.Error(), URL: page,
+				Text: "Home Assistant may still be adding the speech service: run apply again in a minute."}
+		}
+		if e != want.STTEngine {
+			want.STTEngine = e
+			changed = append(changed, "speech-to-text "+e)
+		}
+	}
+	if tts != nil {
+		e, err := wyomingEntity(ctx, r.HA, tts, "tts")
+		if err != nil {
+			return verbs.Outcome{Status: verbs.Manual, Detail: err.Error(), URL: page,
+				Text: "Home Assistant may still be adding the voice service: run apply again in a minute."}
+		}
+		if e != want.TTSEngine {
+			want.TTSEngine = e
+			want.TTSVoice = p.Vars(tts.Provider, nil, nil)["voice"] // the old engine's voice may not exist in the new one
+			changed = append(changed, "voice "+e)
+		}
+	}
+	_, did, err := ws.EnsurePipeline(ctx, *want, ad.Preferred)
+	if err != nil {
+		return verbs.Outcome{Status: verbs.Failed, Detail: err.Error(), URL: page}
+	}
+	detail := fmt.Sprintf("your Assist pipeline %q is as adopted (agent %s)", ad.Name, ad.Agent)
+	if did != "" {
+		detail = fmt.Sprintf("your Assist pipeline %q %s", ad.Name, did)
+		if len(changed) > 0 {
+			detail += ": " + strings.Join(changed, ", ")
+		}
+	}
+	return verbs.Outcome{Status: verbs.Done, URL: page, Detail: detail}
 }

@@ -237,6 +237,8 @@ Fits roadmap S8 "Voice assistant extras as components" and wizard part two (#15)
    reading it from HA comes with the websocket client. Pictures of each Echo and the per-device levels on Review are still to do.
 6. **Spoken test** in `hemb check` and Help.
 7. **Alexa/Google manual linking**: instructions only, behind the "expose to the internet" practice setting.
+8. **Adopting an existing voice setup** (built, phase 1): `hemb voice adopt` keeps the person's own pipeline and
+   agent instead of making `HEMB voice`. Plan and next phases: [voice-adopt.md](voice-adopt.md).
 
 ## 6. Open questions
 

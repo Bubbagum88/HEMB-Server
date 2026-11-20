@@ -531,6 +531,9 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 	cfg.Home = &home
 	if ans.Voice != nil {
 		v := *ans.Voice
+		if v.Adopted == nil && cfg.Voice != nil {
+			v.Adopted = cfg.Voice.Adopted // the wizard doesn't ask about it: keep the pipeline hemb voice adopt recorded
+		}
 		if v.Want == "no" {
 			v = config.Voice{Want: "no"}
 		}

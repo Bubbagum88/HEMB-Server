@@ -24,6 +24,8 @@ type Voice struct {
 	HACloud  string `json:"ha_cloud,omitempty"`
 	Language string `json:"language,omitempty"` // like "en" or "en-US"; empty: English
 	Profile  string `json:"profile,omitempty"`  // the engine profile the person chose; empty: HEMB's recommendation
+	// Adopted: the person's own Assist pipeline, which HEMB keeps instead of making "HEMB voice" (hemb voice adopt).
+	Adopted *AdoptedPipeline `json:"adopted,omitempty"`
 }
 
 var (
@@ -88,5 +90,36 @@ func (v *Voice) validate() []string {
 	if v.Language != "" && !langCode.MatchString(v.Language) {
 		errs = append(errs, "voice.language must be a language code like en or en-US (got "+v.Language+")")
 	}
+	if a := v.Adopted; a != nil && (a.Name == "" || a.Agent == "") {
+		errs = append(errs, "voice.adopted needs the pipeline's name and its agent (run hemb voice adopt again)")
+	}
 	return errs
+}
+
+// AdoptedPipeline is the Assist pipeline that was already running when HEMB took the voice assistant over
+// (hemb voice adopt, docs/voice-adopt.md). HEMB keeps that pipeline instead of making its own: it updates the
+// speech engines when the ones HEMB links change, and keeps the conversation agent the person chose. The
+// agent's own settings and API key stay in Home Assistant; HEMB never reads them.
+type AdoptedPipeline struct {
+	Name          string `json:"name"`                     // the pipeline's name in Home Assistant
+	Agent         string `json:"agent"`                    // its conversation engine: conversation.claude, conversation.home_assistant
+	AgentPlatform string `json:"agent_platform,omitempty"` // the integration behind the agent: anthropic, openai_conversation, ollama
+	Preferred     bool   `json:"preferred,omitempty"`      // it was Home Assistant's preferred pipeline, so HEMB keeps it preferred
+	At            string `json:"at,omitempty"`             // when it was adopted (YYYY-MM-DD)
+}
+
+// LocalAgents are conversation integrations that answer on the home network; any other agent is a cloud one.
+var LocalAgents = []string{"", "homeassistant", "conversation", "ollama", "wyoming"}
+
+// CloudAgent: the adopted agent sends questions to a cloud service.
+func (a *AdoptedPipeline) CloudAgent() bool {
+	if a == nil {
+		return false
+	}
+	for _, l := range LocalAgents {
+		if a.AgentPlatform == l {
+			return false
+		}
+	}
+	return true
 }
