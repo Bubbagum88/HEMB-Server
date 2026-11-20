@@ -183,7 +183,8 @@ jobs:
         run: |
           mkdir data && sudo chown 1000:1000 data
           docker run -d --name estt --user 1000:1000 -p 10300:10300 -v "$PWD/data:/data" echo-stt:ci
-          for i in $(seq 1 300); do (exec 3<>/dev/tcp/127.0.0.1/10300) 2>/dev/null && break; sleep 2; done
+          # Docker's port forwarder accepts connections before the bridge listens: wait for the bridge itself
+          for i in $(seq 1 300); do docker logs estt 2>&1 | grep -q "Listening on" && break; sleep 2; done
           docker logs estt
           curl -fsSL -o jfk.wav "$JFK_URL"
           python3 -m venv venv && venv/bin/pip install -q "wyoming>=1.5"
@@ -202,7 +203,7 @@ jobs:
           docker run -d --name estt2 --user 1000:1000 -p 10301:10300 -v "$PWD/data:/data" \
             -v /usr/bin/qemu-x86_64-static:/usr/bin/qemu-x86_64-static:ro --entrypoint /usr/bin/qemu-x86_64-static echo-stt:ci \
             -cpu SandyBridge /usr/local/bin/python3 /app/docker-entrypoint.py
-          for i in $(seq 1 600); do (exec 3<>/dev/tcp/127.0.0.1/10301) 2>/dev/null && break; sleep 2; done
+          for i in $(seq 1 600); do docker logs estt2 2>&1 | grep -q "Listening on" && break; sleep 2; done
           docker logs estt2 2>&1 | tail -5
           venv/bin/python voice/test_client.py jfk.wav --uri tcp://127.0.0.1:10301 | tee q2.txt
           grep -qi "country" q2.txt
