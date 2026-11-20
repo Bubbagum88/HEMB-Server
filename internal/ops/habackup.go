@@ -23,7 +23,8 @@ const haBackupPage = "/config/backup/backups"
 // HEMB asks whether it is done.
 var haBackupWait, haBackupPoll = 20 * time.Minute, 2 * time.Second
 
-// haGate backs up Home Assistant once, before the first step of an apply that changes it (practices.ha_backup,
+// haGate backs up Home Assistant once, before the first step of an apply that changes it (an ha- link verb, the
+// voice pipeline) (practices.ha_backup,
 // on by default; docs/voice-adopt.md, phase 2 step 1). A backup made earlier the same day counts. When the
 // backup fails, apply leaves Home Assistant alone and says why.
 type haGate struct {

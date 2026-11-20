@@ -107,7 +107,7 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			if !s.Applies(vars) {
 				continue
 			}
-			if s.Verb == "ha-integration" && !gate.ready(ctx, p, r, emit) {
+			if strings.HasPrefix(s.Verb, "ha-") && !gate.ready(ctx, p, r, emit) { // every ha- verb changes Home Assistant
 				emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), verbs.Outcome{Status: verbs.Manual,
 					Detail: "not linked: Home Assistant's backup didn't work", Text: "Fix the backup (above), then run apply again."}})
 				allDone = false
