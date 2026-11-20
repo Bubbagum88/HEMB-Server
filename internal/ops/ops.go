@@ -84,6 +84,7 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			}
 		}
 	}
+	var gate haGate // Home Assistant is backed up before its first change
 	for _, rt := range p.Routes {
 		if rt.Provider == nil {
 			emit(StepResult{rt.Consumer.Component.ID, "route " + rt.Name(), verbs.Outcome{Status: verbs.Manual,
@@ -106,6 +107,12 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			if !s.Applies(vars) {
 				continue
 			}
+			if s.Verb == "ha-integration" && !gate.ready(ctx, p, r, emit) {
+				emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), verbs.Outcome{Status: verbs.Manual,
+					Detail: "not linked: Home Assistant's backup didn't work", Text: "Fix the backup (above), then run apply again."}})
+				allDone = false
+				break
+			}
 			o := r.Run(ctx, rt.Consumer.Component, s, vars)
 			emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), o})
 			automated = automated || s.Verb != "manual"
@@ -118,7 +125,10 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			recordLink(p.Cfg, routeRecord(rt))
 		}
 	}
-	if sr, ok := applyVoice(ctx, p, r); ok {
+	if p.Cfg.Voice.Active() && planHas(p, "home-assistant") && !gate.ready(ctx, p, r, emit) {
+		emit(StepResult{"home-assistant", "voice pipeline", verbs.Outcome{Status: verbs.Manual,
+			Detail: "not changed: Home Assistant's backup didn't work", Text: "Fix the backup (above), then run apply again."}})
+	} else if sr, ok := applyVoice(ctx, p, r); ok {
 		emit(sr)
 	}
 	return out
@@ -362,4 +372,14 @@ func randomSecret() string {
 		}
 	}
 	return string(out)
+}
+
+// planHas says whether a component is in the plan.
+func planHas(p *engine.Plan, id string) bool {
+	for _, n := range p.Nodes {
+		if n.Component.ID == id {
+			return true
+		}
+	}
+	return false
 }

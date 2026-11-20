@@ -19,7 +19,7 @@ HEMB. This page is the plan and what's built so far.
 | Phase | What | State |
 |---|---|---|
 | 1. Adopt in place | `hemb voice adopt`: read the pipeline, connect the pieces where they run, keep the person's pipeline and agent | **built (this page)** |
-| 2. Rebuild piece by piece | move each piece onto a HEMB-installed one, one at a time, with the pipeline following | to do |
+| 2. Rebuild piece by piece | move each piece onto a HEMB-installed one, one at a time, with the pipeline following | step 1 built; isaac chose this path 2026-11-20 |
 | 3. Rebuild elsewhere | the same, onto a new server, from the snapshot | to do, after the home-network test (on hold) |
 
 ### Phase 1: adopt in place (built)
@@ -62,8 +62,13 @@ preferred, which on an existing setup like Awexa would have quietly replaced the
 
 Each piece moves on its own, with the assistant working between steps. Order, easiest and safest first:
 
-1. **Snapshot Home Assistant first**: a full backup through Home Assistant's own backup action before HEMB changes
-   anything (to confirm: the websocket/REST call and where HAOS keeps it).
+1. **Back up Home Assistant first** (built): before `hemb apply` first changes Home Assistant on a day, Home
+   Assistant backs itself up to its own disk through its backup integration (websocket `backup/generate` to the
+   local agent, tested against Home Assistant 2026.11.2 in a container). One a day at most, newest 3 of HEMB's
+   kept, other backups never touched; if it fails, apply changes nothing in Home Assistant. On by default:
+   `practices.ha_backup` ([practices.md](practices.md)). The backup isn't encrypted (Home Assistant's backups
+   hold its own secrets, the agent's key included) and stays on Home Assistant's disk; copying it off the machine
+   isn't covered yet. The HAOS local agent name (`hassio.local`) is still to confirm on a real HAOS.
 2. **Speech service**: install the speech engines as containers (`wyoming-whisper`/`wyoming-piper` today; an
    `echo-stt` image for old CPUs is an open question in [voice-setup.md](voice-setup.md)), link them, and the
    adopted pipeline switches over on the next apply. The systemd bridge on the laptop is retired only after the

@@ -14,6 +14,14 @@ type Practices struct {
 	// LogRotation caps each container's log. Docker's default json-file log grows without limit, and a full
 	// disk is the most common way a home server stops. false turns it off.
 	LogRotation *LogRotation `json:"log_rotation,omitempty"`
+	// HABackup: before apply first changes Home Assistant on a day, HEMB has Home Assistant back itself up to its
+	// own disk (once a day at most). false turns it off.
+	HABackup *bool `json:"ha_backup,omitempty"`
+}
+
+// BackupHA: back up Home Assistant before apply changes it (on unless practices.ha_backup is false).
+func (c Config) BackupHA() bool {
+	return c.Practices == nil || c.Practices.HABackup == nil || *c.Practices.HABackup
 }
 
 // LogRotation is Docker's own max-size and max-file log options.

@@ -26,7 +26,9 @@ type HA struct {
 	Entities  []map[string]any // entity_id, config_entry_id, platform, disabled_by
 	Pipelines []map[string]any
 	Preferred string
-	Calls     []string // websocket command types, in order
+	Calls     []string         // websocket command types, in order
+	Backups   []map[string]any // backup_id, name, date
+	BackupErr string           // when set, a backup fails with this reason
 	URL       string
 	next      int
 }
@@ -66,13 +68,13 @@ func (h *HA) Pipeline(name string) map[string]any {
 	return nil
 }
 
-// Changed says whether any command that changes Home Assistant was sent.
+// Changed says whether any command that changes Home Assistant's setup was sent (a new backup doesn't count).
 func (h *HA) Changed() bool {
 	h.Mu.Lock()
 	defer h.Mu.Unlock()
 	for _, c := range h.Calls {
 		switch c {
-		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete":
+		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete", "backup/delete":
 			return true
 		}
 	}
@@ -157,6 +159,29 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			ok(nil)
 		case "config/entity_registry/list":
 			ok(h.Entities)
+		case "backup/agents/info":
+			ok(map[string]any{"agents": []map[string]any{{"agent_id": "backup.local", "name": "local"}}})
+		case "backup/info":
+			var last any
+			if h.BackupErr != "" {
+				last = map[string]any{"manager_state": "create_backup", "state": "failed", "reason": h.BackupErr}
+			}
+			ok(map[string]any{"backups": h.Backups, "state": "idle", "last_action_event": last})
+		case "backup/generate":
+			if h.BackupErr == "" { // a finished backup at once: real ones take a while, and backup/info says when
+				h.next++
+				h.Backups = append(h.Backups, map[string]any{"backup_id": "b" + strconv.Itoa(h.next), "name": m["name"],
+					"date": "2026-11-20T21:00:0" + strconv.Itoa(h.next%10) + "Z"})
+			}
+			ok(map[string]any{"backup_job_id": "job"})
+		case "backup/delete":
+			for i, b := range h.Backups {
+				if b["backup_id"] == m["backup_id"] {
+					h.Backups = append(h.Backups[:i], h.Backups[i+1:]...)
+					break
+				}
+			}
+			ok(nil)
 		default:
 			send(map[string]any{"id": id, "type": "result", "success": false, "error": map[string]string{"code": "unknown_command", "message": "Unknown command."}})
 		}
