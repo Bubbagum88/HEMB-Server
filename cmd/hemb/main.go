@@ -3,6 +3,7 @@
 //	hemb setup                asks what's already on the network (nothing / running / a reinstall), writes the config
 //	hemb scan                 find the pieces already on the home network [--write] [192.168.1.0/24]
 //	hemb voice adopt          take over a voice assistant Home Assistant already runs (docs/voice-adopt.md)
+//	hemb devices              speakers, TVs and Cast devices; add them to Home Assistant [--listen] [add <n|all>]
 //	hemb plan                 the components and the routes between them
 //	hemb check                test every component and route; says which link is broken
 //	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run] [--prune]
@@ -85,6 +86,8 @@ func main() {
 		err = cmdLink(path, args)
 	case "voice":
 		err = cmdVoice(path, args)
+	case "devices":
+		err = cmdDevices(path, args)
 	case "login":
 		err = cmdLogin(path, args)
 	case "machine":
@@ -181,6 +184,8 @@ func usage(w io.Writer) {
                        --adopt asks, one by one, whether HEMB should connect to them (it never changes them)
   hemb voice adopt     take over the voice assistant Home Assistant already runs: keeps your pipeline and
                        its agent, connects the speech programs where they run (it changes nothing in HA)
+  hemb devices         speakers, TVs and Cast devices Home Assistant found; add makes them players
+                       [--listen [192.168.1.0/24]] asks your listed networks too; add <n|all>; ignore <n>
   hemb plan            the components and the routes between them
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run] [--prune]
@@ -276,6 +281,7 @@ func cmdCheck(path string, args []string) error {
 		}
 		fmt.Println()
 	}
+	bad += printRecovery(rep.Recovery)
 	fmt.Println("Components:")
 	for _, n := range rep.Nodes {
 		if !n.Checked && n.Docker == nil {
@@ -347,6 +353,33 @@ func cmdCheck(path string, args []string) error {
 	}
 	fmt.Println("\nEverything is connected.")
 	return nil
+}
+
+// printRecovery prints the power-cut section and returns how many things won't come back by themselves.
+func printRecovery(r *ops.Recovery) int {
+	if r == nil || len(r.Checks) == 0 && len(r.Down) == 0 {
+		return 0
+	}
+	fmt.Println("After a power cut:")
+	if r.Settling {
+		fmt.Printf("  This machine started %d minutes ago: apps that don't answer yet may still be starting.\n", r.UpSec/60)
+	}
+	for _, c := range r.Checks {
+		sym := map[string]string{"ok": "✓", "warn": "!", "bad": "✗"}[c.Status]
+		fmt.Printf("  %s %s: %s\n", sym, c.Name, c.Detail)
+		if c.Status != "ok" && c.Fix != "" {
+			fmt.Printf("      fix: %s\n", c.Fix)
+		}
+	}
+	for _, m := range r.Down {
+		label := m.Host
+		if m.Name != "" {
+			label = m.Name + " (" + m.Host + ")"
+		}
+		fmt.Printf("  ✗ %s answers nothing (%s): it may be off\n      fix: %s\n", label, strings.Join(m.Apps, ", "), m.Fix)
+	}
+	fmt.Println()
+	return r.Bad()
 }
 
 func mark(ok bool) string {

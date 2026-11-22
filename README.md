@@ -22,6 +22,8 @@ hemb stacks        Docker Compose projects already on this machine and the progr
                    --adopt connects HEMB to them, one yes at a time, without changing them
 hemb voice adopt   take over a voice assistant Home Assistant already runs: keeps your pipeline and its agent,
                    connects the speech programs where they run, changes nothing in HA (docs/voice-adopt.md)
+hemb devices       speakers, TVs and Cast devices Home Assistant found, added as players with one command;
+                   --listen also asks the networks you listed by mDNS and SSDP (docs/devices.md)
 hemb plan          the routes between them (who talks to whom, in which protocol)
 hemb howto <words> where to change things in your apps, for this home:  hemb howto change the voice
 sudo hemb apply    install what's marked for this machine, wire every route; each app's folders are made
@@ -32,7 +34,10 @@ hemb check         test this machine (Docker and Compose v2, free space, graphic
                    into the library, and Safety: secret files private, no auto-updater, not directly on
                    the internet), every program and every route; names the broken link and where to fix it.
                    For apps installed here it also reads Docker's own record: crash loops and restart counts,
-                   memory kills, exit codes, failing health checks, and containers stopped that should run
+                   memory kills, exit codes, failing health checks, and containers stopped that should run.
+                   "After a power cut": whether Docker, HEMB, the speech bridge and VMs start at boot, every
+                   container restarts, shares are mounted before the apps, and there's a battery or UPS; and
+                   which other machines answer nothing (docs/power-cut-recovery.md)
 hemb machine       what this machine is: CPU, Docker (rootful or rootless), graphics and the render
                    group's number, free space where your folders go, and the voice engines that fit it
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
@@ -177,7 +182,7 @@ How fully HEMB handles each one (setup, settings, API, removal, connections), wi
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |
-| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [app standard](docs/APP_STANDARD.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [app support tracker](docs/APP_SUPPORT.md), [what each app needs from the machine](docs/APP_RESOURCES.md), [server practices and security baseline](docs/practices.md), [voice assistant setup plan](docs/voice-setup.md), [research notes](docs/research/README.md) |
+| [`docs/`](docs) | [design](docs/design.md), [protocols and APIs](docs/protocols.md), [app standard](docs/APP_STANDARD.md), [writing components](docs/writing-components.md), [help topics](docs/help.md), [preparing videos for old hardware](docs/video-prep.md), [roadmap](docs/ROADMAP.md), [app support tracker](docs/APP_SUPPORT.md), [what each app needs from the machine](docs/APP_RESOURCES.md), [server practices and security baseline](docs/practices.md), [voice assistant setup plan](docs/voice-setup.md), [Home Assistant media, voice and recipe integrations](docs/ha-integrations.md), [research notes](docs/research/README.md) |
 
 Every push builds and tests HEMB for old x86 (Core 2 era), modern x86, Raspberry Pi 64-bit and 32-bit, Windows and
 Apple Silicon Macs. Linux machines install and run programs; Windows and Mac builds do setup, scan, check and the web

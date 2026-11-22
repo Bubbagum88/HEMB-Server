@@ -77,6 +77,27 @@
       }
     },
     {
+      "kind": "agent",
+      "protocol": "anthropic",
+      "optional": true,
+      "why": "A cloud conversation agent for questions Home Assistant's own commands can't answer",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "anthropic",
+          "data": {
+            "api_key": "{secret:provider.api_key}"
+          },
+          "text": "In Home Assistant, add the Anthropic integration and paste your API key (console.anthropic.com > API keys). Then pick the Claude conversation agent in your assistant: Settings > Voice assistants."
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "anthropic"
+      }
+    },
+    {
       "kind": "mqtt",
       "protocol": "mqtt",
       "optional": true,

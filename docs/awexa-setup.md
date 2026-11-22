@@ -39,7 +39,8 @@ brownouts by itself) or a small UPS for the laptop and router. With a battery in
 - `libvirt-guests` to shut the VM down cleanly first (`ON_SHUTDOWN=shutdown` in `/etc/conf.d/libvirt-guests`, then
   `sudo systemctl enable libvirt-guests`).
 
-Check the recovery settings any time:
+`hemb check` reads all of this for you (its "After a power cut" section, [power-cut-recovery.md](power-cut-recovery.md)).
+By hand:
 ```bash
 systemctl is-enabled echo-stt-bridge libvirtd          # enabled, enabled (virtqemud stays disabled: libvirtd is used)
 sudo virsh dominfo haos | grep -E "State|Autostart"     # running, enable
