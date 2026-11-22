@@ -145,6 +145,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
 	mux.HandleFunc("/api/help", s.handleHelp)
+	mux.HandleFunc("/api/devices", s.handleDevices) // GET: Home Assistant's list; POST: also listen on the listed networks
+	mux.HandleFunc("/api/devices/add", post(s.handleDeviceAdd))
 	mux.HandleFunc("/api/help/option", post(s.handleHelpOption))
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
