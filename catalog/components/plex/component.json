@@ -65,6 +65,38 @@
     "mode": "host",
     "why": "Plex apps find it by GDM broadcast (UDP 32410-32414), and TVs by DLNA"
   },
+  "transfer": {
+    "libraries": {
+      "list": "/library/sections",
+      "items": "MediaContainer.Directory",
+      "fields": {
+        "name": "title",
+        "type": "type",
+        "paths": "Location.path"
+      },
+      "types": {
+        "movie": "movies",
+        "show": "tvshows",
+        "artist": "music",
+        "photo": "photos"
+      }
+    },
+    "users": {
+      "list": "/accounts",
+      "items": "MediaContainer.Account",
+      "fields": {
+        "name": "name"
+      },
+      "skip": {
+        "id": "0"
+      }
+    },
+    "watched": {
+      "tool": "jellyplex-watched",
+      "as": "plex"
+    },
+    "notes": "Plex keeps metadata, artwork, playlists and collections in its own database; the new server re-fetches metadata and artwork from the same sources, and playlists don't carry over. The users listed are the accounts that have used this server (the owner, Plex Home members, friends it's shared with)."
+  },
   "notes": "API needs an X-Plex-Token from plex.tv. Local discovery (GDM) uses UDP 32410-32414.",
   "options": [
     {

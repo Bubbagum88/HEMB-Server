@@ -190,6 +190,76 @@
     "mode": "host",
     "why": "apps and TVs on the network find it by broadcast (client discovery on UDP 7359, and DLNA with its plugin)"
   },
+  "transfer": {
+    "libraries": {
+      "list": "/Library/VirtualFolders",
+      "fields": {
+        "name": "Name",
+        "type": "CollectionType",
+        "paths": "Locations"
+      },
+      "types": {
+        "movies": "movies",
+        "tvshows": "tvshows",
+        "music": "music",
+        "musicvideos": "musicvideos",
+        "homevideos": "homevideos",
+        "books": "books"
+      },
+      "add": {
+        "verb": "api-ensure",
+        "collection": "/Library/VirtualFolders",
+        "match": {
+          "Name": "{item.name}"
+        },
+        "create": "/Library/VirtualFolders?name={item.name_q}&collectionType={item.type}&{item.paths_q}&refreshLibrary=true",
+        "body": "{\"LibraryOptions\": {}}",
+        "url": "http://{host}:8096/web/#/dashboard/libraries",
+        "text": "In Jellyfin: Dashboard > Libraries > Add Media Library: content type {item.type}, display name {item.name}, folders {item.paths}"
+      },
+      "add_types": {
+        "movies": "movies",
+        "tvshows": "tvshows",
+        "music": "music",
+        "musicvideos": "musicvideos",
+        "photos": "homevideos",
+        "homevideos": "homevideos",
+        "books": "books"
+      },
+      "paths_param": "paths"
+    },
+    "users": {
+      "list": "/Users",
+      "fields": {
+        "name": "Name"
+      },
+      "add": {
+        "verb": "api-ensure",
+        "collection": "/Users",
+        "match": {
+          "Name": "{item.name}"
+        },
+        "create": "/Users/New",
+        "body": "{\"Password\": \"{secret:consumer.user}\"}",
+        "url": "http://{host}:8096/web/#/dashboard/users",
+        "text": "In Jellyfin: Dashboard > Users > + : name {item.name}"
+      },
+      "password": true
+    },
+    "watched": {
+      "tool": "jellyplex-watched",
+      "as": "jellyfin",
+      "busy": {
+        "list": "/ScheduledTasks",
+        "match": {
+          "Key": "RefreshLibrary",
+          "State": "Running"
+        },
+        "text": "Jellyfin is still scanning its libraries, and watch history can only be matched to what it has found. Run the same hemb migrate again when the scan is done (Dashboard shows it)."
+      }
+    },
+    "notes": "Jellyfin has no photos type: photo libraries become Home videos and photos libraries. New users can see every library (Jellyfin's default)."
+  },
   "notes": "On old CPUs (no x86-64-v2) Jellyfin can't convert video while playing: keep videos in H.264/AAC .mp4 (see docs/video-prep.md). HEMB runs Jellyfin's first-run setup through its startup API (allowed without a login only until the wizard is complete), creating the admin account from admin_user and admin_password, then signs in as that admin once to make an API key named HEMB, which it keeps as Jellyfin's login and uses to add the libraries. Sign in to Jellyfin as admin with the password in secrets/jellyfin.admin_password beside hemb.json.",
   "options": [
     {

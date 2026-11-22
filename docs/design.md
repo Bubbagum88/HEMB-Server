@@ -167,7 +167,11 @@ Scheduled into milestones and sprints in [ROADMAP.md](ROADMAP.md).
   the *arr apps, a download client, Jellyseerr.
 - Network discovery beyond port sweeps: mDNS and SSDP, so speakers, TVs and Cast devices show up as players.
 
-## Planned: migrate
+## Migrate
+
+The first part is built: `hemb migrate <from> <to>` moves libraries, users and watch history between media
+servers, from data in each manifest's `transfer` block ([migrate.md](migrate.md)). The rest of this section is
+still the plan for moving files between machines and folder layouts.
 
 Moving a library from one platform to another (Plex → Jellyfin, a dead D830 → a new server, one folder layout →
 another) is the same glue job as connecting programs: the pieces exist, the work is in the order and the paths.

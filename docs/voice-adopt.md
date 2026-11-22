@@ -69,10 +69,27 @@ Each piece moves on its own, with the assistant working between steps. Order, ea
    `practices.ha_backup` ([practices.md](practices.md)). The backup isn't encrypted (Home Assistant's backups
    hold its own secrets, the agent's key included) and stays on Home Assistant's disk; copying it off the machine
    isn't covered yet. The HAOS local agent name (`hassio.local`) is still to confirm on a real HAOS.
-2. **Speech service**: install the speech engines as containers (`wyoming-whisper`/`wyoming-piper` today; an
-   `echo-stt` image for old CPUs is an open question in [voice-setup.md](voice-setup.md)), link them, and the
-   adopted pipeline switches over on the next apply. The systemd bridge on the laptop is retired only after the
-   person hears it work.
+2. **Speech service** (built; isaac chose Parakeet first, 2026-11-20, with other engines swappable): the speech
+   bridge now also runs as a container, `ghcr.io/bubbagum88/echo-stt` (`voice/Dockerfile`, published by
+   `.github/workflows/voice.yml` after it transcribes and speaks in CI, also on an emulated Sandy Bridge CPU).
+   `echo-stt` became an installable component with options for the variations: `engine` (`parakeet110m` or
+   `parakeet` 0.6B), `tts_engines` (`piper`, `kokoro,piper`, `kokoro`, `off`), `voice` and `language`. Models
+   download on first start into `{data_dir}/echo-stt`, so switching engine is `hemb options echo-stt engine=...`
+   and apply. Other engines stay swappable the usual way: point Home Assistant's `stt`/`tts` at another program
+   (`wyoming-whisper`, `wyoming-piper`) and the adopted pipeline follows on the next apply.
+
+   Moving the laptop's bridge into the container (by hand, when isaac wants to; HEMB never stops a running
+   service itself):
+   1. On the laptop, with Docker and HEMB there: `sudo systemctl disable --now echo-stt-bridge` (both use port
+      10300; the old install stays in `/opt/echo-stt` to go back to with `sudo systemctl enable --now echo-stt-bridge`).
+   2. In hemb.json, set `echo-stt` to `"install": true` and remove its `host`; then `sudo hemb apply`.
+   3. The container calls itself `parakeet110m`, like the bridge, so Home Assistant's existing Wyoming entry and the
+      adopted pipeline keep working unchanged. Say a few commands to the Echo before removing `/opt/echo-stt`.
+
+   Not done yet: the bridge's larger voice library (the US Piper set and character voices) is opt-in in the
+   container (`PIPER_VOICES`, `PIPER_EXTRA` in its environment, not yet HEMB options), and the first container
+   publish needs isaac to make the `echo-stt` package public once on GitHub (Packages > echo-stt > Package
+   settings > Change visibility), or Docker on the laptop can't pull it without a login.
 3. **Agent as a catalog piece** (built): a new `anthropic` component and a Home Assistant need `agent`
    (protocol `anthropic`) linked through Home Assistant's own Anthropic integration, with the API key as a
    `type: secret` option (`hemb options anthropic`), so a rebuilt Home Assistant gets the same agent without hand

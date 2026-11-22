@@ -3,12 +3,27 @@
   "name": "Echo speech bridge",
   "category": "voice",
   "tier": "service",
-  "what": "Local speech-to-text (Parakeet) and voices (Piper, Kokoro) in one Wyoming service, tuned for old CPUs",
+  "what": "Local speech-to-text (Parakeet) and voices (Piper, Kokoro) in one Wyoming service, tuned for old CPUs; runs as a container, or as the systemd bridge from voice/install.sh",
   "homepage": "https://github.com/Bubbagum88/HEMB-Server/tree/main/voice",
   "requires": {
     "ram_mb": 400,
     "arch": [
       "amd64"
+    ],
+    "docker": true,
+    "ram_peak_mb": 700,
+    "cpu": "burst",
+    "disk_mb": 250,
+    "grows": "models: 100 MB (Parakeet 110M) or 460 MB (0.6B), 65 MB per Piper voice, 130 MB for Kokoro",
+    "gpu": "none",
+    "source": "estimate (voice/README.md: Parakeet 110M about 300-400 MB, 0.6B about 1 GB)",
+    "when": [
+      {
+        "if": "engine=parakeet",
+        "ram_mb": 1100,
+        "ram_peak_mb": 1400,
+        "disk_mb": 700
+      }
     ]
   },
   "provides": [
@@ -31,7 +46,7 @@
     "echo-stt-bridge"
   ],
   "settings": {
-    "note": "/etc/echo-stt.conf on its machine (voices, speed, pitch); logs: journalctl -u echo-stt-bridge"
+    "note": "Engine, voices and language are HEMB options (hemb options echo-stt, then apply). Container: mishearing fixes in {data_dir}/echo-stt/config/fixes.txt. The systemd bridge: /etc/echo-stt.conf on its machine; logs: journalctl -u echo-stt-bridge"
   },
   "identify": {
     "probe": "wyoming",
@@ -41,28 +56,34 @@
   },
   "install": [
     {
-      "verb": "manual",
-      "text": "Install it with the bridge's own installer: download the latest echo-stt build from this repo's Actions, then on the machine run: sudo TTS_ENGINES=piper ./install.sh (see voice/README.md)."
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "wyoming",
+      "timeout": 900
     }
   ],
   "help": [
     {
       "topic": "assistant-voice",
-      "where": "/etc/echo-stt.conf on {host}",
+      "where": "The bridge's default voice, on {host} (Home Assistant can pick another per assistant)",
       "steps": [
-        "Set TTS_VOICE (the default voice), TTS_SPEED (1.0 is normal, higher is faster) or TTS_PITCH (semitones; 0 is normal).",
-        "Restart it: sudo systemctl restart echo-stt-bridge",
-        "Clear Home Assistant's speech cache (Settings > Tools > Actions: tts.clear_cache) so old recordings aren't replayed.",
-        "Running the bridge's installer again puts speed and pitch back to normal."
-      ]
+        "Container: hemb options echo-stt voice=piper_amy, then apply.",
+        "Systemd bridge: set TTS_VOICE (and TTS_SPEED, TTS_PITCH) in /etc/echo-stt.conf on {host}, then sudo systemctl restart echo-stt-bridge.",
+        "Clear Home Assistant's speech cache (Settings > Tools > Actions: tts.clear_cache) so old recordings aren't replayed."
+      ],
+      "option": "voice"
     },
     {
       "topic": "speech-accuracy",
-      "where": "/etc/echo-stt-fixes.txt on {host}",
+      "where": "The bridge's speech model and mishearing fixes, on {host}",
       "steps": [
-        "Add a line per mishearing: wrong => right.",
-        "For a bigger model, set ENGINE=parakeet in /etc/echo-stt.conf (about 1 GB of memory, slower) and restart the bridge."
-      ]
+        "A bigger model: hemb options echo-stt engine=parakeet (about 1 GB of memory, slower), then apply.",
+        "Mishearings: one line per fix, wrong => right, in {data_dir}/echo-stt/config/fixes.txt (container) or /etc/echo-stt-fixes.txt (systemd bridge); restart it after."
+      ],
+      "option": "engine"
     },
     {
       "topic": "speech-engines",
@@ -71,5 +92,47 @@
         "Logs: journalctl -u echo-stt-bridge -f"
       ]
     }
-  ]
+  ],
+  "profile": "interactive",
+  "options": [
+    {
+      "name": "engine",
+      "label": "Speech model",
+      "type": "choice",
+      "choices": [
+        "parakeet110m",
+        "parakeet"
+      ],
+      "default": "parakeet110m",
+      "help": "parakeet110m: Parakeet TDT-CTC 110M, English, well under a second on old CPUs, about 400 MB. parakeet: Parakeet TDT 0.6B v3, more accurate and multilingual, about 1 GB, slower."
+    },
+    {
+      "name": "tts_engines",
+      "label": "Voices",
+      "type": "choice",
+      "choices": [
+        "piper",
+        "kokoro,piper",
+        "kokoro",
+        "off"
+      ],
+      "default": "piper",
+      "help": "Which voice engines the bridge loads. off: speech-to-text only (when another program, like Piper, does the voices)."
+    },
+    {
+      "name": "voice",
+      "label": "Default voice",
+      "type": "text",
+      "default": "piper_hfc_female",
+      "help": "piper_<name> (piper_hfc_female, piper_amy, piper_ryan) or a Kokoro speaker (af_heart). Home Assistant can pick another per assistant."
+    },
+    {
+      "name": "language",
+      "label": "Language you speak (two letters)",
+      "type": "text",
+      "default": "en",
+      "advanced": true
+    }
+  ],
+  "notes": "The image is built from voice/ in this repository (voice/Dockerfile) and published to ghcr.io/bubbagum88/echo-stt by .github/workflows/voice.yml: Parakeet through sherpa-onnx has no official Wyoming image. Models download on first start into {data_dir}/echo-stt, so the first start takes a few minutes. A machine already running the systemd bridge (voice/install.sh) is connected with install off, like any program HEMB didn't install."
 }
