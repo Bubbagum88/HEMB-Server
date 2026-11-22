@@ -14,10 +14,11 @@ Built 2026-11-20 (the first five steps of the order in section 6):
 
 | Area | Auto | Manual | Still missing |
 |---|---|---|---|
+<<<<<<< HEAD
 | Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | |
 | Music by voice | Wyoming entries, the voice pipeline, MA in HA, Jellyfin and Audiobookshelf in MA, **MA players shared with Assist** (`ha-expose`) | MA's HA player provider (HEMB doesn't hand its HA token to MA); the MA sign-in during the HA flow | spoken test; devices adopted into the pipeline |
 | Movies by voice | **"play the movie Up on the living room TV"** (`hemb_media.yaml`) | open the Jellyfin app on the TV first | |
-| Casting | | **help topic `casting`** (HA's Discovered card, MA's Chromecast provider) | finding devices and finishing HA's flows: the "Auto-find speakers and TVs" work (roadmap S7) |
+| Casting | | **help topic `casting`** (`hemb devices add all` or the Devices tab, HA's Discovered card, MA's Chromecast provider) | |
 | Audiobooks | **ABS root user, `HEMB` API key, Audiobooks and Podcasts libraries**; ABS in MA; **"play the audiobook Dune in the kitchen"** | | "resume whatever I was listening to" (MA's last-played order is unreliable for ABS) |
 | Recipes, Mealie | install, HEMB token, HA `mealie` integration, **lists and meal-plan calendars shared with Assist**; **"what's for dinner"** | Mealie's own first-run account | |
 | Recipes, Tandoor | install | first admin user; **its Home Assistant connector, with exact steps** | |
@@ -30,6 +31,14 @@ folder. Tested against Home Assistant 2026.11 in Docker: the movie phrase with a
 sent to the TV's session), the dinner phrase with a calendar, the not-set-up answers for all three. The audiobook
 phrase is a single `music_assistant.play_media` call (`media_type: audiobook`) and is untested until Music Assistant
 runs here (its image is on ghcr.io, which this test environment can't pull).
+=======
+| Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | voice phrases for video ("play X on the TV"); check that sessions show up |
+| Music by voice | Wyoming STT/TTS/wake entries, the `HEMB voice` pipeline (preferred), MA in HA, Jellyfin in MA | MA's HA player provider; the MA sign-in during the HA flow | exposing MA players to Assist; spoken test; devices adopted into the pipeline |
+| Casting | `hemb devices` / Devices tab adds HA's discovered Cast, DLNA, Sonos and TV cards | TVs that need a PIN or an on-screen OK | test on the real home network; enabling MA player providers ([devices.md](devices.md)) |
+| Audiobooks | Audiobookshelf in MA (once HEMB has an ABS API key) | ABS first run (root user, libraries) and its API key | ABS key bootstrap; "resume my book" by voice |
+| Recipes, Mealie | Mealie install, HEMB token, HA `mealie` integration | Mealie's own first-run account | voice phrases ("what's for dinner", "add milk") |
+| Recipes, Tandoor | Install only | First admin user | HA link: Tandoor's own Home Assistant connector (shopping list to an HA to-do) |
+>>>>>>> origin/main
 
 ## 1. Jellyfin
 
@@ -76,12 +85,10 @@ Integrations page; one click adds them as media players. MA plays to Cast device
 provider (MA runs on the host network for this, already in its manifest). Jellyfin media reaches a Cast device
 through HA's media browser or the Jellyfin app's own cast button.
 
-**HEMB today:** nothing. HA's discovery is enough when HA and the devices share a network.
-
-**Missing (roadmap S7):** find Cast devices by mDNS on the networks the person listed, show them in a Devices list, and
-offer HA's `cast` flow through `ha-integration`. Until then, a help topic: "Settings > Devices & services >
-Discovered > Google Cast > Configure." Cast discovery across VLANs needs an mDNS reflector; that is a network
-practice, not something HEMB should change.
+**HEMB today:** `hemb devices` and the dashboard's Devices tab read HA's Discovered cards and press Configure on them
+(Google Cast, DLNA, Sonos, TVs; see [devices.md](devices.md)). `hemb devices --listen` also asks the listed networks
+by mDNS and SSDP, to show devices HA can't see. Cast discovery across VLANs needs an mDNS reflector; that is a
+network practice, not something HEMB should change.
 
 ## 4. Audiobooks (Audiobookshelf)
 
@@ -141,7 +148,7 @@ Each step goes through the existing verbs and help topics; no new wrappers.
 3. **Mealie**: done. Lists and calendars shared with Assist; dinner phrase.
 4. **Jellyfin video by voice**: done. Movie phrase (movies only; shows and episodes could follow the same way).
 5. **Tandoor**: done as a manual link with exact fields (HEMB has no Tandoor login to automate it with).
-6. **Casting**: help topic done; discovery and HA's `cast` flow belong to the speaker and TV discovery work (S7).
+6. **Casting**: done. Help topic, pointing at `hemb devices add all` and the Devices tab ([devices.md](devices.md)).
 
 Sections 1 to 5 above describe the state before this work, kept for the reasoning; the summary table is current.
 

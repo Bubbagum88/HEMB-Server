@@ -228,6 +228,15 @@ func Record(cfg *config.Config, cat *catalog.Catalog, inv Inventory, p ha.Pipeli
 			v.Devices = append(v.Devices, "echo")
 		}
 	}
+	// The agent, when the catalog knows its integration (Anthropic): connected, so a rebuilt Home Assistant gets it
+	// back. Its key stays in Home Assistant; HEMB only needs one (hemb options) to set up a new Home Assistant.
+	if id := agentComponent(cat, ad.AgentPlatform); id != "" {
+		if _, ok := have[id]; !ok {
+			cfg.Components = append(cfg.Components, config.Instance{ID: id}) // a cloud service: its check names its address
+			have[id] = len(cfg.Components) - 1
+			did = append(did, id+": the agent, connected through Home Assistant (its key stays there)")
+		}
+	}
 	// Point Home Assistant's speech needs at the adopted programs, so another engine in the config isn't picked.
 	hi := have["home-assistant"]
 	for _, pr := range progs {
@@ -244,6 +253,22 @@ func Record(cfg *config.Config, cat *catalog.Catalog, inv Inventory, p ha.Pipeli
 		}
 	}
 	return did
+}
+
+// agentComponent is the catalog component that provides a conversation agent through this Home Assistant
+// integration, or "".
+func agentComponent(cat *catalog.Catalog, platform string) string {
+	if platform == "" {
+		return ""
+	}
+	for _, c := range cat.List {
+		for _, p := range c.Provides {
+			if p.Kind == "agent" && p.Protocol == platform {
+				return c.ID
+			}
+		}
+	}
+	return ""
 }
 
 // usualPorts is each provided kind's usual port.

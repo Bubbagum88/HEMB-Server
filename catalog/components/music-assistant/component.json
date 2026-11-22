@@ -224,7 +224,8 @@
       "steps": [
         "The Chromecast player provider is on by default: Cast TVs, speakers and speaker groups appear under Settings > Players by themselves.",
         "Music Assistant finds them by multicast, so it runs on the host network (HEMB installs it that way).",
-        "Turn off a player you don't want here under Settings > Players; Home Assistant then won't offer it for music either."
+        "Turn off a player you don't want here under Settings > Players; Home Assistant then won't offer it for music either.",
+        "To add the same Cast devices to Home Assistant too: run hemb devices add all, or use the dashboard's Devices tab."
       ]
     },
     {

@@ -142,6 +142,12 @@ proves the backups work.
 
 Goal: `hemb check` answers "will this come back after a power cut?" and says exactly what to fix.
 
+First part built ([power-cut-recovery.md](power-cut-recovery.md)): the boot checks (Docker, HEMB's unit, the
+speech bridge, restart policies, libvirt autostart and `libvirt-guests`), shares mounted and Docker ordered after
+them, the battery/UPS check, machines that answer nothing, the restart note in the activity log and the dashboard
+card. Still to do: `hemb service install` (R3), a per-app mount gate instead of ordering all of Docker, Proxmox VMs,
+and the hard-reset drill.
+
 - Services enabled at boot (Docker, HEMB's own service, the speech bridge) and a restart policy on every container.
 - VMs set to autostart (libvirt today, Proxmox in M6) and shut down cleanly on low battery (`libvirt-guests`).
 - **Mount-ready gate:** containers that use a network share wait until it is mounted (systemd automount or a
@@ -213,6 +219,9 @@ Assistant checks green; a media share mounts at boot before the apps start.
 ### S7: Discover speakers, TVs and Cast devices (Feb 15 – Feb 26)
 
 Goal: devices show up as players without a port sweep, only on the networks the person listed.
+
+Started early (Nov 20): `hemb devices` and the Devices tab, built on HA's own Discovered list
+([devices.md](devices.md)). Left: the home-network test, Music Assistant providers, the wizard.
 
 - mDNS and SSDP discovery (standard library), plus Cast and DLNA identification by asking the device.
 - A Devices list on the dashboard and in `hemb scan`.
