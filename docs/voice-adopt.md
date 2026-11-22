@@ -19,7 +19,7 @@ HEMB. This page is the plan and what's built so far.
 | Phase | What | State |
 |---|---|---|
 | 1. Adopt in place | `hemb voice adopt`: read the pipeline, connect the pieces where they run, keep the person's pipeline and agent | **built (this page)** |
-| 2. Rebuild piece by piece | move each piece onto a HEMB-installed one, one at a time, with the pipeline following | to do |
+| 2. Rebuild piece by piece | move each piece onto a HEMB-installed one, one at a time, with the pipeline following | step 1 built; isaac chose this path 2026-11-20 |
 | 3. Rebuild elsewhere | the same, onto a new server, from the snapshot | to do, after the home-network test (on hold) |
 
 ### Phase 1: adopt in place (built)
@@ -62,8 +62,13 @@ preferred, which on an existing setup like Awexa would have quietly replaced the
 
 Each piece moves on its own, with the assistant working between steps. Order, easiest and safest first:
 
-1. **Snapshot Home Assistant first**: a full backup through Home Assistant's own backup action before HEMB changes
-   anything (to confirm: the websocket/REST call and where HAOS keeps it).
+1. **Back up Home Assistant first** (built): before `hemb apply` first changes Home Assistant on a day, Home
+   Assistant backs itself up to its own disk through its backup integration (websocket `backup/generate` to the
+   local agent, tested against Home Assistant 2026.11.2 in a container). One a day at most, newest 3 of HEMB's
+   kept, other backups never touched; if it fails, apply changes nothing in Home Assistant. On by default:
+   `practices.ha_backup` ([practices.md](practices.md)). The backup isn't encrypted (Home Assistant's backups
+   hold its own secrets, the agent's key included) and stays on Home Assistant's disk; copying it off the machine
+   isn't covered yet. The HAOS local agent name (`hassio.local`) is still to confirm on a real HAOS.
 2. **Speech service** (built; isaac chose Parakeet first, 2026-11-20, with other engines swappable): the speech
    bridge now also runs as a container, `ghcr.io/bubbagum88/echo-stt` (`voice/Dockerfile`, published by
    `.github/workflows/voice.yml` after it transcribes and speaks in CI, also on an emulated Sandy Bridge CPU).
@@ -98,8 +103,20 @@ Each piece moves on its own, with the assistant working between steps. Order, ea
    - The config flow's form was checked on Home Assistant 2026.11.2; adding it with a real key wasn't tried here
      (no key, and the test container can't reach Anthropic). Agent options (instructions, model, web search) stay
      the person's, in Home Assistant.
-4. **Awexa package and instructions**: install `home-assistant/packages` into the HA config and keep it current
-   (a `file`/package verb), plus the plain-English instructions.
+4. **Home Assistant packages** (built; isaac chose "write to a folder you point it at", 2026-11-20): the packages
+   in `home-assistant/packages/` are built into hemb. In hemb.json, `home_assistant.config_dir` is Home Assistant's
+   config folder as HEMB's machine sees it (on Home Assistant OS: the Samba share add-on's `config` share, mounted
+   there), and `home_assistant.packages` names the packages to keep current (`["awexa", "awexa_memory",
+   "awexa_phones"]`, or `["*"]` for all, including the media thread's `hemb_media`). Apply copies only files that
+   differ (after the step 1 backup), asks Home Assistant to check its configuration, and reloads its YAML
+   (`homeassistant.reload_all`, no restart). If the check fails, every file is put back as it was and Home
+   Assistant's error is shown. HEMB never edits `configuration.yaml`: if it doesn't include the packages folder,
+   apply shows the two lines to add.
+   - Tested against Home Assistant 2026.11.2 in a container: all three Awexa packages loaded by reload alone (42
+     automations). The first try failed the check because `awexa_phones` needs the home's own
+     `awexa_contacts.yaml` beside `configuration.yaml`; the files were put back and the error named that file.
+   - The agent's plain-English instructions stay a by-hand paste into the agent's settings (Home Assistant keeps
+     them in the integration's options, which have no stable API to set them yet).
 5. **The Echo**: already connected through ESPHome; a rebuild re-links it from the snapshot's device list.
 6. **Home Assistant itself**: stays a HAOS VM (HEMB doesn't install Home Assistant). On a new server, restore the
    phase-2 backup into a new HAOS install, then run apply.

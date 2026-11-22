@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,5 +71,21 @@ func TestPractices(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(p); strings.Contains(string(b), "practices") {
 		t.Errorf("a default config grew a practices section:\n%s", b)
+	}
+}
+
+func TestHABackupPractice(t *testing.T) {
+	c := Default()
+	if !c.BackupHA() {
+		t.Fatal("on by default")
+	}
+	off := false
+	c.Practices = &Practices{HABackup: &off}
+	if c.BackupHA() {
+		t.Fatal("ha_backup false")
+	}
+	var p Practices
+	if err := json.Unmarshal([]byte(`{"ha_backup": false}`), &p); err != nil || p.HABackup == nil || *p.HABackup {
+		t.Fatalf("%+v %v", p, err)
 	}
 }
