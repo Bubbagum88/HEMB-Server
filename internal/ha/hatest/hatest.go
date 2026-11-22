@@ -29,6 +29,8 @@ type HA struct {
 	Calls     []string         // websocket command types, in order
 	Backups   []map[string]any // backup_id, name, date
 	BackupErr string           // when set, a backup fails with this reason
+	ConfigErr string           // when set, the configuration check fails with this error
+	Reloads   int              // homeassistant.reload_all calls
 	URL       string
 	next      int
 }
@@ -47,6 +49,19 @@ func Start(t *testing.T, h *HA) *HA {
 			h.Mu.Lock()
 			json.NewEncoder(w).Encode(h.Entries)
 			h.Mu.Unlock()
+		case r.URL.Path == "/api/config/core/check_config":
+			h.Mu.Lock()
+			if h.ConfigErr != "" {
+				json.NewEncoder(w).Encode(map[string]any{"result": "invalid", "errors": h.ConfigErr})
+			} else {
+				json.NewEncoder(w).Encode(map[string]any{"result": "valid", "errors": nil})
+			}
+			h.Mu.Unlock()
+		case r.URL.Path == "/api/services/homeassistant/reload_all":
+			h.Mu.Lock()
+			h.Reloads++
+			h.Mu.Unlock()
+			w.Write([]byte("[]"))
 		default:
 			w.WriteHeader(404)
 		}

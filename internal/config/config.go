@@ -41,6 +41,12 @@ type Config struct {
 type HomeAssistant struct {
 	URL       string `json:"url"`        // http://homeassistant.local:8123
 	TokenFile string `json:"token_file"` // long-lived access token (HA: Profile > Security); relative = beside hemb.json
+	// ConfigDir is Home Assistant's config folder as this machine sees it: a mounted Samba share of Home Assistant
+	// OS's config, or the folder a Home Assistant container keeps it in. Empty: HEMB can't write HA's files.
+	ConfigDir string `json:"config_dir,omitempty"`
+	// Packages are the Home Assistant packages HEMB installs into ConfigDir/packages and keeps current (names from
+	// home-assistant/packages, like "awexa"; "*" for all of them).
+	Packages []string `json:"packages,omitempty"`
 }
 
 // Home is what the person told setup about this home. HEMB never guesses these: it asks, and only scans
