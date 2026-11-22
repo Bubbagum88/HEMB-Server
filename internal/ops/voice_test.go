@@ -130,3 +130,54 @@ func TestApplyKeepsAnAdoptedPipeline(t *testing.T) {
 		t.Fatalf("renamed: %+v %v", s, f.Calls)
 	}
 }
+
+// The adopted agent comes through a rebuild: an Anthropic integration already in Home Assistant counts as linked
+// without HEMB holding its key, and when the agent's entity changed (Home Assistant set up again), the pipeline
+// gets the same integration's new agent; with no agent at all, apply says how to get it back.
+func TestAdoptedAgentThroughARebuild(t *testing.T) {
+	ctx := context.Background()
+	cfg, _, wy := setup(t, true)
+	f := hatest.Start(t, hatest.Awexa())
+	haHost, haPort, _ := net.SplitHostPort(strings.TrimPrefix(f.URL, "http://"))
+	cfg.HA.URL = f.URL
+	cfg.Components[0] = config.Instance{ID: "home-assistant", Host: haHost, Vars: map[string]string{"port": haPort}}
+	cfg.Components = append(cfg.Components, config.Instance{ID: "anthropic"})
+	cfg.Voice = &config.Voice{Want: "cloud-ok", Adopted: &config.AdoptedPipeline{Name: "Awexa", Agent: "conversation.claude",
+		AgentPlatform: "anthropic", Preferred: true}}
+	run := func() []StepResult {
+		return Apply(ctx, plan(t, cfg, wy), verbs.New(ha.New(f.URL, hatest.Token), t.TempDir(), false), nil)
+	}
+
+	res := run()
+	var link *StepResult
+	for i := range res {
+		if strings.Contains(res[i].Label, "agent (anthropic)") {
+			link = &res[i]
+		}
+	}
+	if link == nil || link.Outcome.Status != verbs.Done || !strings.Contains(link.Outcome.Detail, "doesn't need its key") {
+		t.Fatalf("agent link: %+v\n%+v", link, res)
+	}
+
+	// Home Assistant set up again: the integration's agent has a new entity id
+	f.Mu.Lock()
+	for _, e := range f.Entities {
+		if e["entity_id"] == "conversation.claude" {
+			e["entity_id"] = "conversation.claude_conversation"
+		}
+	}
+	f.Mu.Unlock()
+	if s := voiceStep(run()); s == nil || s.Outcome.Status != verbs.Done || f.Pipeline("Awexa")["conversation_engine"] != "conversation.claude_conversation" {
+		t.Fatalf("new agent entity: %+v %v", s, f.Pipeline("Awexa"))
+	}
+
+	// no Anthropic agent at all: the pipeline is left alone
+	f.Mu.Lock()
+	f.Entities = f.Entities[:2]
+	f.Calls = nil
+	f.Mu.Unlock()
+	s := voiceStep(run())
+	if s == nil || s.Outcome.Status != verbs.Manual || !strings.Contains(s.Outcome.Text, "hemb options anthropic") || f.Changed() {
+		t.Fatalf("no agent: %+v %v", s, f.Calls)
+	}
+}

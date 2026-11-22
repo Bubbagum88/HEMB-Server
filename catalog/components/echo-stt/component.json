@@ -42,6 +42,9 @@
     "verb": "test",
     "probe": "wyoming"
   },
+  "boot_units": [
+    "echo-stt-bridge"
+  ],
   "settings": {
     "note": "Engine, voices and language are HEMB options (hemb options echo-stt, then apply). Container: mishearing fixes in {data_dir}/echo-stt/config/fixes.txt. The systemd bridge: /etc/echo-stt.conf on its machine; logs: journalctl -u echo-stt-bridge"
   },

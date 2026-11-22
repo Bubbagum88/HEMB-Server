@@ -135,6 +135,11 @@ pipeline `HEMB voice` through the websocket API and makes it preferred (a pipeli
 alone). Home Assistant's Wyoming setup doesn't refuse a service it already has, so the `ha-integration` step for
 `wyoming` checks first: HA names the entry after the service, so HEMB asks the service its name.
 
+**Machines** (`machines`, optional): notes about the other machines apps run on, by the host written in the
+components: `name` (what the family calls it) and `power_on` (how to turn it back on when it doesn't come back by
+itself after a power cut). The power-cut check shows them when none of a machine's apps answer
+([power-cut-recovery.md](power-cut-recovery.md)).
+
 `install: true` means "HEMB installs it on this machine". Everything else already exists somewhere; HEMB connects
 to it. `ports` moves an endpoint when the default is taken.
 

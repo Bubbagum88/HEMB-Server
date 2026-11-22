@@ -85,10 +85,19 @@ Each piece moves on its own, with the assistant working between steps. Order, ea
    container (`PIPER_VOICES`, `PIPER_EXTRA` in its environment, not yet HEMB options), and the first container
    publish needs isaac to make the `echo-stt` package public once on GitHub (Packages > echo-stt > Package
    settings > Change visibility), or Docker on the laptop can't pull it without a login.
-3. **Agent as a catalog piece**: an `anthropic` link (Home Assistant's own integration, added through its config
-   flow) with the API key as a `type: secret` option the person types once, so a rebuilt Home Assistant gets the
-   same agent without hand setup. Fields and the "Assist only" tool-set setting are to confirm against HA's
-   integration before writing the manifest. Agent options (prompt, web search) stay the person's.
+3. **Agent as a catalog piece** (built): a new `anthropic` component and a Home Assistant need `agent`
+   (protocol `anthropic`) linked through Home Assistant's own Anthropic integration, with the API key as a
+   `type: secret` option (`hemb options anthropic`), so a rebuilt Home Assistant gets the same agent without hand
+   setup. Home Assistant's setup makes the agent with only the Assist tools, which is what voice satellites need.
+   - `hemb voice adopt` connects it when the adopted agent comes from that integration. HEMB doesn't need the key
+     while Home Assistant already has the integration: an `ha-integration` link whose key HEMB was never given
+     counts as done when Home Assistant has an entry for that integration.
+   - When Home Assistant is set up again, the agent's entity id can change (`conversation.claude_conversation`).
+     Apply then puts the same integration's current agent in the adopted pipeline; with no agent at all it leaves
+     the pipeline alone and says how to get it back.
+   - The config flow's form was checked on Home Assistant 2026.11.2; adding it with a real key wasn't tried here
+     (no key, and the test container can't reach Anthropic). Agent options (instructions, model, web search) stay
+     the person's, in Home Assistant.
 4. **Awexa package and instructions**: install `home-assistant/packages` into the HA config and keep it current
    (a `file`/package verb), plus the plain-English instructions.
 5. **The Echo**: already connected through ESPHome; a rebuild re-links it from the snapshot's device list.

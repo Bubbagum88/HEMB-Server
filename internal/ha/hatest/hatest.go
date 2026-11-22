@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -27,8 +28,14 @@ type HA struct {
 	Pipelines []map[string]any
 	Preferred string
 	Calls     []string // websocket command types, in order
-	URL       string
-	next      int
+	// Flows are discovered cards (config_entries/flow/progress items: flow_id, handler, step_id, context).
+	// Finishing one with an empty form turns it into an entry titled by its context name, unless Pairing
+	// names it: then HA answers with that error, the way a TV that wasn't accepted does.
+	Flows   []map[string]any
+	Pairing map[string]string // flow_id -> error key
+	Ignored []string          // flow_ids ignored
+	URL     string
+	next    int
 }
 
 // Start runs the fake until the test ends.
@@ -41,6 +48,8 @@ func Start(t *testing.T, h *HA) *HA {
 			w.WriteHeader(401)
 		case r.URL.Path == "/api/":
 			json.NewEncoder(w).Encode(map[string]string{"message": "API running."})
+		case strings.HasPrefix(r.URL.Path, "/api/config/config_entries/flow/"):
+			h.serveFlow(w, r, strings.TrimPrefix(r.URL.Path, "/api/config/config_entries/flow/"))
 		case r.URL.Path == "/api/config/config_entries/entry":
 			h.Mu.Lock()
 			json.NewEncoder(w).Encode(h.Entries)
@@ -157,10 +166,67 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			ok(nil)
 		case "config/entity_registry/list":
 			ok(h.Entities)
+		case "config_entries/flow/progress":
+			if h.Flows == nil {
+				ok([]any{})
+			} else {
+				ok(h.Flows)
+			}
+		case "config_entries/ignore_flow":
+			id, _ := m["flow_id"].(string)
+			h.Ignored = append(h.Ignored, id)
+			h.dropFlow(id)
+			ok(nil)
 		default:
 			send(map[string]any{"id": id, "type": "result", "success": false, "error": map[string]string{"code": "unknown_command", "message": "Unknown command."}})
 		}
 		h.Mu.Unlock()
+	}
+}
+
+// serveFlow answers GET (the card's current step) and POST (submit it) for one discovered flow.
+func (h *HA) serveFlow(w http.ResponseWriter, r *http.Request, id string) {
+	h.Mu.Lock()
+	defer h.Mu.Unlock()
+	var flow map[string]any
+	for _, f := range h.Flows {
+		if f["flow_id"] == id {
+			flow = f
+		}
+	}
+	if flow == nil {
+		w.WriteHeader(404)
+		return
+	}
+	form := map[string]any{"type": "form", "flow_id": id, "handler": flow["handler"], "step_id": flow["step_id"], "data_schema": []any{}}
+	switch r.Method {
+	case "GET":
+		json.NewEncoder(w).Encode(form)
+	case "POST":
+		if e := h.Pairing[id]; e != "" {
+			form["errors"] = map[string]string{"base": e}
+			json.NewEncoder(w).Encode(form)
+			return
+		}
+		ctx, _ := flow["context"].(map[string]any)
+		ph, _ := ctx["title_placeholders"].(map[string]any)
+		title, _ := ph["name"].(string)
+		h.next++
+		entryID := "entry" + strconv.Itoa(h.next)
+		h.Entries = append(h.Entries, map[string]any{"entry_id": entryID, "domain": flow["handler"], "title": title, "state": "loaded"})
+		h.dropFlow(id)
+		json.NewEncoder(w).Encode(map[string]any{"type": "create_entry", "flow_id": id, "title": title})
+	case "DELETE":
+		h.dropFlow(id)
+	}
+}
+
+func (h *HA) dropFlow(id string) {
+	for i, f := range h.Flows {
+		if f["flow_id"] == id {
+			h.Flows = append(h.Flows[:i], h.Flows[i+1:]...)
+			return
+		}
 	}
 }
 
