@@ -1,0 +1,155 @@
+# HEMB media and kitchen phrases for Home Assistant's voice assistant (Assist).
+#
+# Adds sentences Home Assistant doesn't have built in, using only native integrations (Jellyfin, Music
+# Assistant, Mealie) and no passwords or keys of its own:
+#   "play the movie Up on the TV"        Jellyfin: searches the TV's Jellyfin app and plays the first movie found
+#   "play the audiobook Dune"            Music Assistant + Audiobookshelf: resumes where you left off
+#   "what's for dinner"                  Mealie: reads today's meal plan
+# "play Rumours in the kitchen" and "add milk to the shopping list" are built into Home Assistant already; they
+# work once Music Assistant's players and Mealie's lists are shared with Assist (HEMB does that).
+#
+# Every entity is found by integration, so nothing here names your devices. A missing integration only makes
+# its sentence answer that it isn't set up. See docs/ha-integrations.md.
+
+automation:
+  - id: hemb_play_movie
+    alias: "HEMB – Play a movie from Jellyfin"
+    description: "Searches Jellyfin from the TV's Jellyfin app and plays the movie there."
+    mode: single
+    triggers:
+      - trigger: conversation
+        command:
+          - "(play|put on|watch) [the] (movie|film) {movie} (on|in) [the] {where}"
+          - "(play|put on|watch) [the] (movie|film) {movie}"
+    actions:
+      - variables:
+          movie: "{{ trigger.slots.movie | trim }}"
+          where: "{{ (trigger.slots.where | default('')) | lower | trim }}"
+          # Jellyfin makes one media player per open Jellyfin app (a session); only open ones that can be
+          # searched and told what to play count (supported features SEARCH_MEDIA 4194304 and PLAY_MEDIA 512)
+          players: >-
+            {% set ns = namespace(out=[]) %}
+            {% for p in integration_entities('jellyfin') | select('match', 'media_player\.')
+                 | reject('is_state', ['unavailable', 'unknown', 'off']) %}
+              {% set f = state_attr(p, 'supported_features') | int(0) %}
+              {% if f | bitwise_and(4194304) and f | bitwise_and(512) %}{% set ns.out = ns.out + [p] %}{% endif %}
+            {% endfor %}
+            {{ ns.out }}
+          player: >-
+            {% set ns = namespace(p='') %}
+            {% for p in players %}
+              {% if not ns.p and where and where in (state_attr(p, 'friendly_name') or p) | lower %}{% set ns.p = p %}{% endif %}
+            {% endfor %}
+            {{ ns.p if ns.p else (players[0] if players | count == 1 else '') }}
+      - if: "{{ player == '' }}"
+        then:
+          - set_conversation_response: >-
+              {% if players | count == 0 %}I can't see a Jellyfin app I can control. Open the Jellyfin app on the TV, then ask again.
+              {% else %}Which screen? Say the name of the one you want, like on the living room TV.{% endif %}
+          - stop: "no Jellyfin player"
+      - action: media_player.search_media
+        target:
+          entity_id: "{{ player }}"
+        data:
+          search_query: "{{ movie }}"
+          media_filter_classes: [movie]
+        response_variable: found
+        continue_on_error: true
+      # the answer is keyed by player and holds media items (objects): pick the first movie's id and title here,
+      # in one template each, because a variable can't keep the objects themselves
+      - variables:
+          hit_id: >-
+            {% set r = found[player] if found is defined and found is mapping and player in found else none %}
+            {% set items = (r.result if r is not none and r.result is defined else []) | list %}
+            {% set movies = items | selectattr('media_class', 'eq', 'movie') | list %}
+            {{ (movies or items)[0].media_content_id if (movies or items) else '' }}
+          hit_title: >-
+            {% set r = found[player] if found is defined and found is mapping and player in found else none %}
+            {% set items = (r.result if r is not none and r.result is defined else []) | list %}
+            {% set movies = items | selectattr('media_class', 'eq', 'movie') | list %}
+            {{ (movies or items)[0].title if (movies or items) else movie }}
+      - if: "{{ hit_id == '' }}"
+        then:
+          - set_conversation_response: "I couldn't find a movie called {{ movie }} in Jellyfin."
+          - stop: "not found"
+      - action: media_player.play_media
+        target:
+          entity_id: "{{ player }}"
+        data:
+          media_content_id: "{{ hit_id }}"
+          media_content_type: movie
+      - set_conversation_response: "Playing {{ hit_title }} on {{ state_attr(player, 'friendly_name') or 'the TV' }}."
+
+  - id: hemb_play_audiobook
+    alias: "HEMB – Play an audiobook"
+    description: "Plays an Audiobookshelf book through Music Assistant, where you left off."
+    mode: single
+    triggers:
+      - trigger: conversation
+        command:
+          - "(play|read|continue|resume) [the] [audio]book {book} (on|in) [the] {where}"
+          - "(play|read|continue|resume) [the] [audio]book {book}"
+    actions:
+      - variables:
+          book: "{{ trigger.slots.book | trim }}"
+          where: "{{ (trigger.slots.where | default('')) | lower | trim }}"
+          players: "{{ integration_entities('music_assistant') | select('match', 'media_player\\.') | list }}"
+          # the speaker named, else a Music Assistant player in the room that heard the request
+          here: "{{ area_entities(area_id(trigger.device_id)) if trigger.device_id else [] }}"
+          player: >-
+            {% set ns = namespace(p='') %}
+            {% for p in players %}
+              {% if not ns.p and where and (where in (state_attr(p, 'friendly_name') or p) | lower or where == (area_name(p) or '') | lower) %}{% set ns.p = p %}{% endif %}
+            {% endfor %}
+            {% if not ns.p and not where %}{% set ns.p = (players | select('in', here) | list + ['']) | first %}{% endif %}
+            {{ ns.p }}
+      - if: "{{ player == '' }}"
+        then:
+          - set_conversation_response: >-
+              {% if players | count == 0 %}Music Assistant isn't set up with any speakers yet.
+              {% else %}Which speaker? Say it like: play the audiobook {{ book }} in the kitchen.{% endif %}
+          - stop: "no player"
+      - action: music_assistant.play_media
+        target:
+          entity_id: "{{ player }}"
+        data:
+          media_id: "{{ book }}"
+          media_type: audiobook
+        continue_on_error: true
+      - set_conversation_response: "Playing {{ book }} on {{ state_attr(player, 'friendly_name') or 'that speaker' }}."
+
+  - id: hemb_whats_for_dinner
+    alias: "HEMB – What's for dinner"
+    description: "Reads today's Mealie meal plan for a meal."
+    mode: single
+    triggers:
+      - trigger: conversation
+        command:
+          - "what's for {meal} [today|tonight]"
+          - "what is for {meal} [today|tonight]"
+          - "what are we having for {meal} [today|tonight]"
+          - "what's on the menu [for {meal}] [today|tonight]"
+    actions:
+      - variables:
+          meal: "{{ (trigger.slots.meal | default('dinner')) | lower | regex_replace('[^a-z]', '') }}"
+          # Mealie makes one calendar per meal type (breakfast, lunch, dinner, side, dessert, drink, snack)
+          calendar: >-
+            {{ (integration_entities('mealie') | select('match', 'calendar\..*' ~ meal) | list + ['']) | first }}
+      - if: "{{ calendar == '' }}"
+        then:
+          - set_conversation_response: >-
+              {% if integration_entities('mealie') | count == 0 %}Mealie isn't connected to Home Assistant yet.
+              {% else %}I only know the meal plan for breakfast, lunch, dinner, sides, dessert, drinks and snacks.{% endif %}
+          - stop: "no calendar"
+      - action: calendar.get_events
+        target:
+          entity_id: "{{ calendar }}"
+        data:
+          start_date_time: "{{ today_at('00:00') }}"
+          end_date_time: "{{ today_at('00:00') + timedelta(days=1) }}"
+        response_variable: plan
+      - set_conversation_response: >-
+          {% set names = plan[calendar].events | map(attribute='summary') | list %}
+          {% if names | count == 0 %}Nothing is planned for {{ meal }} today.
+          {% elif names | count == 1 %}For {{ meal }} today: {{ names[0] }}.
+          {% else %}For {{ meal }} today: {{ names[:-1] | join(', ') }} and {{ names[-1] }}.{% endif %}

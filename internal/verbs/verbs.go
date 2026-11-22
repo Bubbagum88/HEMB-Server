@@ -1,4 +1,4 @@
-// Package verbs runs steps: the nine actions every install and link is built from. A step that can't
+// Package verbs runs steps: the ten actions every install and link is built from. A step that can't
 // be done automatically becomes a "needs you" step (plain instructions plus the settings page to open),
 // never a silent failure.
 package verbs
@@ -65,6 +65,7 @@ type Runner struct {
 
 type session struct {
 	token string
+	kept  map[string]string // fields of the sign-in answer named by login.session.keep
 	at    time.Time
 }
 
@@ -358,6 +359,9 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		}
 		return Outcome{Status: Done, Detail: msg}
 
+	case "ha-expose":
+		return r.haExpose(ctx, s, vars["ha_url"])
+
 	case "wait-for", "test":
 		t := r.Target(s, vars)
 		if r.DryRun {
@@ -523,4 +527,46 @@ func (r *Runner) wyomingAlreadyAdded(ctx context.Context, data map[string]any) (
 		}
 	}
 	return false, ""
+}
+
+// haExpose shares an integration's entities (its media players, to-do lists...) with Home Assistant's own voice
+// assistant, so Assist can act on them: "play Rumours in the kitchen" needs Music Assistant's players exposed.
+// Check-first: only entities not exposed yet are changed.
+func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Outcome {
+	kinds := strings.Join(s.Expose, ", ")
+	manual := func(why string) Outcome {
+		return Outcome{Status: Manual, Detail: why, URL: haURL + "/config/voice-assistants/expose",
+			Text: fmt.Sprintf("In Home Assistant: Settings > Voice assistants > Expose > Expose entities, and add the %s entities from the %s integration.", kinds, s.Domain)}
+	}
+	if r.DryRun {
+		return Outcome{Status: Planned, Detail: fmt.Sprintf("share %s's %s entities with Assist", s.Domain, kinds)}
+	}
+	if !r.HA.HasToken() {
+		return manual("HEMB has no Home Assistant token, so this is done by hand")
+	}
+	ws, err := r.HA.Dial(ctx)
+	if err != nil {
+		return Outcome{Status: Failed, Detail: err.Error()}
+	}
+	defer ws.Close()
+	var ids []string
+	for _, k := range s.Expose {
+		got, err := ws.IntegrationEntities(ctx, s.Domain, k)
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		ids = append(ids, got...)
+	}
+	if len(ids) == 0 {
+		return Outcome{Status: Manual, Detail: fmt.Sprintf("%s has no %s entities in Home Assistant yet", s.Domain, kinds),
+			Text: fmt.Sprintf("Nothing to share yet: %s hasn't made any %s entities. Add them in that program (for Music Assistant: its players), then run apply again.", s.Domain, kinds)}
+	}
+	changed, err := ws.EnsureExposed(ctx, ha.Assist, ids)
+	if err != nil {
+		return Outcome{Status: Failed, Detail: err.Error()}
+	}
+	if len(changed) == 0 {
+		return Outcome{Status: Done, Detail: fmt.Sprintf("already shared with Assist: %d %s entities", len(ids), kinds)}
+	}
+	return Outcome{Status: Done, Detail: "shared with Assist: " + strings.Join(changed, ", ")}
 }

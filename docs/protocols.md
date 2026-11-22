@@ -61,7 +61,7 @@ the config, like `ha-token`.
 | **Mopidy** | 6680 HTTP, 6600 MPD (extension) | JSON-RPC 2.0: `POST /mopidy/rpc`, WebSocket `/mopidy/ws` | none; **listens on localhost only by default** (`http/hostname`) | `core.describe` / `core.playback.get_state` | mDNS `_mopidy-http._tcp` | through MPD (`mpd`) |
 | **MPD** | 6600 | MPD text protocol | optional password command | greeting line *(to confirm)* | mDNS `_mpd._tcp` *(to confirm)* | `mpd` |
 | **Snapcast** | 1704 audio, 1705 control, 1780 web/JSON-RPC | JSON-RPC 2.0 | none | `Server.GetRPCVersion` / `Server.GetStatus` on 1705 or `POST :1780/jsonrpc` | mDNS `_snapcast._tcp` *(to confirm)* | `snapcast` |
-| **Audiobookshelf** (audiobooks, podcasts) | 13378 (Docker maps to container 80) | REST `/api`, Socket.io | `Authorization: Bearer <token>` (user token or API key) | `GET /ping` *(to confirm body)*. Native installs listen on localhost only by default. | none | none built in |
+| **Audiobookshelf** (audiobooks, podcasts) | 13378 (Docker maps to container 80) | REST `/api`, Socket.io. First run (checked against 2.38): `GET /status` says `isInit`; `POST /init` `{newRoot: {username, password}}` makes the root user (500 once it exists); `POST /login` `{username, password}` answers `user.accessToken` and `user.id`; `POST /api/api-keys` `{name, userId, isActive}` answers `apiKey.apiKey` once (2.26+), `GET /api/api-keys` lists `apiKeys` without it; `GET/POST /api/libraries` `{name, folders: [{fullPath}], mediaType: book/podcast}` | `Authorization: Bearer <token>` (API key, or a session's access token) | `GET /ping` answers `{"success":true}`. Native installs listen on localhost only by default. | none | none built in; through Music Assistant (Audiobookshelf provider) |
 
 ### Media automation (requests, downloads)
 
@@ -80,7 +80,7 @@ the config, like `ha-token`.
 | Program | Ports | API | Auth | No-login identify / check | HA integration |
 |---|---|---|---|---|---|
 | **Mealie** | 9000 (UI and API on one port since v1; older installs had 3000 + 9000) | REST `/api` (OpenAPI at `/docs`) | `Authorization: Bearer <long-lived token>` (Profile → API Tokens). First start makes an admin `changeme@example.com` / `MyPassword` (only when there are no users; not settable by env, the `_DEFAULT_*` settings are internal). Sign-in `POST /api/auth/token`, **form** fields `username`, `password` → `access_token`. Tokens: listed in `GET /api/users/self` → `tokens` (name, id; never the value); `POST /api/users/api-tokens` `{"name"}` → `token` (shown only here, lasts 5 years); `DELETE /api/users/api-tokens/{id}`. Password: `PUT /api/users/password` `{"current_password", "new_password"}` | `GET /api/app/about` → `version` (no login); `GET /api/app/about/startup-info` → `is_first_login` (true while the first-start email still exists) | `mealie`: `host` (URL), `api_token`, `verify_ssl`; needs Mealie v3.2.0 or newer. Profile page for tokens `/user/profile/api-tokens` *(to confirm)* |
-| **Tandoor** | 8080 | REST `/api` | token | *(to research)* | none |
+| **Tandoor** | 8080 | REST `/api` | token | *(to research)* | none; Tandoor pushes its shopping list to an HA to-do list itself (its Home Assistant connector: HA URL with `/api`, a long-lived token, the to-do entity id) |
 | **Radicale** | 5232 | CalDAV/CardDAV | htpasswd basic auth (bcrypt file; HEMB writes it from a one-off `httpd:2.4-alpine` container) | `GET /.web/` page says Radicale | `caldav` |
 | **Baïkal** | 80 | CalDAV/CardDAV | digest/basic | *(to research)* | `caldav` |
 

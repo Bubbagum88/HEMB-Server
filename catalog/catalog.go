@@ -102,7 +102,11 @@ type Session struct {
 	Path   string `json:"path"`             // the sign-in call, from the program's root (/Users/AuthenticateByName)
 	Body   string `json:"body"`             // JSON, or form fields (a=b&c=d); {secret:consumer.<option>} for the password
 	Header string `json:"header,omitempty"` // the login header's value for the sign-in itself (Jellyfin: the client's name)
-	Token  string `json:"token"`            // the answer's field holding the token (AccessToken)
+	Token  string `json:"token"`            // the answer's field holding the token (AccessToken; user.accessToken for a nested one)
+
+	// Keep names fields of the sign-in answer that later calls need, as {session.<name>} (Audiobookshelf's API
+	// keys belong to a user: "keep": {"user_id": "user.id"}). Dotted paths reach into nested objects.
+	Keep map[string]string `json:"keep,omitempty"`
 
 	// TokenHeader is the header a session token goes in when the program wants it somewhere other than the login
 	// header (Immich: API keys in x-api-key, session tokens in x-immich-session-token). Sent as is, no format.
@@ -335,7 +339,8 @@ type Step struct {
 	Body    string            `json:"body,omitempty"`    // http
 	Expect  int               `json:"expect,omitempty"`  // http: status wanted (default: any 2xx)
 	Already int               `json:"already,omitempty"` // http: the status a program answers when it's done already (Music Assistant's first-admin call: 409)
-	Domain  string            `json:"domain,omitempty"`  // ha-integration, probe ha-entry
+	Domain  string            `json:"domain,omitempty"`  // ha-integration, ha-expose (the integration), probe ha-entry
+	Expose  []string          `json:"expose,omitempty"`  // ha-expose: entity domains to share with Assist (media_player, todo, calendar)
 	Data    map[string]string `json:"data,omitempty"`    // ha-integration form fields
 	Probe   string            `json:"probe,omitempty"`   // test/wait-for/check: tcp, http, wyoming, mqtt, ha, ha-entry
 	Host    string            `json:"host,omitempty"`    // probe target (default {host})
@@ -552,7 +557,7 @@ func (cat *Catalog) Providers(kind, protocol string) []Component {
 }
 
 var Verbs = map[string]bool{"install": true, "template": true, "run": true, "http": true, "ha-integration": true,
-	"wait-for": true, "test": true, "manual": true, "api-ensure": true}
+	"ha-expose": true, "wait-for": true, "test": true, "manual": true, "api-ensure": true}
 
 var Probes = map[string]bool{"tcp": true, "http": true, "wyoming": true, "mqtt": true, "esphome": true, "ha": true, "ha-entry": true}
 
@@ -579,6 +584,9 @@ func (cat *Catalog) Validate() []error {
 		}
 		if s.Verb == "ha-integration" && s.Domain == "" {
 			bad(c, "%s: ha-integration without domain", where)
+		}
+		if (s.Verb == "ha-expose") != (len(s.Expose) > 0) || (s.Verb == "ha-expose" && s.Domain == "") {
+			bad(c, "%s: ha-expose needs a domain (the integration) and expose (entity domains); expose is only for ha-expose", where)
 		}
 		if s.Verb == "api-ensure" {
 			if !strings.HasPrefix(s.Collection, "/") || len(s.Match) == 0 {

@@ -10,14 +10,35 @@ to open), **None** (not in the catalog yet).
 
 ## Summary
 
-| Area | Auto today | Manual today | Missing |
+Built 2026-11-20 (the first five steps of the order in section 6):
+
+| Area | Auto | Manual | Still missing |
 |---|---|---|---|
+<<<<<<< HEAD
+| Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | |
+| Music by voice | Wyoming entries, the voice pipeline, MA in HA, Jellyfin and Audiobookshelf in MA, **MA players shared with Assist** (`ha-expose`) | MA's HA player provider (HEMB doesn't hand its HA token to MA); the MA sign-in during the HA flow | spoken test; devices adopted into the pipeline |
+| Movies by voice | **"play the movie Up on the living room TV"** (`hemb_media.yaml`) | open the Jellyfin app on the TV first | |
+| Casting | | **help topic `casting`** (`hemb devices add all` or the Devices tab, HA's Discovered card, MA's Chromecast provider) | |
+| Audiobooks | **ABS root user, `HEMB` API key, Audiobooks and Podcasts libraries**; ABS in MA; **"play the audiobook Dune in the kitchen"** | | "resume whatever I was listening to" (MA's last-played order is unreliable for ABS) |
+| Recipes, Mealie | install, HEMB token, HA `mealie` integration, **lists and meal-plan calendars shared with Assist**; **"what's for dinner"** | Mealie's own first-run account | |
+| Recipes, Tandoor | install | first admin user; **its Home Assistant connector, with exact steps** | |
+
+The phrases are a Home Assistant package, [`home-assistant/packages/hemb_media.yaml`](../home-assistant/packages/hemb_media.yaml):
+automations with conversation triggers that find every entity by integration (`integration_entities`), so nothing
+in it names a device, and no keys or passwords are in it. It is built into hemb with the other packages: add
+`"hemb_media"` to `home_assistant.packages` in hemb.json (or use `["*"]`) and apply installs it, checks Home
+Assistant's configuration and reloads ([voice-adopt.md](voice-adopt.md), step 4). Tested against Home Assistant 2026.11 in Docker: the movie phrase with a real Jellyfin 12.4 (search and play
+sent to the TV's session), the dinner phrase with a calendar, the not-set-up answers for all three. The audiobook
+phrase is a single `music_assistant.play_media` call (`media_type: audiobook`) and is untested until Music Assistant
+runs here (its image is on ghcr.io, which this test environment can't pull).
+=======
 | Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | voice phrases for video ("play X on the TV"); check that sessions show up |
 | Music by voice | Wyoming STT/TTS/wake entries, the `HEMB voice` pipeline (preferred), MA in HA, Jellyfin in MA | MA's HA player provider; the MA sign-in during the HA flow | exposing MA players to Assist; spoken test; devices adopted into the pipeline |
 | Casting | `hemb devices` / Devices tab adds HA's discovered Cast, DLNA, Sonos and TV cards | TVs that need a PIN or an on-screen OK | test on the real home network; enabling MA player providers ([devices.md](devices.md)) |
 | Audiobooks | Audiobookshelf in MA (once HEMB has an ABS API key) | ABS first run (root user, libraries) and its API key | ABS key bootstrap; "resume my book" by voice |
 | Recipes, Mealie | Mealie install, HEMB token, HA `mealie` integration | Mealie's own first-run account | voice phrases ("what's for dinner", "add milk") |
 | Recipes, Tandoor | Install only | First admin user | HA link: Tandoor's own Home Assistant connector (shopping list to an HA to-do) |
+>>>>>>> origin/main
 
 ## 1. Jellyfin
 
@@ -117,18 +138,19 @@ to-do entity id (`todo.shopping`). Meal plans and recipes are not exposed to HA.
 **Missing:** a `manual` link for the connector (Tandoor has no login in the manifest yet, so `api-ensure` would need
 one first). A dedicated HA user or token for Tandoor is safer than HEMB's own.
 
-## 6. Proposed order (one app at a time)
+## 6. Order (one app at a time)
 
-Each step is small and goes through the existing verbs and help topics; no new wrappers.
+Each step goes through the existing verbs and help topics; no new wrappers.
 
-1. **Music Assistant + voice**: expose MA players to Assist, turn the MA→HA player provider into Auto if MA's API
-   allows it, help topic for the built-in "play" phrases. This makes "play music" work end to end.
-2. **Audiobookshelf**: API key and libraries by API after the person makes the root user; then test "resume my book"
-   on the Echo before writing a sentence.
-3. **Mealie**: help topic and optional Awexa sentences for meal plan and shopping list; expose the to-do list.
-4. **Jellyfin video by voice**: help topic plus a sentence/script for "play *film* on the TV".
-5. **Tandoor**: manual connector step with exact fields.
-6. **Casting**: help topic now; discovery and the `cast` flow in roadmap S7.
+1. **Music Assistant + voice**: done. `ha-expose` shares MA's players with Assist; help topic `voice-media`.
+2. **Audiobookshelf**: done. First run, API key and libraries by API; audiobook phrase. Left: "resume my book"
+   without naming it, after testing on the Echo.
+3. **Mealie**: done. Lists and calendars shared with Assist; dinner phrase.
+4. **Jellyfin video by voice**: done. Movie phrase (movies only; shows and episodes could follow the same way).
+5. **Tandoor**: done as a manual link with exact fields (HEMB has no Tandoor login to automate it with).
+6. **Casting**: done. Help topic, pointing at `hemb devices add all` and the Devices tab ([devices.md](devices.md)).
+
+Sections 1 to 5 above describe the state before this work, kept for the reasoning; the summary table is current.
 
 Sources (read 2026-11-19): [MA voice control](https://www.music-assistant.io/integration/voice/),
 [MA voice-support](https://github.com/music-assistant/voice-support),

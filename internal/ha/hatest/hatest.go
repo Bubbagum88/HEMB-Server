@@ -27,11 +27,12 @@ type HA struct {
 	Entities  []map[string]any // entity_id, config_entry_id, platform, disabled_by
 	Pipelines []map[string]any
 	Preferred string
-	Calls     []string         // websocket command types, in order
-	Backups   []map[string]any // backup_id, name, date
-	BackupErr string           // when set, a backup fails with this reason
-	ConfigErr string           // when set, the configuration check fails with this error
-	Reloads   int              // homeassistant.reload_all calls
+	Calls     []string                   // websocket command types, in order
+	Backups   []map[string]any           // backup_id, name, date
+	BackupErr string                     // when set, a backup fails with this reason
+	ConfigErr string                     // when set, the configuration check fails with this error
+	Reloads   int                        // homeassistant.reload_all calls
+	Exposed   map[string]map[string]bool // entity_id -> assistant -> exposed (homeassistant/expose_entity)
 	// Flows are discovered cards (config_entries/flow/progress items: flow_id, handler, step_id, context).
 	// Finishing one with an empty form turns it into an entry titled by its context name, unless Pairing
 	// names it: then HA answers with that error, the way a TV that wasn't accepted does.
@@ -98,7 +99,8 @@ func (h *HA) Changed() bool {
 	defer h.Mu.Unlock()
 	for _, c := range h.Calls {
 		switch c {
-		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete", "backup/delete":
+		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete", "backup/delete",
+			"homeassistant/expose_entity":
 			return true
 		}
 	}
@@ -183,6 +185,8 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			ok(nil)
 		case "config/entity_registry/list":
 			ok(h.Entities)
+		case "homeassistant/expose_entity/list", "homeassistant/expose_entity":
+			h.expose(m, ok)
 		case "backup/agents/info":
 			ok(map[string]any{"agents": []map[string]any{{"agent_id": "backup.local", "name": "local"}}})
 		case "backup/info":
@@ -222,6 +226,31 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 		}
 		h.Mu.Unlock()
 	}
+}
+
+// expose answers the Assist exposure commands: list, and expose or unexpose entities for assistants.
+func (h *HA) expose(m map[string]any, ok func(any)) {
+	if h.Exposed == nil {
+		h.Exposed = map[string]map[string]bool{}
+	}
+	if m["type"] == "homeassistant/expose_entity/list" {
+		ok(map[string]any{"exposed_entities": h.Exposed})
+		return
+	}
+	should, _ := m["should_expose"].(bool)
+	ids, _ := m["entity_ids"].([]any)
+	as, _ := m["assistants"].([]any)
+	for _, id := range ids {
+		e, _ := id.(string)
+		if h.Exposed[e] == nil {
+			h.Exposed[e] = map[string]bool{}
+		}
+		for _, a := range as {
+			name, _ := a.(string)
+			h.Exposed[e][name] = should
+		}
+	}
+	ok(nil)
 }
 
 // serveFlow answers GET (the card's current step) and POST (submit it) for one discovered flow.

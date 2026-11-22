@@ -45,7 +45,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
 | `catalog/connections/<id>.json` | connection templates: one per type of connection, copied into every need they match ([docs/APP_STANDARD.md](docs/APP_STANDARD.md)) |
 | `internal/engine` | builds the plan: matches needs to providers, vars (option defaults, secrets), warnings |
-| `internal/verbs` | the nine step verbs (`apiensure.go`: the generic API verb); `install` writes compose files, overlays and the `.env` for secrets |
+| `internal/verbs` | the ten step verbs (`apiensure.go`: the generic API verb); `install` writes compose files, overlays and the `.env` for secrets |
 | `internal/probe`, `internal/scan` | protocol checks (http, line, wyoming, mqtt, esphome, ha) and the network scan |
 | `internal/config`, `internal/paths` | `hemb.json`, the `home` answers, secrets beside the config, OS-specific locations |
 | `internal/atomicfile` | every file HEMB writes goes through `atomicfile.Write` (temp file, fsync, rename), so a power cut never leaves a half-written secret, ledger or compose file |

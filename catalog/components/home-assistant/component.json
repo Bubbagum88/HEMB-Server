@@ -135,7 +135,7 @@
       "kind": "music",
       "protocol": "music-assistant",
       "optional": true,
-      "why": "Play music and radio by voice on any speaker",
+      "why": "Play music, radio and audiobooks by voice on any speaker (\"play Rumours in the kitchen\")",
       "link": [
         {
           "verb": "ha-integration",
@@ -144,6 +144,13 @@
             "url": "http://{provider.host}:{provider.port}"
           },
           "text": "In Home Assistant, add the Music Assistant integration with URL http://{provider.host}:{provider.port}. When it opens Music Assistant's sign-in page, sign in as {provider.opt.admin_user} with the password HEMB keeps in secrets/music-assistant.admin_password beside hemb.json (or your own Music Assistant account)."
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "music_assistant",
+          "expose": [
+            "media_player"
+          ]
         }
       ],
       "verify": {
@@ -187,6 +194,14 @@
             "host": "http://{provider.host}:{provider.port}",
             "api_token": "{secret:provider.login}"
           }
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "mealie",
+          "expose": [
+            "todo",
+            "calendar"
+          ]
         }
       ],
       "verify": {
@@ -641,6 +656,38 @@
       "steps": [
         "Pick Home Assistant for local commands only, or an AI agent for open questions.",
         "For an AI agent, open its options and give it only the Assist tool set: voice speakers aren't admins, and the admin-only set fails for them."
+      ]
+    },
+    {
+      "topic": "casting",
+      "where": "Settings > Devices & services > Discovered",
+      "url": "{ha_url}/config/integrations/dashboard/add?domain=cast",
+      "steps": [
+        "Quickest: run hemb devices add all, or use the dashboard's Devices tab; HEMB finishes the Cast cards Home Assistant found (and other speakers and TVs). Or by hand, as below.",
+        "Cast devices on the same network as Home Assistant show under Discovered as Google Cast: select Add and confirm the devices (this link starts it directly).",
+        "Each TV, speaker and speaker group becomes a media player you can use in dashboards, automations and by voice.",
+        "To send a Jellyfin movie to one: Media (left menu) > Jellyfin > pick the movie, then pick the Cast device as the player.",
+        "If nothing is found: Home Assistant and the device must share a network (across VLANs that needs an mDNS reflector on the router), and a Docker install of Home Assistant needs host networking."
+      ]
+    },
+    {
+      "topic": "voice-media",
+      "where": "Settings > Voice assistants > Expose",
+      "url": "{ha_url}/config/voice-assistants/expose",
+      "steps": [
+        "Assist can only play on speakers and lists it can see: HEMB shares Music Assistant's players and Mealie's shopping lists and meal-plan calendars here when it has a Home Assistant token. Check they're ticked.",
+        "Built in: \"play Rumours in the kitchen\", \"play the playlist Dinner on the den speaker\", \"pause\", \"next\", \"volume 30 percent\", \"add milk to the shopping list\".",
+        "With no speaker named, it plays in the room of the speaker you talked to, so give each speaker an area (Settings > Areas)."
+      ]
+    },
+    {
+      "topic": "voice-media",
+      "where": "HEMB's phrase package: packages/hemb_media.yaml in Home Assistant's config folder",
+      "steps": [
+        "\"Play the movie Up on the living room TV\": open the Jellyfin app on the TV first; Home Assistant can only play on a Jellyfin app that's open.",
+        "\"Play the audiobook Dune in the kitchen\": plays through Music Assistant and Audiobookshelf, carrying on from where you stopped.",
+        "\"What's for dinner\" (or breakfast, lunch): reads today's Mealie meal plan.",
+        "To install it, add \"hemb_media\" to home_assistant.packages in hemb.json (with home_assistant.config_dir set to Home Assistant's config folder), then run hemb apply: HEMB copies it, checks Home Assistant's configuration and reloads. configuration.yaml needs homeassistant: packages: !include_dir_named packages; apply shows the lines if it's missing."
       ]
     }
   ]

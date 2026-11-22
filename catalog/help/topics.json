@@ -62,6 +62,22 @@
       "words": ["transcode", "transcoding", "gpu", "graphics", "quick sync", "nvidia", "intel", "amd", "buffering", "stutter", "hardware acceleration"],
       "kinds": ["media-library"],
       "intro": "Two steps: HEMB passes the graphics device into the container, then the media server's own setting turns it on."
+    },
+    {
+      "id": "casting",
+      "title": "Cast to a TV or speaker (Chromecast, Google Nest)",
+      "area": "media",
+      "words": ["cast", "casting", "chromecast", "google", "nest", "google home", "tv", "speaker", "stream", "send to tv"],
+      "kinds": ["voice-hub", "music"],
+      "intro": "Home Assistant and Music Assistant find Cast devices on the network by themselves; you confirm them once, and they become players for voice, dashboards and music."
+    },
+    {
+      "id": "voice-media",
+      "title": "Play music, movies and audiobooks or ask for the meal plan by voice",
+      "area": "voice",
+      "words": ["play", "music", "movie", "film", "audiobook", "book", "podcast", "dinner", "recipe", "meal plan", "shopping list", "by voice", "assist", "jellyfin", "mealie"],
+      "kinds": ["voice-hub", "music"],
+      "intro": "Home Assistant understands \"play Rumours in the kitchen\" and \"add milk to the shopping list\" by itself once the players and lists are shared with Assist; HEMB's phrase package adds movies, audiobooks and the meal plan."
     }
   ]
 }
