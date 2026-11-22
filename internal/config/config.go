@@ -34,6 +34,9 @@ type Config struct {
 	Vars         map[string]string `json:"vars,omitempty"`      // extra values for templates
 	Practices    *Practices        `json:"practices,omitempty"` // optional server practices (practices.go); missing = safe defaults
 	Voice        *Voice            `json:"voice,omitempty"`     // the wizard's voice assistant answers (voice.go); missing = not asked yet
+	// Machines are notes about the other machines apps run on, by the host written in components (an address or
+	// a name), so a power-cut check can say which machine is off and how to turn it back on.
+	Machines map[string]Machine `json:"machines,omitempty"`
 
 	path string // the file it was loaded from (relative paths in it are relative to its folder)
 }
@@ -51,6 +54,14 @@ type Home struct {
 	Layout   string   `json:"layout,omitempty"`   // one network, several networks (VLANs, guest, IoT), not sure
 	Networks []string `json:"networks,omitempty"` // networks HEMB may look on, like 192.168.1.0/24
 	Devices  []string `json:"devices,omitempty"`  // what's in the home, in their terms
+}
+
+// Machine is what the family knows about one machine that HEMB can't read for itself.
+type Machine struct {
+	Name string `json:"name,omitempty"` // what they call it: "the laptop by the TV"
+	// PowerOn is how to turn it back on when it doesn't come back by itself after a power cut ("press its power
+	// button: it has no battery").
+	PowerOn string `json:"power_on,omitempty"`
 }
 
 // Instance is one component in this home: which one, and where it runs.

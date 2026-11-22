@@ -252,3 +252,40 @@ func TestGuardJobTurnsCrashIntoFailedStep(t *testing.T) {
 		t.Fatalf("results %+v, progress %+v", res, seen)
 	}
 }
+
+// After a restart the page says so once, and once the apps have had time, whether everything came back.
+func TestNoteRestart(t *testing.T) {
+	if _, err := os.Stat("/proc/sys/kernel/random/boot_id"); err != nil {
+		t.Skip("no boot ID on this system")
+	}
+	s := testServer(t)
+	cfg := config.Default().WithPath(s.ConfigPath)
+	settled := ops.Report{Recovery: &ops.Recovery{UpSec: 3600}}
+	s.noteRestart(cfg, settled) // first run: just remembers this boot
+	bootFile := filepath.Join(filepath.Dir(s.ConfigPath), "state", "boot.json")
+	if err := os.WriteFile(bootFile, []byte(`{"boot_id":"an-earlier-boot","reported":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	texts := func() string {
+		var out []string
+		for _, e := range events.Recent(10) {
+			out = append(out, e.Text)
+		}
+		return strings.Join(out, "\n")
+	}
+	down := ops.Report{Recovery: &ops.Recovery{UpSec: 60, Settling: true},
+		Nodes: []ops.NodeStatus{{Name: "Jellyfin", Local: true, Checked: true}}}
+	s.noteRestart(cfg, down)
+	if got := texts(); !strings.Contains(got, "started again") || strings.Contains(got, "still not back") {
+		t.Fatalf("while settling, only the restart is noted:\n%s", got)
+	}
+	down.Recovery.Settling = false
+	s.noteRestart(cfg, down)
+	if got := texts(); !strings.Contains(got, "still not back: Jellyfin") {
+		t.Fatalf("after settling:\n%s", got)
+	}
+	s.noteRestart(cfg, down)
+	if n := strings.Count(texts(), "still not back"); n != 1 {
+		t.Errorf("the summary is written once, got %d", n)
+	}
+}

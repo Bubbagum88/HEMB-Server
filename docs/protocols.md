@@ -180,6 +180,7 @@ HA's default.
 | `radarr` | `url` (default `http://127.0.0.1:7878`), `api_key` (optional: without it HA looks for Radarr on the network), `verify_ssl` |
 | `qbittorrent` | `url`, `username`, `password`, `verify_ssl` (default true) |
 | `caldav` | `url`, `username`, `password` (default ""), `verify_ssl` (default true) |
+| `anthropic` | `api_key` only (checked on 2026.11.2: a wrong or unreachable key answers `cannot_connect` or `authentication_error`); the entry is titled `Claude` and makes a `Claude conversation` agent limited to the Assist tools (`llm_hass_api: [assist]`), plus a `Claude AI Task` |
 | `jellyfin` | `url`, `username`, `password` |
 | `mealie` | `host` (a URL), `api_token`, `verify_ssl`; Mealie v3.2.0 or newer |
 | `immich` | `url`, `api_key`, `verify_ssl` |

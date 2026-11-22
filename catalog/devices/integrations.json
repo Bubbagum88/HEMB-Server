@@ -1,0 +1,156 @@
+{
+  "about": "Speakers, TVs and Cast devices HEMB recognizes, and the Home Assistant integration and Music Assistant player provider that take each one. The mdns and ssdp matchers are copied from Home Assistant's own manifests (homeassistant/generated/zeroconf.py and ssdp.py, checked against HA 2026.2), so HEMB and HA agree on what a device is. A device answers these itself: HEMB never guesses from an open port. See docs/devices.md.",
+  "integrations": [
+    {
+      "domain": "cast",
+      "one_entry": true,
+      "name": "Google Cast",
+      "kind": "cast",
+      "mdns": ["_googlecast._tcp"],
+      "music_assistant": "Chromecast",
+      "note": "Chromecasts, Nest and Google Home speakers, and TVs with Google TV or Chromecast built in."
+    },
+    {
+      "domain": "dlna_dmr",
+      "name": "DLNA media renderer",
+      "kind": "speaker",
+      "ssdp": [
+        {"st": "urn:schemas-upnp-org:device:MediaRenderer:1"},
+        {"st": "urn:schemas-upnp-org:device:MediaRenderer:2"},
+        {"st": "urn:schemas-upnp-org:device:MediaRenderer:3"}
+      ],
+      "music_assistant": "DLNA",
+      "note": "Most smart TVs and many network speakers and receivers play media pushed to them by DLNA."
+    },
+    {
+      "domain": "sonos",
+      "one_entry": true,
+      "name": "Sonos",
+      "kind": "speaker",
+      "mdns": ["_sonos._tcp"],
+      "ssdp": [{"st": "urn:schemas-upnp-org:device:ZonePlayer:1"}],
+      "music_assistant": "Sonos"
+    },
+    {
+      "domain": "heos",
+      "one_entry": true,
+      "name": "Denon HEOS",
+      "kind": "speaker",
+      "mdns": ["_heos-audio._tcp"],
+      "ssdp": [{"st": "urn:schemas-denon-com:device:ACT-Denon:1"}],
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "denonavr",
+      "name": "Denon or Marantz receiver",
+      "kind": "receiver",
+      "ssdp": [
+        {"st": "urn:schemas-upnp-org:device:MediaRenderer:1", "manufacturer": "Denon"},
+        {"st": "urn:schemas-upnp-org:device:MediaRenderer:1", "manufacturer": "DENON"},
+        {"st": "urn:schemas-upnp-org:device:MediaRenderer:1", "manufacturer": "Marantz"}
+      ],
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "yamaha_musiccast",
+      "name": "Yamaha MusicCast",
+      "kind": "speaker",
+      "ssdp": [{"st": "urn:schemas-upnp-org:device:MediaRenderer:1", "manufacturer": "Yamaha Corporation"}],
+      "music_assistant": "MusicCast"
+    },
+    {
+      "domain": "bluesound",
+      "name": "Bluesound",
+      "kind": "speaker",
+      "mdns": ["_musc._tcp"],
+      "music_assistant": "Bluesound"
+    },
+    {
+      "domain": "linkplay",
+      "name": "LinkPlay speaker (WiiM, Arylic, Audio Pro and others)",
+      "kind": "speaker",
+      "mdns": ["_linkplay._tcp"],
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "bang_olufsen",
+      "name": "Bang & Olufsen",
+      "kind": "speaker",
+      "mdns": ["_bangolufsen._tcp"],
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "samsungtv",
+      "name": "Samsung TV",
+      "kind": "tv",
+      "ssdp": [
+        {"st": "urn:samsung.com:device:RemoteControlReceiver:1"},
+        {"st": "urn:samsung.com:service:MainTVAgent2:1"}
+      ],
+      "pairing": "Turn the TV on and choose Allow when it asks about the new device.",
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "webostv",
+      "name": "LG webOS TV",
+      "kind": "tv",
+      "ssdp": [{"st": "urn:lge-com:service:webos-second-screen:1"}],
+      "pairing": "Turn the TV on and accept the pairing request on screen.",
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "braviatv",
+      "name": "Sony Bravia TV",
+      "kind": "tv",
+      "ssdp": [{"st": "urn:schemas-sony-com:service:ScalarWebAPI:1", "manufacturer": "Sony Corporation"}],
+      "pairing": "Turn the TV on; Home Assistant asks for the PIN the TV shows.",
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "androidtv_remote",
+      "name": "Android TV or Google TV",
+      "kind": "tv",
+      "mdns": ["_androidtvremote2._tcp"],
+      "pairing": "Turn the TV on; Home Assistant asks for the code the TV shows.",
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "roku",
+      "name": "Roku",
+      "kind": "tv",
+      "ssdp": [{"st": "roku:ecp", "manufacturer": "Roku"}],
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "vizio",
+      "name": "Vizio SmartCast TV",
+      "kind": "tv",
+      "mdns": ["_viziocast._tcp"],
+      "pairing": "Turn the TV on; Home Assistant asks for the PIN the TV shows.",
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "philips_js",
+      "name": "Philips TV",
+      "kind": "tv",
+      "mdns": ["_philipstv_rpc._tcp", "_philipstv_s_rpc._tcp"],
+      "pairing": "Turn the TV on; Home Assistant asks for the PIN the TV shows.",
+      "music_assistant": "Home Assistant players"
+    },
+    {
+      "domain": "apple_tv",
+      "name": "Apple TV or HomePod",
+      "kind": "tv",
+      "mdns": ["_mediaremotetv._tcp", "_companion-link._tcp"],
+      "pairing": "Home Assistant asks for the PIN the Apple TV shows (a HomePod needs none).",
+      "music_assistant": "AirPlay"
+    },
+    {
+      "name": "AirPlay speaker",
+      "kind": "speaker",
+      "mdns": ["_raop._tcp"],
+      "music_assistant": "AirPlay",
+      "note": "Home Assistant has no integration for plain AirPlay speakers; Music Assistant plays to them directly."
+    }
+  ]
+}

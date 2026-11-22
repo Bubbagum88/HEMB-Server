@@ -43,6 +43,9 @@ needs nobody can meet), and CI runs it on every push.
    - `wyoming`, `mqtt`, `esphome`: the protocol answering is the proof; `contains` narrows it (Wyoming service names).
    - `excludes` rules out a look-alike (Emby excludes "Jellyfin").
    Ports, endpoints and auth for common programs are researched in [protocols.md](protocols.md).
+9b. **boot_units** (optional): for a program that runs as a system service instead of in Docker, the systemd units
+   that bring it back after a power cut (`["echo-stt-bridge"]`). `hemb check` tests that each is enabled when the
+   program runs on HEMB's own machine ([power-cut-recovery.md](power-cut-recovery.md)).
 10. **options** (installable components): the choices made when installing, asked by `hemb setup`/`hemb add`
     and changed later with `hemb options <id> name=value`. Each has a `name` (becomes `{name}` in the compose
     file), a `label` (the question), a `type` and usually a `default` (may use `{media_dir}` and friends):

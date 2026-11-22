@@ -175,6 +175,18 @@ func (c *Client) AddIntegration(ctx context.Context, domain string, data map[str
 	if err := c.do(ctx, "POST", "/api/config/config_entries/flow", map[string]any{"handler": domain, "show_advanced_options": false}, &r); err != nil {
 		return "", err
 	}
+	return c.drive(ctx, r, domain, data, true)
+}
+
+// drive answers a flow's steps from data until HA makes the entry or asks for something HEMB can't fill in.
+// abortOnStop removes a flow HEMB started when it stops; a flow HA started itself (a discovered device) is left
+// in place instead, so its card stays on HA's integrations page for the person to finish.
+func (c *Client) drive(ctx context.Context, r flowResult, domain string, data map[string]any, abortOnStop bool) (string, error) {
+	stop := func(flowID string) {
+		if abortOnStop {
+			c.abort(ctx, flowID)
+		}
+	}
 	for step := 0; step < 6; step++ {
 		switch r.Type {
 		case "create_entry":
@@ -187,41 +199,41 @@ func (c *Client) AddIntegration(ctx context.Context, domain string, data map[str
 		case "menu":
 			choice, _ := data[MenuChoice].(string)
 			if choice == "" || !r.offers(choice) {
-				c.abort(ctx, r.FlowID)
+				stop(r.FlowID)
 				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks you to choose (%s step)", domain, r.StepID)}
 			}
 			id := r.FlowID
 			r = flowResult{}
 			if err := c.do(ctx, "POST", "/api/config/config_entries/flow/"+id, map[string]any{"next_step_id": choice}, &r); err != nil {
-				c.abort(ctx, id)
+				stop(id)
 				return "", err
 			}
 		case "form":
 			fields, missing := fillForm(r.DataSchema, data)
 			if missing != "" {
-				c.abort(ctx, r.FlowID)
+				stop(r.FlowID)
 				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks for %q, which needs you", domain, missing)}
 			}
 			if len(r.Errors) > 0 {
-				c.abort(ctx, r.FlowID)
+				stop(r.FlowID)
 				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant couldn't connect: %v", r.Errors)}
 			}
 			id := r.FlowID
 			r = flowResult{}
 			if err := c.do(ctx, "POST", "/api/config/config_entries/flow/"+id, fields, &r); err != nil {
-				c.abort(ctx, id)
+				stop(id)
 				return "", err
 			}
 			if r.Type == "form" && len(r.Errors) > 0 {
-				c.abort(ctx, r.FlowID)
+				stop(r.FlowID)
 				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant couldn't connect: %v", r.Errors)}
 			}
 		default:
-			c.abort(ctx, r.FlowID)
+			stop(r.FlowID)
 			return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup needs you (%s step)", domain, r.Type)}
 		}
 	}
-	c.abort(ctx, r.FlowID)
+	stop(r.FlowID)
 	return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup has more steps than HEMB fills in", domain)}
 }
 

@@ -1,0 +1,45 @@
+{
+  "id": "anthropic",
+  "name": "Claude (Anthropic)",
+  "category": "voice",
+  "tier": "service",
+  "what": "Cloud conversation agent for the voice assistant: answers open questions and controls what Home Assistant exposes, through Home Assistant's own Anthropic integration",
+  "homepage": "https://www.home-assistant.io/integrations/anthropic/",
+  "provides": [
+    {
+      "kind": "agent",
+      "protocol": "anthropic",
+      "port": 443
+    }
+  ],
+  "check": {
+    "verb": "test",
+    "probe": "tcp",
+    "host": "api.anthropic.com",
+    "port": "443"
+  },
+  "options": [
+    {
+      "name": "api_key",
+      "label": "Anthropic API key",
+      "type": "secret",
+      "env": "ANTHROPIC_API_KEY",
+      "help": "From console.anthropic.com > API keys. HEMB keeps it in a file beside hemb.json and gives it only to Home Assistant. Not needed when Home Assistant already has the Anthropic integration."
+    }
+  ],
+  "settings": {
+    "url": "https://console.anthropic.com/settings/keys",
+    "note": "Usage and keys: the Anthropic console. The agent's instructions, model and web search: Home Assistant, Settings > Devices & services > Anthropic > Configure"
+  },
+  "notes": "A cloud service: what the assistant hears after speech-to-text is sent to Anthropic. Home Assistant's setup makes a \"Claude conversation\" agent that may only use the Assist tools (not the admin-only Home Assistant tool set), which is what voice satellites need. Config flow checked on Home Assistant 2026.11.2: one field, api_key; the entry is titled Claude.",
+  "help": [
+    {
+      "topic": "assistant-abilities",
+      "where": "Home Assistant: Settings > Devices & services > Anthropic > Configure",
+      "steps": [
+        "Change the agent's instructions, model or web search there.",
+        "Keep only Assist ticked under 'Control Home Assistant': the other tool set is for admins, and voice satellites aren't admins."
+      ]
+    }
+  ]
+}
