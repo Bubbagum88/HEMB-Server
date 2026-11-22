@@ -30,6 +30,8 @@ sudo hemb apply    install what's marked for this machine, wire every route; eac
                    first, owned by the media user
 sudo hemb remove <id>  take an app out: undoes the links HEMB made, stops and removes its containers, and
                    keeps its data, secrets and compose folder (hemb add <id> brings it back as it was)
+sudo hemb migrate plex jellyfin  move libraries, users and watch history from one program to another; the
+                   media files aren't touched, and --dry-run shows the move first (docs/migrate.md)
 hemb check         test this machine (Docker and Compose v2, free space, graphics, downloads that hardlink
                    into the library, and Safety: secret files private, no auto-updater, not directly on
                    the internet), every program and every route; names the broken link and where to fix it.
@@ -204,8 +206,9 @@ Next:
 - **Recovery after a power cut:** check that every piece comes back by itself: services enabled at boot, VMs set to
   autostart, and a warning for a server with no battery or UPS.
 - **Discovery beyond port scans** (mDNS, SSDP) so speakers, TVs and Cast devices show up as players.
-- **Migrate:** move a library between platforms (Plex → Jellyfin, an old server → a new one), rename to the target's
-  conventions, rewrite every stored path, and carry watch history across. Design in [docs/design.md](docs/design.md).
+- **Migrate, part two:** `hemb migrate` already moves libraries, users and watch history between media servers
+  ([docs/migrate.md](docs/migrate.md)); still to come: copying media to a new machine with checksums, renaming to
+  the target's conventions through Sonarr and Radarr, and rewriting stored paths in the *arr apps and Backrest.
 
 ## Security
 

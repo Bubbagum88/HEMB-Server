@@ -1,0 +1,12 @@
+{
+  "id": "jellyplex-watched",
+  "name": "JellyPlex-Watched",
+  "homepage": "https://github.com/luigi311/JellyPlex-Watched",
+  "image": "luigi311/jellyplex-watched:9.0",
+  "config": "config.yaml",
+  "mount": "/app/config",
+  "tokens_env": "JPW_SERVER_TOKENS",
+  "library_map": "\n  - canonical: {target}\n    aliases:\n      - { server: source, library: {source} }\n      - { server: target, library: {target} }",
+  "user_map": "\n  - canonical: {target}\n    aliases:\n      - { server: source, username: {source} }\n      - { server: target, username: {target} }",
+  "notes": "Copies watched and in-progress marks between Plex, Jellyfin and Emby, every user, matching items by provider ids and file names. Version 9 reads config.yaml from /app/config (YAML_FILE in its Dockerfile). JPW_SERVER_TOKENS is applied before the config is checked (_apply_credential_overrides in src/settings.py, mode before), so the YAML holds no key. Dry run is its default, so the template sets dryrun: false; music and photo libraries are left out by its default type filters."
+}

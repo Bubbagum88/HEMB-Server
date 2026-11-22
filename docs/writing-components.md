@@ -104,6 +104,10 @@ needs nobody can meet), and CI runs it on every push.
     "..."}` and `network_mode: host` in their compose file, with no `ports:`. `go test ./catalog` checks that the
     manifest and the compose file agree. HEMB can't move a host-network program's port; a clash says to move the
     other program.
+17. **transfer** (media servers and other programs people move between): how `hemb migrate` reads the program's
+    libraries and users through its API, adds them, and which tool carries watch history. Shared names (`name`,
+    `type`, `paths`) and shared library types let any reader pair with any writer. Field reference and examples:
+    [migrate.md](migrate.md#the-transfer-block).
 
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).

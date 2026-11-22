@@ -8,6 +8,7 @@
 //	hemb check                test every component and route; says which link is broken
 //	sudo hemb apply           install what's marked for this machine and wire every route [--dry-run] [--prune]
 //	sudo hemb remove <id>     take an app out: its containers go, its data stays [--dry-run] [--yes]
+//	sudo hemb migrate <a> <b> move libraries, users and watch history from one program to another (docs/migrate.md)
 //	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
 //	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
@@ -74,6 +75,8 @@ func main() {
 		err = cmdApply(path, args)
 	case "remove":
 		err = cmdRemove(path, args)
+	case "migrate":
+		err = cmdMigrate(path, args)
 	case "serve":
 		err = cmdServe(path, args)
 	case "catalog":
@@ -190,6 +193,8 @@ func usage(w io.Writer) {
   hemb check           test every component and route; names the broken link  [--json]
   sudo hemb apply      install what's marked for this machine, wire every route  [--dry-run] [--prune]
   sudo hemb remove <id>  take an app out: its containers go, its data and settings stay  [--dry-run] [--yes]
+  sudo hemb migrate <from> <to>  move libraries, users and watch history: hemb migrate plex jellyfin
+                       [--dry-run] [--yes] [--only libraries,users,watched] [--map /old=/new] [--user old=new]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect

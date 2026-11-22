@@ -129,13 +129,29 @@ the container: in recent releases a repository password plus that variable stops
 | **Unmanic** | 8888 | REST | none by default | page says Unmanic | single-machine transcoder |
 | **Duplicati** | 8200 (tries the next port if taken) | REST | web password | page says Duplicati | same default port as MiniDLNA |
 
-## Migration notes (for the planned `hemb migrate`)
+## Migration notes (`hemb migrate`)
 
 - **What carries over between Plex and Jellyfin by itself:** media files stay where they are, and the new server
   re-fetches metadata and artwork from the same sources (TMDB/TVDB). Watch history, playlists, users and custom
   artwork don't.
 - **Watch history:** JellyPlex-Watched syncs it between Plex and Jellyfin (several users too); Watchstate also
   pulls from Plex into Jellyfin or Emby; Trakt works as a go-between with a plugin on each side.
+- **What `hemb migrate` calls** ([migrate.md](migrate.md)): Plex `GET /library/sections` (with `Accept:
+  application/json`: `MediaContainer.Directory[]` with `title`, `type` movie/show/artist/photo, `Location[].path`)
+  and `GET /accounts` (`MediaContainer.Account[]`, `id` 0 is the server itself; it lists accounts that have used
+  this server, which should include Plex Home members and friends *(to confirm on a real server)*). Jellyfin
+  `GET /Library/VirtualFolders` (`Name`, `CollectionType`, `Locations`), `POST /Library/VirtualFolders?name=&
+  collectionType=&paths=...&refreshLibrary=true`, `GET /Users`, `POST /Users/New` with `{"Name", "Password"}`, and
+  `GET /ScheduledTasks` (`Key` RefreshLibrary, `State` Running while it scans). Jellyfin's collection types have no
+  photos: photo libraries become `homevideos`. Emby's `/Library/VirtualFolders` and `/Users` read the same way
+  *(to confirm)*.
+- **JellyPlex-Watched 9** (`luigi311/jellyplex-watched:9.0`, Docker Hub, 2026-11-04): reads
+  `/app/config/config.yaml` (`YAML_FILE` in its Dockerfile); `dryrun` defaults to true; `run_only_once: true` runs
+  one pass and exits. `JPW_SERVER_TOKENS` (a JSON object, server name → key) is applied before the config is
+  checked (`_apply_credential_overrides`, a `mode="before"` validator in src/settings.py), so the YAML can leave
+  `token` out. Library and user names that differ go in `library_mappings` / `user_mappings` (`canonical` plus
+  `aliases` of `{server, library|username}`); same names match by themselves, case-insensitively. Its default
+  type filters skip music and photo libraries.
 - **Naming differences:** Jellyfin wants square brackets where Plex accepts curly ones (`{tmdb-...}`,
   `{edition-...}`), and multiple versions are named differently. Sonarr/Radarr's rename patterns can rewrite a
   library to either convention.

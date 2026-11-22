@@ -1,0 +1,20 @@
+# Written by HEMB for hemb migrate. It holds no keys: HEMB passes them in JPW_SERVER_TOKENS.
+# One pass, then the container stops. "source" pushes its watch history to "target", never the other way.
+dryrun: false
+run_only_once: true
+log_file: /tmp/jellyplex-watched/log.log
+mark_file: /tmp/jellyplex-watched/mark.log
+
+{source.as}:
+  - name: source
+    baseurl: {source.url}
+    sync_to: [target]
+
+{target.as}:
+  - name: target
+    baseurl: {target.url}
+    sync_to: []
+
+library_mappings:{library_mappings}
+
+user_mappings:{user_mappings}
