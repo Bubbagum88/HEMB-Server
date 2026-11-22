@@ -97,6 +97,9 @@ func TestRecordKeepsThePipelineAndConnectsProgramsWhereTheyRun(t *testing.T) {
 	if s := got["echo-dot"]; s.Host != "192.168.1.50" || s.Ports != nil {
 		t.Fatalf("echo-dot on its usual port: %+v", s)
 	}
+	if _, ok := got["anthropic"]; !ok {
+		t.Fatalf("the agent's integration isn't connected: %+v", cfg.Components)
+	}
 	h := got["home-assistant"]
 	if h.Host != "192.168.122.93" || h.Install || h.Use["stt"] != "echo-stt" || h.Use["tts"] != "echo-stt" {
 		t.Fatalf("home-assistant: %+v", h)
@@ -131,7 +134,7 @@ func TestLocalAgentKeepsVoiceLocal(t *testing.T) {
 	p, _ := inv.Pipeline("Home Assistant")
 	cfg := config.Default()
 	Record(&cfg, cat, inv, p, nil)
-	if cfg.Voice.Want != "local" || cfg.Voice.Adopted.Preferred || cfg.Voice.Adopted.CloudAgent() {
+	if cfg.Voice.Want != "local" || cfg.Voice.Adopted.Preferred || cfg.Voice.Adopted.CloudAgent() || len(cfg.Components) != 1 {
 		t.Fatalf("%+v %+v", cfg.Voice, cfg.Voice.Adopted)
 	}
 }

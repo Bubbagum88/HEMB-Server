@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
@@ -184,10 +185,23 @@ func keepAdopted(ctx context.Context, p *engine.Plan, r *verbs.Runner, stt, tts 
 			Detail: fmt.Sprintf("your Assist pipeline %q isn't in Home Assistant any more", ad.Name),
 			Text:   "If you renamed it, run hemb voice adopt again to keep the new one. To let HEMB build its own pipeline instead, remove \"adopted\" from the voice section of hemb.json."}
 	}
+	agent := ad.Agent
+	if ad.AgentPlatform != "" && ad.AgentPlatform != "homeassistant" {
+		ents, err := ws.Entities(ctx)
+		if err != nil {
+			return verbs.Outcome{Status: verbs.Failed, Detail: err.Error(), URL: page}
+		}
+		var ok bool
+		if agent, ok = currentAgent(ents, ad); !ok {
+			return verbs.Outcome{Status: verbs.Manual, URL: page,
+				Detail: fmt.Sprintf("Home Assistant has no %s agent, so your pipeline %q was left as it is", ad.AgentPlatform, ad.Name),
+				Text:   agentHint(p, ad.AgentPlatform)}
+		}
+	}
 	var changed []string
-	if want.ConversationEngine != ad.Agent {
-		want.ConversationEngine = ad.Agent
-		changed = append(changed, "agent back to "+ad.Agent)
+	if want.ConversationEngine != agent {
+		want.ConversationEngine = agent
+		changed = append(changed, "agent back to "+agent)
 	}
 	if stt != nil {
 		e, err := wyomingEntity(ctx, r.HA, stt, "stt")
@@ -224,4 +238,34 @@ func keepAdopted(ctx context.Context, p *engine.Plan, r *verbs.Runner, stt, tts 
 		}
 	}
 	return verbs.Outcome{Status: verbs.Done, URL: page, Detail: detail}
+}
+
+// currentAgent is the adopted agent's entity, or, when Home Assistant no longer has it (rebuilt, or the
+// integration set up again under another name), the conversation agent the same integration has now.
+func currentAgent(ents []ha.RegistryEntity, ad *config.AdoptedPipeline) (string, bool) {
+	var other string
+	for _, e := range ents {
+		if e.DisabledBy != "" || e.Platform != ad.AgentPlatform || !strings.HasPrefix(e.EntityID, "conversation.") {
+			continue
+		}
+		if e.EntityID == ad.Agent {
+			return e.EntityID, true
+		}
+		if other == "" {
+			other = e.EntityID
+		}
+	}
+	return other, other != ""
+}
+
+// agentHint says how to get the agent back: its key, when the catalog knows the integration.
+func agentHint(p *engine.Plan, platform string) string {
+	for _, n := range p.Nodes {
+		for _, e := range n.Component.Provides {
+			if e.Kind == "agent" && e.Protocol == platform {
+				return fmt.Sprintf("Give HEMB the agent's API key (hemb options %s), so apply adds the %s integration to Home Assistant, then run apply again. Or add it in Home Assistant yourself.", n.Component.ID, platform)
+			}
+		}
+	}
+	return fmt.Sprintf("Add the %s integration in Home Assistant (Settings > Devices & services), then run apply again.", platform)
 }
