@@ -17,6 +17,12 @@ homeassistant:
 | `awexa_contacts.example.yaml` | Template for `config/awexa_contacts.yaml`: names → each phone's notify action. Stays on the HA machine, never in the repo. |
 | `restart-awexa.sh` | Restart the speech bridge, then Home Assistant, and wait until both answer (run on the laptop). |
 
+HEMB can install and keep these packages current: set `home_assistant.config_dir` (HA's config folder as HEMB's
+machine sees it, like a mounted Samba share) and `home_assistant.packages` (`["awexa", "awexa_memory"]` or `["*"]`)
+in hemb.json, then run `sudo hemb apply`. It copies what changed, has Home Assistant check its configuration (and puts
+the files back if that fails), then reloads. A new `*.yaml` here is built into the next hemb. `awexa_phones` needs
+`awexa_contacts.yaml` in HA's config folder first.
+
 Running the current setup (start order, power cuts, restarts, fixed problems, open items): [docs/awexa-setup.md](../docs/awexa-setup.md).
 
 ## Awexa's AI instructions

@@ -62,6 +62,7 @@ One place, familiar names, safe defaults. Missing keys mean the default, so exis
 ```json
 "practices": {
   "log_rotation":      {"max_size": "10m", "max_file": 3},
+  "ha_backup":         true,
   "bind":              "all",
   "no_new_privileges": false,
   "proxy":             {"use": "", "domain": "home.arpa", "https": "internal"},
@@ -78,6 +79,7 @@ One place, familiar names, safe defaults. Missing keys mean the default, so exis
 | Setting | Values | Default | What it changes |
 |---|---|---|---|
 | `log_rotation` | `{max_size, max_file}`, or `false` | on, 10 MB × 3 | A `logging:` block (Docker's `json-file` driver with `max-size`/`max-file`) on every service HEMB installs, through a generated overlay. Never touches the Docker daemon's own settings, which would change the person's other stacks. |
+| `ha_backup` | `true`/`false` | on (built) | Before `hemb apply` first changes Home Assistant on a day (a link through its integrations, the voice pipeline), Home Assistant backs itself up to its own disk (`HEMB before changes <date>`). A backup from the same day counts; HEMB keeps its newest 3 and never touches other backups. If the backup fails, apply leaves Home Assistant alone and says why. |
 | `bind` | `all`, `lan`, `local` | `all` | Which address published ports listen on: every address (Docker's default), only the server's home address (`server_ip`), or only `127.0.0.1` (when everything goes through `proxy`). Docker's published ports skip host firewalls like ufw, so `lan`/`local` is the familiar way to narrow them. Host-network apps can't be narrowed and say so. |
 | `no_new_privileges` | `true`/`false` | `false` | `security_opt: [no-new-privileges:true]` on every service. Off by default because a few images switch user with `su`/`sudo` at start; turned on per app it is tested with `hemb check`. |
 | `proxy` | `use`: `""`, `caddy`, or `existing` (Traefik, Nginx Proxy Manager, a NAS's own) | off | Installs Caddy as a component, with one name per app (`jellyfin.home.arpa`) and HTTPS from Caddy's own local certificate authority (`internal`) or a real domain through a DNS challenge (needs a Caddy build with the DNS provider's plugin, to confirm). `existing` only records the URLs, like "connect to existing". |
