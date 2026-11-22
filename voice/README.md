@@ -35,6 +35,22 @@ wyoming wheels for the laptop's Python (`PYTHON_VERSION`), runs the bridge with
 Parakeet 110M under `qemu-x86_64 -cpu SandyBridge` (the N5050's CPU: AVX, no
 AVX2/FMA) and checks the transcript of `jfk.wav`. Artifact: `echo-stt-N`.
 
+## As a container (HEMB)
+
+`voice/Dockerfile` packs the same bridge as `ghcr.io/bubbagum88/echo-stt` (built, tested and published by
+`.github/workflows/voice.yml`). HEMB installs it as the `echo-stt` component; by hand:
+
+```bash
+docker run -d --name echo-stt -p 10300:10300 -v echo-stt:/data \
+  -e ENGINE=parakeet110m -e TTS_ENGINES=piper -e TTS_VOICE=piper_hfc_female ghcr.io/bubbagum88/echo-stt
+```
+
+`docker-entrypoint.py` fetches the models the settings need into `/data/models` on first start (only the
+standard library, so the image has no system packages), keeps fixes, phrases and the lexicon in `/data/config`,
+and starts `bridge.py`. Settings: `ENGINE` (`parakeet110m`, `parakeet`), `TTS_ENGINES` (`piper`, `kokoro`,
+`kokoro,piper`, `off`), `TTS_VOICE`, `PIPER_VOICES` (sherpa-onnx's Piper set, default `en_US-hfc_female-medium`),
+`PIPER_EXTRA` (`name=URL-of-onnx`), `TTS_SPEED`, `TTS_PITCH`, `THREADS`, `TTS_THREADS`, `LANGUAGE`.
+
 ## Install on the N5050
 
 ```bash

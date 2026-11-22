@@ -48,6 +48,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 |---|---|---|---|---|---|---|---|---|---|
 | Audiobookshelf | 200 MB / 600 MB | – | light | 100 MB / metadata and podcast downloads | none | streaming | 13378 | `{audiobooks_dir}`, `{podcasts_dir}`, config, metadata | – |
 | Calibre-Web | 200 MB / 400 MB | – | light | 50 MB / its database (books stay in the Calibre library) | none | normal | 8083 | own state, `{calibre_library}` | – |
+| Echo speech bridge | 400 MB / 700 MB | – | burst | 250 MB / models: 100 MB (Parakeet 110M) or 460 MB (0.6B), 65 MB per Piper voice, 130 MB for Kokoro | none | interactive | 10300 | own state | – |
 | Emby | 500 MB / 2000 MB | – | burst | 300 MB / metadata and cache | recommended | streaming | 8096 | own state | `{media_dir}` |
 | ErsatzTV | 500 MB / 1500 MB | – | heavy | 200 MB / channel guide data (transcodes go to a tmpfs) | recommended | streaming | 8409 | own state | `{media_dir}` |
 | Gerbera | 150 MB / 400 MB | – | burst | 50 MB / its media database | none | streaming | 49152, (host network) | own state | `{media_dir}` |
@@ -106,6 +107,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 
 | App | When | Figures |
 |---|---|---|
+| Echo speech bridge | `engine=parakeet` | RAM 1100 MB / 1400 MB, disk 700 MB |
 | Immich | `machine_learning=true` | RAM 2500 MB / 6000 MB, machine 6 GB RAM, disk 3000 MB, needs x86-64-v2 |
 | Whisper | `model=base-int8` | RAM 1200 MB / 1500 MB, disk 200 MB |
 | Whisper | `model=small-int8` | RAM 1500 MB / 2000 MB, disk 500 MB |
