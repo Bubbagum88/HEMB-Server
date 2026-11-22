@@ -25,9 +25,9 @@ Built 2026-11-20 (the first five steps of the order in section 6):
 
 The phrases are a Home Assistant package, [`home-assistant/packages/hemb_media.yaml`](../home-assistant/packages/hemb_media.yaml):
 automations with conversation triggers that find every entity by integration (`integration_entities`), so nothing
-in it names a device, and no keys or passwords are in it. HEMB's Home Assistant package step (from the voice
-adoption work) copies every file in `home-assistant/packages/`; by hand, copy it into Home Assistant's `packages`
-folder. Tested against Home Assistant 2026.11 in Docker: the movie phrase with a real Jellyfin 12.4 (search and play
+in it names a device, and no keys or passwords are in it. It is built into hemb with the other packages: add
+`"hemb_media"` to `home_assistant.packages` in hemb.json (or use `["*"]`) and apply installs it, checks Home
+Assistant's configuration and reloads ([voice-adopt.md](voice-adopt.md), step 4). Tested against Home Assistant 2026.11 in Docker: the movie phrase with a real Jellyfin 12.4 (search and play
 sent to the TV's session), the dinner phrase with a calendar, the not-set-up answers for all three. The audiobook
 phrase is a single `music_assistant.play_media` call (`media_type: audiobook`) and is untested until Music Assistant
 runs here (its image is on ghcr.io, which this test environment can't pull).

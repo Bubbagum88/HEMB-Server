@@ -28,6 +28,10 @@ type HA struct {
 	Pipelines []map[string]any
 	Preferred string
 	Calls     []string                   // websocket command types, in order
+	Backups   []map[string]any           // backup_id, name, date
+	BackupErr string                     // when set, a backup fails with this reason
+	ConfigErr string                     // when set, the configuration check fails with this error
+	Reloads   int                        // homeassistant.reload_all calls
 	Exposed   map[string]map[string]bool // entity_id -> assistant -> exposed (homeassistant/expose_entity)
 	// Flows are discovered cards (config_entries/flow/progress items: flow_id, handler, step_id, context).
 	// Finishing one with an empty form turns it into an entry titled by its context name, unless Pairing
@@ -55,6 +59,19 @@ func Start(t *testing.T, h *HA) *HA {
 			h.Mu.Lock()
 			json.NewEncoder(w).Encode(h.Entries)
 			h.Mu.Unlock()
+		case r.URL.Path == "/api/config/core/check_config":
+			h.Mu.Lock()
+			if h.ConfigErr != "" {
+				json.NewEncoder(w).Encode(map[string]any{"result": "invalid", "errors": h.ConfigErr})
+			} else {
+				json.NewEncoder(w).Encode(map[string]any{"result": "valid", "errors": nil})
+			}
+			h.Mu.Unlock()
+		case r.URL.Path == "/api/services/homeassistant/reload_all":
+			h.Mu.Lock()
+			h.Reloads++
+			h.Mu.Unlock()
+			w.Write([]byte("[]"))
 		default:
 			w.WriteHeader(404)
 		}
@@ -76,13 +93,13 @@ func (h *HA) Pipeline(name string) map[string]any {
 	return nil
 }
 
-// Changed says whether any command that changes Home Assistant was sent.
+// Changed says whether any command that changes Home Assistant's setup was sent (a new backup doesn't count).
 func (h *HA) Changed() bool {
 	h.Mu.Lock()
 	defer h.Mu.Unlock()
 	for _, c := range h.Calls {
 		switch c {
-		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete",
+		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete", "backup/delete",
 			"homeassistant/expose_entity":
 			return true
 		}
@@ -170,6 +187,29 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			ok(h.Entities)
 		case "homeassistant/expose_entity/list", "homeassistant/expose_entity":
 			h.expose(m, ok)
+		case "backup/agents/info":
+			ok(map[string]any{"agents": []map[string]any{{"agent_id": "backup.local", "name": "local"}}})
+		case "backup/info":
+			var last any
+			if h.BackupErr != "" {
+				last = map[string]any{"manager_state": "create_backup", "state": "failed", "reason": h.BackupErr}
+			}
+			ok(map[string]any{"backups": h.Backups, "state": "idle", "last_action_event": last})
+		case "backup/generate":
+			if h.BackupErr == "" { // a finished backup at once: real ones take a while, and backup/info says when
+				h.next++
+				h.Backups = append(h.Backups, map[string]any{"backup_id": "b" + strconv.Itoa(h.next), "name": m["name"],
+					"date": "2026-11-20T21:00:0" + strconv.Itoa(h.next%10) + "Z"})
+			}
+			ok(map[string]any{"backup_job_id": "job"})
+		case "backup/delete":
+			for i, b := range h.Backups {
+				if b["backup_id"] == m["backup_id"] {
+					h.Backups = append(h.Backups[:i], h.Backups[i+1:]...)
+					break
+				}
+			}
+			ok(nil)
 		case "config_entries/flow/progress":
 			if h.Flows == nil {
 				ok([]any{})
