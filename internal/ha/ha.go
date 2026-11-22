@@ -242,3 +242,22 @@ func (c *Client) abort(ctx context.Context, flowID string) {
 		_ = c.do(ctx, "DELETE", "/api/config/config_entries/flow/"+flowID, nil, nil)
 	}
 }
+
+// CheckConfig asks Home Assistant to check its configuration files (the "Check configuration" button). It
+// answers whether they are valid and, when not, Home Assistant's errors.
+func (c *Client) CheckConfig(ctx context.Context) (valid bool, errs string, err error) {
+	var r struct {
+		Result string `json:"result"`
+		Errors string `json:"errors"`
+	}
+	if err := c.do(ctx, "POST", "/api/config/core/check_config", nil, &r); err != nil {
+		return false, "", err
+	}
+	return r.Result == "valid", r.Errors, nil
+}
+
+// ReloadAll reloads every part of Home Assistant's YAML configuration that can be reloaded without a restart
+// (the homeassistant.reload_all action): automations, scripts, templates, helpers and the rest.
+func (c *Client) ReloadAll(ctx context.Context) error {
+	return c.do(ctx, "POST", "/api/services/homeassistant/reload_all", map[string]any{}, nil)
+}

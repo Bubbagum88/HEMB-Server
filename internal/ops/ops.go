@@ -131,6 +131,9 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 	} else if sr, ok := applyVoice(ctx, p, r); ok {
 		emit(sr)
 	}
+	if planHas(p, "home-assistant") {
+		applyHAPackages(ctx, p, r, &gate, emit)
+	}
 	return out
 }
 
