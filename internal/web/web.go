@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -85,6 +86,7 @@ func (s *Server) check(ctx context.Context) {
 		return
 	}
 	rep := ops.Check(ctx, p, s.Runner)
+	s.noteRestart(p.Cfg, rep)
 	s.mu.Lock()
 	prev := s.report
 	s.report, s.plan = &rep, p
@@ -105,6 +107,24 @@ func (s *Server) check(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// noteRestart writes down when this machine started again (a power cut or a reboot) and, once the apps have had
+// time to start, whether everything came back by itself.
+func (s *Server) noteRestart(cfg config.Config, rep ops.Report) {
+	rec, restarted, pending := ops.NoteBoot(cfg)
+	if restarted {
+		events.Add("info", "this machine started again (after a power cut or a restart): checking that everything comes back")
+	}
+	if !pending || (rep.Recovery != nil && rep.Recovery.Settling) {
+		return
+	}
+	if notBack := ops.NotBack(rep); len(notBack) > 0 {
+		events.Add("broken", "after the restart, still not back: "+strings.Join(notBack, ", "))
+	} else {
+		events.Add("ok", "after the restart, everything came back by itself")
+	}
+	ops.MarkReported(cfg, rec)
 }
 
 func (s *Server) Handler() http.Handler {

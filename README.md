@@ -34,7 +34,10 @@ hemb check         test this machine (Docker and Compose v2, free space, graphic
                    into the library, and Safety: secret files private, no auto-updater, not directly on
                    the internet), every program and every route; names the broken link and where to fix it.
                    For apps installed here it also reads Docker's own record: crash loops and restart counts,
-                   memory kills, exit codes, failing health checks, and containers stopped that should run
+                   memory kills, exit codes, failing health checks, and containers stopped that should run.
+                   "After a power cut": whether Docker, HEMB, the speech bridge and VMs start at boot, every
+                   container restarts, shares are mounted before the apps, and there's a battery or UPS; and
+                   which other machines answer nothing (docs/power-cut-recovery.md)
 hemb machine       what this machine is: CPU, Docker (rootful or rootless), graphics and the render
                    group's number, free space where your folders go, and the voice engines that fit it
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)

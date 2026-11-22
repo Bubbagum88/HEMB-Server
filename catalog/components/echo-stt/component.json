@@ -27,6 +27,9 @@
     "verb": "test",
     "probe": "wyoming"
   },
+  "boot_units": [
+    "echo-stt-bridge"
+  ],
   "settings": {
     "note": "/etc/echo-stt.conf on its machine (voices, speed, pitch); logs: journalctl -u echo-stt-bridge"
   },

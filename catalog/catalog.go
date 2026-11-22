@@ -53,7 +53,11 @@ type Component struct {
 	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
 	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
 	Network  Network    `json:"network,omitempty"`  // how its container is networked (default: Docker's bridge)
-	Notes    string     `json:"notes,omitempty"`
+	// BootUnits are the systemd units that bring it back after a power cut, for a program that runs as a system
+	// service instead of in Docker (the Echo speech bridge). hemb check tests that each is enabled, on the machine
+	// it runs on when that is HEMB's own.
+	BootUnits []string `json:"boot_units,omitempty"`
+	Notes     string   `json:"notes,omitempty"`
 
 	dir string
 }
@@ -635,6 +639,11 @@ func (cat *Catalog) Validate() []error {
 			bad(c, "tier must be one of %s, not %q", strings.Join(TierOrder, ", "), c.Tier)
 		}
 		errs = append(errs, validateResources(c)...)
+		for _, u := range c.BootUnits {
+			if !bootUnit.MatchString(u) {
+				bad(c, "boot_units: %q isn't a systemd unit name (like echo-stt-bridge or echo-stt-bridge.service)", u)
+			}
+		}
 		if installs(c) && answersOnPort(c) {
 			// A program with no port (Diun only sends notices) has nothing to probe, and nothing waits for it.
 			if c.Check == nil {
@@ -808,6 +817,8 @@ func (cat *Catalog) Validate() []error {
 
 // validateResources checks a component's resource figures. Every app HEMB installs must give its typical and
 // peak memory, processor use, starting disk and graphics need, so the plan and setup can weigh it.
+var bootUnit = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:_.@-]*$`)
+
 func validateResources(c Component) []error {
 	var errs []error
 	bad := func(format string, a ...any) {
