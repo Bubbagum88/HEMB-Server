@@ -64,6 +64,8 @@ func setup(t *testing.T, haHasWyoming bool) (config.Config, *ha.Client, int) {
 	cfg := config.Default()
 	cfg.ServerIP = "127.0.0.1"
 	cfg.HA.URL = haSrv.URL
+	off := false
+	cfg.Practices = &config.Practices{HABackup: &off} // this fake has no websocket API (hatest has, with backups)
 	cfg.Components = []config.Instance{
 		{ID: "home-assistant", Host: haHost, Vars: map[string]string{"port": haPort}},
 		{ID: "echo-stt", Host: "127.0.0.1", Ports: map[string]int{"stt": wyPort, "tts": wyPort}},
