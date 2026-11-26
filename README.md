@@ -42,6 +42,8 @@ hemb check         test this machine (Docker and Compose v2, free space, graphic
                    which other machines answer nothing (docs/power-cut-recovery.md)
 hemb machine       what this machine is: CPU, Docker (rootful or rootless), graphics and the render
                    group's number, free space where your folders go, and the voice engines that fit it
+hemb machine list  every machine apps run on, what HEMB knows about it and its apps; hemb machine set <host>
+                   key=value tells HEMB what another machine is (docs/machines.md)
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```

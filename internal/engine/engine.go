@@ -127,6 +127,7 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 		}
 	}
 	sort.SliceStable(p.Routes, func(i, j int) bool { return p.Routes[i].Consumer.Component.ID < p.Routes[j].Consumer.Component.ID })
+	p.Warnings = append(p.Warnings, machineWarnings(p)...)
 	return p
 }
 

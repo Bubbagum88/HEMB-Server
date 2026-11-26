@@ -26,6 +26,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -94,7 +95,11 @@ func main() {
 	case "login":
 		err = cmdLogin(path, args)
 	case "machine":
-		cmdMachine(path)
+		if len(args) == 0 {
+			cmdMachine(path)
+		} else {
+			err = cmdMachines(path, args)
+		}
 	case "version", "--version":
 		fmt.Println("hemb", version)
 	case "help", "-h", "--help":
@@ -199,7 +204,7 @@ func usage(w io.Writer) {
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
   hemb howto [words]   where to change things in your apps: hemb howto change the voice
-  hemb machine         what this machine is
+  hemb machine         what this machine is; hemb machine list / set <host> key=value: the other machines
   hemb version
 
 Config file: %s
@@ -228,16 +233,35 @@ func cmdPlan(path string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Components:")
-	for _, n := range p.Nodes {
-		where := n.Host
-		if n.Instance.Install {
-			where += " (HEMB installs it here)"
+	places := p.Places()
+	for i, pl := range places {
+		if pl.Local && len(pl.Nodes) == 0 && len(places) > 1 {
+			continue
 		}
-		if n.Instance.Stack != "" {
-			where += " (in the Compose project " + n.Instance.Stack + ", left as it is)"
+		if i > 0 {
+			fmt.Println()
 		}
-		fmt.Printf("  %-22s %s\n", n.Component.Name, where)
+		head := pl.Label()
+		if pl.Local && p.Cfg.ServerIP != "" {
+			head += " (" + p.Cfg.ServerIP + ")"
+		}
+		if facts := placeFacts(p, pl); facts != "" {
+			head += ": " + facts
+		}
+		fmt.Println(head)
+		for _, n := range pl.Nodes {
+			where := ""
+			if n.Instance.Install {
+				where = "HEMB installs it here"
+			}
+			if n.Instance.Stack != "" {
+				where = "in the Compose project " + n.Instance.Stack + ", left as it is"
+			}
+			if u := n.Instance.ParsedURL(); u != nil {
+				where = n.Instance.URL
+			}
+			fmt.Printf("  %-22s %s\n", n.Component.Name, where)
+		}
 	}
 	fmt.Println("\nRoutes:")
 	for _, r := range p.Routes {
@@ -245,7 +269,11 @@ func cmdPlan(path string) error {
 		if r.Provider == nil {
 			mark = "! "
 		}
-		fmt.Printf("  %s%s\n", mark, r.Name())
+		across := ""
+		if r.CrossMachine() {
+			across = "  [between machines: " + r.Provider.Host + ":" + strconv.Itoa(r.Endpoint.Port) + "]"
+		}
+		fmt.Printf("  %s%s%s\n", mark, r.Name(), across)
 		if len(r.Choices) > 1 {
 			fmt.Printf("      choices: %s (pick with \"use\": {\"%s\": \"<id>\"})\n", strings.Join(r.Choices, ", "), r.Need.Kind)
 		}
