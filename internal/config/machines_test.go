@@ -67,3 +67,32 @@ func TestMachineFacts(t *testing.T) {
 		t.Error("only Home Assistant OS is an appliance")
 	}
 }
+
+func TestInstallOnPairedMachine(t *testing.T) {
+	c := Default()
+	c.Components = []Instance{{ID: "jellyfin", Host: "NAS.lan", Install: true}}
+	c.Machines = map[string]Machine{"nas.lan": {Agent: &AgentLink{Port: DefaultAgentPort, Fingerprint: "sha256:ab"}}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Components[0].InstallsHere() {
+		t.Error("it installs on nas.lan, not here")
+	}
+	c.Machines["nas.lan"] = Machine{Agent: &AgentLink{Port: 0, Fingerprint: "ab"}}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "agent needs a port") {
+		t.Errorf("bad agent link: %v", err)
+	}
+	c.Machines["nas.lan"] = Machine{Platform: "haos", Agent: &AgentLink{Port: 8781, Fingerprint: "sha256:ab"}}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "can't run the HEMB agent") {
+		t.Errorf("haos agent: %v", err)
+	}
+	c.Machines = nil
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "only once that machine is paired") {
+		t.Errorf("unpaired: %v", err)
+	}
+	// the key is a secret beside the config
+	c = c.WithPath(t.TempDir() + "/hemb.json")
+	if err := c.SetAgentToken("NAS.lan", "tok"); err != nil || c.AgentToken("nas.lan") != "tok" {
+		t.Errorf("token: %v %q", err, c.AgentToken("nas.lan"))
+	}
+}

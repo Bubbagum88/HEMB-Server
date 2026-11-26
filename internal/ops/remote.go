@@ -1,0 +1,144 @@
+package ops
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/agent"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+)
+
+// Version is this HEMB's version, sent to agents (they refuse a different one). Set by the hemb command.
+var Version = "dev"
+
+// agentInstaller reaches a paired machine's agent (tests replace it).
+var agentInstaller = func(cfg config.Config, host string) (interface {
+	Install(ctx context.Context, req agent.InstallRequest, progress func(agent.Step)) (map[string]string, error)
+}, error) {
+	return agent.For(cfg, host)
+}
+
+// installRemote installs an app on another machine through that machine's agent. The agent runs the same install
+// steps there; the app's secrets are made here first (this config stays the one place they live) and any key the
+// program makes during setup comes back to be kept here too, so the links HEMB makes from this machine can use it.
+func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine.Node, emit func(StepResult)) {
+	host := n.Instance.Host
+	m, _ := p.Cfg.MachineFor(host)
+	where := "on " + m.Label(host)
+	if !r.DryRun {
+		for _, msg := range ensureSecrets(p.Cfg, n.Component) {
+			emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
+		}
+	}
+	c, err := agentInstaller(p.Cfg, host)
+	if err != nil {
+		emit(StepResult{n.Component.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
+		return
+	}
+	req := agent.InstallRequest{Version: Version, Config: SubConfig(p.Cfg, host, n.Instance.ID), ID: n.Instance.ID,
+		Secrets: secretsOf(p.Cfg, n.Component), DryRun: r.DryRun}
+	saved, err := c.Install(ctx, req, func(st agent.Step) {
+		emit(StepResult{st.Component, where + ": " + st.Label, st.Outcome})
+	})
+	if err != nil {
+		emit(StepResult{n.Component.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
+		return
+	}
+	for opt, v := range saved {
+		if old, _ := p.Cfg.Secret(n.Component.ID, opt); v != "" && old != v && !r.DryRun {
+			if err := p.Cfg.SetSecret(n.Component.ID, opt, v); err != nil {
+				emit(StepResult{n.Component.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: "couldn't keep " + opt + " here: " + err.Error()}})
+			}
+		}
+	}
+}
+
+// secretsOf is the app's secret options that are set here (option name to value).
+func secretsOf(cfg config.Config, c catalog.Component) map[string]string {
+	out := map[string]string{}
+	for _, o := range c.Options {
+		if o.Type != "secret" {
+			continue
+		}
+		if v, ok := cfg.Secret(c.ID, o.Name); ok {
+			out[o.Name] = v
+		}
+	}
+	return out
+}
+
+// SubConfig is the home as a paired machine sees it, for installing id there: id with install set and no host,
+// the apps this machine installs by this machine's address, and that machine's folders and media user when its
+// machines entry gives them.
+func SubConfig(cfg config.Config, host, id string) config.Config {
+	sub := cfg
+	m, _ := cfg.MachineFor(host)
+	sub.ServerIP, sub.ServerName = host, host
+	if m.Name != "" {
+		sub.ServerName = m.Name
+	}
+	if m.DataDir != "" {
+		sub.DataDir = m.DataDir
+	}
+	if m.MediaDir != "" {
+		sub.MediaDir = m.MediaDir
+		sub.DownloadsDir = filepath.ToSlash(filepath.Join(filepath.Dir(m.MediaDir), "downloads")) // beside the library, so moves stay instant
+	}
+	if m.PUID > 0 {
+		sub.PUID = m.PUID
+	}
+	if m.PGID > 0 {
+		sub.PGID = m.PGID
+	}
+	here := cfg.ServerIP
+	if here == "" {
+		here = cfg.ServerName
+	}
+	sub.Components = nil
+	for _, in := range cfg.Components {
+		switch {
+		case in.ID == id || (in.Install && strings.EqualFold(in.Host, host)):
+			in.Host, in.Install = "", true // installs there (this app now, the others already or later)
+		case in.Local():
+			in.Host, in.Install, in.Stack = here, false, "" // on this machine: reached by its address
+		case strings.EqualFold(in.Host, host):
+			in.Host, in.Stack = "local", "" // already on that machine, run by something else
+		}
+		sub.Components = append(sub.Components, in)
+	}
+	sub.Machines, sub.Voice = nil, nil
+	sub.HA.TokenFile, sub.HA.ConfigDir, sub.HA.Packages = "", "", nil // Home Assistant is set up from this machine, not there
+	return sub
+}
+
+// InstallOne runs one app's install steps on this machine: what hemb agent does when asked. It returns the app's
+// secrets afterwards (a key the program made during setup included).
+func InstallOne(ctx context.Context, p *engine.Plan, r *verbs.Runner, id string, progress func(StepResult)) (map[string]string, error) {
+	var n *engine.Node
+	for _, x := range p.Nodes {
+		if x.Instance.ID == id && x.Instance.InstallsHere() {
+			n = x
+		}
+	}
+	if n == nil {
+		return nil, fmt.Errorf("%s isn't marked to install on this machine", id)
+	}
+	if r.SaveSecret == nil {
+		r.SaveSecret = p.Cfg.SetSecret
+	}
+	installNode(ctx, p, r, n, func(sr StepResult) {
+		if progress != nil {
+			progress(sr)
+		}
+		if !r.DryRun {
+			events.Add(string(sr.Outcome.Status), sr.Component+": "+sr.Label+": "+sr.Outcome.Detail)
+		}
+	})
+	return secretsOf(p.Cfg, n.Component), nil
+}

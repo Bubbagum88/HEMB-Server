@@ -44,6 +44,8 @@ hemb machine       what this machine is: CPU, Docker (rootful or rootless), grap
                    group's number, free space where your folders go, and the voice engines that fit it
 hemb machine list  every machine apps run on, what HEMB knows about it and its apps; hemb machine set <host>
                    key=value tells HEMB what another machine is (docs/machines.md)
+sudo hemb agent    on another Linux machine: lets this HEMB install there after hemb machine pair <host> <code>;
+                   then hemb add <id> --on <host> and hemb apply (docs/machines.md)
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```

@@ -1,0 +1,285 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+)
+
+// Installer runs HEMB's install steps for one app on this machine (ops.InstallOne, set by the hemb command), and
+// returns the app's secrets afterwards.
+type Installer func(ctx context.Context, cfg config.Config, id string, dryRun bool, progress func(Step)) (map[string]string, error)
+
+// Server is hemb agent.
+type Server struct {
+	Dir         string // the agent's own folder: certificate, paired controllers, pairing code, its view of the home
+	Version     string
+	Cert        tls.Certificate
+	Fingerprint string
+	ReadFacts   func(ctx context.Context) Facts
+	Install     Installer
+	// AllowRemote answers clients outside the home network too (off: loopback, private and link-local only).
+	AllowRemote bool
+
+	mu      sync.Mutex
+	tries   int
+	install sync.Mutex // one install at a time
+	now     func() time.Time
+}
+
+// controller is one HEMB allowed to use this agent.
+type controller struct {
+	Name   string    `json:"name"`
+	SHA256 string    `json:"key_sha256"` // of its key: the key itself isn't kept here
+	Paired time.Time `json:"paired"`
+}
+
+func (s *Server) controllersPath() string { return filepath.Join(s.Dir, "controllers.json") }
+
+// ConfigPath is the agent's view of the home (the apps it installed), kept like any hemb.json.
+func (s *Server) ConfigPath() string { return filepath.Join(s.Dir, "hemb.json") }
+
+func (s *Server) controllers() []controller {
+	var cs []controller
+	b, err := os.ReadFile(s.controllersPath())
+	if err == nil {
+		_ = json.Unmarshal(b, &cs)
+	}
+	return cs
+}
+
+// Paired lists the controllers that paired with this agent.
+func (s *Server) Paired() []string {
+	var out []string
+	for _, c := range s.controllers() {
+		out = append(out, fmt.Sprintf("%s (since %s)", c.Name, c.Paired.Format("2006-01-02")))
+	}
+	return out
+}
+
+// Handler is the agent's HTTP API.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/pair", s.pair)
+	mux.HandleFunc("/v1/facts", s.authed(s.facts))
+	mux.HandleFunc("/v1/install", s.authed(s.installApp))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.AllowRemote && !homeClient(r) {
+			http.Error(w, "hemb agent answers only the home network", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// ListenAndServe serves the API over TLS with the agent's certificate.
+func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+	srv := &http.Server{Addr: addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{s.Cert}, MinVersion: tls.VersionTLS12}}
+	go func() {
+		<-ctx.Done()
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(c)
+	}()
+	err := srv.ListenAndServeTLS("", "")
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (s *Server) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var req pairRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Nonce) < 32 {
+		http.Error(w, "bad pairing request", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	code := currentCode(s.Dir, s.clock())
+	if code == "" || !proofOK(code, "controller", req.Nonce, s.Fingerprint, req.Proof) {
+		if code != "" {
+			s.tries++
+			if s.tries >= maxTries { // a guesser gets a few tries, then the code is gone
+				dropCode(s.Dir)
+				s.tries = 0
+			}
+		}
+		http.Error(w, errBadCode.Error(), http.StatusForbidden)
+		return
+	}
+	s.tries = 0
+	token, err := randomHex(32)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	name := strings.TrimSpace(req.Controller)
+	if name == "" {
+		name = r.RemoteAddr
+	}
+	sum := sha256.Sum256([]byte(token))
+	cs := append(s.controllers(), controller{Name: name, SHA256: hex.EncodeToString(sum[:]), Paired: s.clock().UTC()})
+	b, _ := json.MarshalIndent(cs, "", "  ")
+	if err := atomicfile.Write(s.controllersPath(), append(b, '\n'), 0o600); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	dropCode(s.Dir) // one code, one pairing
+	writeJSON(w, pairResponse{Token: token, Proof: proof(code, "agent", req.Nonce, s.Fingerprint), Facts: s.ReadFacts(r.Context())})
+}
+
+func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		sum := sha256.Sum256([]byte(got))
+		have := []byte(hex.EncodeToString(sum[:]))
+		match := 0
+		for _, c := range s.controllers() {
+			match |= subtle.ConstantTimeCompare(have, []byte(c.SHA256))
+		}
+		if !ok || got == "" || match != 1 {
+			http.Error(w, "not paired with this agent: hemb machine pair <host> <code>", http.StatusUnauthorized)
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (s *Server) facts(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.ReadFacts(r.Context()))
+}
+
+func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var req InstallRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" {
+		http.Error(w, "bad install request", http.StatusBadRequest)
+		return
+	}
+	if req.Version != s.Version && req.Version != "dev" && s.Version != "dev" {
+		http.Error(w, fmt.Sprintf("this machine runs HEMB %s and the one asking runs %s: update both to the same version", s.Version, req.Version), http.StatusConflict)
+		return
+	}
+	if !s.install.TryLock() {
+		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
+		return
+	}
+	defer s.install.Unlock()
+	cfg, err := s.merge(req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	enc := json.NewEncoder(w)
+	fl, _ := w.(http.Flusher)
+	send := func(l installLine) {
+		_ = enc.Encode(l)
+		if fl != nil {
+			fl.Flush()
+		}
+	}
+	saved, err := s.Install(r.Context(), cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	if err != nil {
+		send(installLine{Error: err.Error()})
+		return
+	}
+	send(installLine{Done: true, Saved: saved})
+}
+
+// merge makes the agent's view of the home: the request's, keeping the apps this agent installed before, with the
+// app's secrets saved beside it.
+func (s *Server) merge(req InstallRequest) (config.Config, error) {
+	cfg := req.Config.WithPath(s.ConfigPath())
+	var mine []config.Instance
+	if old, err := config.Load(s.ConfigPath()); err == nil {
+		for _, in := range old.Components {
+			if in.InstallsHere() && in.ID != req.ID {
+				mine = append(mine, in)
+			}
+		}
+	}
+	for _, in := range mine {
+		replaced := false
+		for i := range cfg.Components {
+			if cfg.Components[i].ID == in.ID {
+				cfg.Components[i], replaced = in, true
+			}
+		}
+		if !replaced {
+			cfg.Components = append(cfg.Components, in)
+		}
+	}
+	found := false
+	for _, in := range cfg.Components {
+		found = found || (in.ID == req.ID && in.InstallsHere())
+	}
+	if !found {
+		return cfg, fmt.Errorf("the request doesn't mark %s to install on this machine", req.ID)
+	}
+	cfg.Machines = nil // this machine's own notes about others don't apply here
+	if err := cfg.Validate(); err != nil {
+		return cfg, err
+	}
+	if req.DryRun {
+		return cfg, nil
+	}
+	for opt, v := range req.Secrets {
+		if err := cfg.SetSecret(req.ID, opt, v); err != nil {
+			return cfg, err
+		}
+	}
+	return cfg, cfg.Save(s.ConfigPath())
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// homeClient: the request comes from this machine or a private network.
+func homeClient(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast()
+}

@@ -32,7 +32,7 @@ var readDocker = sysinfo.ReadDocker // tests replace it
 func hostChecks(ctx context.Context, p *engine.Plan) []HostCheck {
 	var local []*engine.Node
 	for _, n := range p.Nodes {
-		if n.Instance.Install {
+		if n.Instance.InstallsHere() {
 			local = append(local, n)
 		}
 	}

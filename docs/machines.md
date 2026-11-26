@@ -38,11 +38,14 @@ hemb machine list                          # every machine, what HEMB knows abou
 | `data_dir`, `media_dir` | where app data and the library are on that machine |
 | `puid`, `pgid` | who owns the media there |
 | `network` | the home network it's on, like `192.168.20.0/24`; otherwise HEMB finds it in `home.networks` from its address |
+| `agent` | written by `hemb machine pair`: the agent's port and certificate fingerprint |
 
 ## What HEMB does with it
 
 - `hemb plan` lists the apps machine by machine and marks each route between machines with the address and port
   it uses. `hemb check` already tests those routes from the machine HEMB runs on.
+- The size and processor warnings (`requires` in the catalog) are worked out per machine: apps installed on a paired
+  machine are judged by its entry, not by this machine.
 - Warnings, without reaching the other machines:
   - a route between two different networks: the router or firewall must let it through, and discovery (Cast,
     DLNA, mDNS) doesn't cross;
@@ -50,13 +53,74 @@ hemb machine list                          # every machine, what HEMB knows abou
   - an entry no component uses (often a host spelled two ways), unless it is a machine that only holds media.
 - After a power cut, a machine where every app fails is reported once, with its `power_on` note.
 
+## Installing on another machine: hemb agent
+
+HEMB installs apps on another Linux machine through `hemb agent` running there. Nothing else is needed on that
+machine: no SSH keys, no second dashboard.
+
+1. On the other machine, install HEMB and Docker with Compose v2, then start the agent:
+
+   ```bash
+   sudo hemb agent            # listens on port 8781 and shows a pairing code
+   ```
+
+2. On the machine that runs HEMB, pair with the code it shows (it works once, for 15 minutes; `sudo hemb agent code`
+   makes a new one):
+
+   ```bash
+   hemb machine pair 192.168.1.30 K7QM-2XRA-PDNE
+   ```
+
+   The agent reports what its machine is (processor, cores, memory, graphics), and the `machines` entry is filled in.
+
+3. Add apps there and apply as usual. The links between apps are still made from this machine.
+
+   ```bash
+   hemb add immich --on 192.168.1.30
+   hemb apply
+   ```
+
+To keep the agent running across restarts, save this as `/etc/systemd/system/hemb-agent.service` on that machine,
+then `sudo systemctl daemon-reload && sudo systemctl enable --now hemb-agent`:
+
+```ini
+[Unit]
+Description=HEMB agent (installs apps for the HEMB on another machine)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+ExecStart=/usr/local/bin/hemb agent
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+How it stays safe on the home network:
+
+- The agent answers only this machine and private (home) addresses, over HTTPS with its own certificate.
+- Pairing never sends the code. Each side proves it knows it with an HMAC bound to the agent's certificate, so a
+  machine in the middle with another certificate can't pair as either side. Five wrong tries end the code.
+- HEMB then keeps the agent's certificate fingerprint in `machines.<host>.agent` and a random key beside the config
+  (`secrets/machine-<host>.agent-token`, mode 0600), and talks to no other certificate. The agent keeps only a hash
+  of that key (`/etc/hemb/agent/controllers.json`). Reinstalling the other machine makes a new certificate: pair
+  again.
+- The agent only runs HEMB's own install steps for apps the request marks for its machine, one install at a time,
+  and both sides must run the same HEMB version. Media and backups never pass through it.
+- An app's secrets are made on this machine and sent with the install; a key the app makes during setup comes back
+  and is kept here too, so this machine stays the one place they live.
+
+What the other machine is told (`SubConfig`): the app to install, the other apps by address (the ones on this
+machine by this machine's address), and that machine's `data_dir`, `media_dir`, `puid` and `pgid` from its
+`machines` entry (otherwise the same folders and user as here). It is kept in `/etc/hemb/agent/hemb.json`.
+
 ## Not yet (roadmap M3)
 
-- Installing apps on another machine: `hemb agent` joins with a pairing code and runs apply and check there (S6).
-  Until then `install` is only for this machine, and apps elsewhere are connected to by address.
+- `hemb remove` for an app on another machine: it refuses and says what to run there.
+- Docker's own record (crash loops, memory kills) and the power-cut checks for apps on another machine. `hemb check`
+  already tests that each one answers and that its routes work.
 - Mounting the library from a NAS (NFS or SMB) at boot, before the apps start (S6).
-- Reading another machine's facts for itself: the agent reports them, and these entries stay for what HEMB can't
-  read (names, how to turn it on).
 
 ## Kubernetes, k3s and Docker Swarm
 

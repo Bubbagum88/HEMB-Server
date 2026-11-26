@@ -67,3 +67,22 @@ func TestOneMachineNoMachineWarnings(t *testing.T) {
 		t.Errorf("places = %+v", pl)
 	}
 }
+
+func TestFitOnAPairedMachine(t *testing.T) {
+	cfg := home(config.Instance{ID: "immich", Host: "nas.lan", Install: true}, config.Instance{ID: "jellyfin", Install: true})
+	cfg.Machines = map[string]config.Machine{"nas.lan": {Name: "NAS", RAMMB: 2048, Cores: 1, Arch: "amd64",
+		Agent: &config.AgentLink{Port: 8781, Fingerprint: "sha256:ab"}}}
+	p := Build(cfg, mustCatalog(t), sysinfo.Info{Arch: "amd64", RAMMB: 64000, Cores: 16})
+	all := strings.Join(p.Warnings, "\n")
+	for _, want := range []string{"Immich's makers ask for a machine with at least", "NAS (nas.lan) has 2 GB", "the components installed on NAS (nas.lan)"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %q in:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "Jellyfin") {
+		t.Errorf("Jellyfin is on this big machine:\n%s", all)
+	}
+	if strings.Contains(all, "x86-64-v2") || strings.Contains(all, "swap") {
+		t.Errorf("unknown processor flags and swap on the NAS shouldn't warn:\n%s", all)
+	}
+}

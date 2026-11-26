@@ -142,7 +142,7 @@ func recoveryChecks(ctx context.Context, h recoveryHost, p *engine.Plan, project
 	var out []RecoveryCheck
 	installsHere := false
 	for _, n := range p.Nodes {
-		installsHere = installsHere || n.Instance.Install
+		installsHere = installsHere || n.Instance.InstallsHere()
 	}
 	_, err := h.lookPath("systemctl")
 	systemd := err == nil
@@ -245,7 +245,7 @@ func restartPolicyCheck(p *engine.Plan, projects []stacks.Project) (RecoveryChec
 	mine := map[string]string{} // Compose project -> app name
 	for _, n := range p.Nodes {
 		switch {
-		case n.Instance.Install:
+		case n.Instance.InstallsHere():
 			mine["hemb-"+n.Component.ID] = n.Component.Name
 		case n.Instance.Stack != "":
 			mine[n.Instance.Stack] = n.Component.Name
@@ -550,7 +550,7 @@ func hembFolders(p *engine.Plan) map[string]string {
 	add("downloads_dir", cfg.DownloadsDir)
 	add("stack_dir", cfg.StackDir)
 	for _, n := range p.Nodes {
-		if !n.Instance.Install {
+		if !n.Instance.InstallsHere() {
 			continue
 		}
 		for _, o := range n.Component.Options {

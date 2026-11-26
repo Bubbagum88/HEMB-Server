@@ -55,7 +55,7 @@ func cmdStacks(path string, args []string) error {
 				switch {
 				case p.HEMB:
 					what = s.CompName
-				case known && in.Install:
+				case known && in.InstallsHere():
 					what = s.CompName + ": your config also installs one; two copies would clash (hemb options or remove it from hemb.json)"
 				case known:
 					what = s.CompName + ": already connected"

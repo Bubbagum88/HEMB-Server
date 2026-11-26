@@ -53,6 +53,7 @@ func main() {
 	state := paths.State(path)
 	events.File = filepath.Join(state, "events.jsonl")
 	web.LastApplyFile = filepath.Join(state, "last-apply.json")
+	ops.Version = version
 	if len(os.Args) < 2 {
 		usage(os.Stdout)
 		return
@@ -94,6 +95,8 @@ func main() {
 		err = cmdDevices(path, args)
 	case "login":
 		err = cmdLogin(path, args)
+	case "agent":
+		err = cmdAgent(path, args)
 	case "machine":
 		if len(args) == 0 {
 			cmdMachine(path)
@@ -185,7 +188,9 @@ func usage(w io.Writer) {
 
   hemb setup           start here: fresh home, things already running, or a reinstall of a mesh
   hemb scan            find what's already running on the home network  [--write] [192.168.1.0/24]
-  hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address or url>
+  hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address or url>;
+                       hemb add <id> --on <host> installs it on a paired machine
+  hemb agent           run on another machine so this HEMB can install there (hemb agent code: a new pairing code)
   hemb login <id>      save the API key HEMB uses for a program, and test it  [--forget]
   hemb options <id>    show a program's install options; change one: hemb options <id> name=value
   hemb stacks          Docker Compose projects already on this machine, and the programs HEMB knows in them;
@@ -251,8 +256,10 @@ func cmdPlan(path string) error {
 		fmt.Println(head)
 		for _, n := range pl.Nodes {
 			where := ""
-			if n.Instance.Install {
+			if n.Instance.InstallsHere() {
 				where = "HEMB installs it here"
+			} else if n.Instance.Install {
+				where = "HEMB installs it there, through its agent"
 			}
 			if n.Instance.Stack != "" {
 				where = "in the Compose project " + n.Instance.Stack + ", left as it is"
@@ -435,14 +442,14 @@ func cmdApply(path string, args []string) error {
 	}
 	if !*dry && runtime.GOOS != "linux" {
 		for _, n := range p.Nodes {
-			if n.Instance.Install {
+			if n.Instance.InstallsHere() {
 				return fmt.Errorf("%s is marked install, and HEMB installs only on Linux servers; run apply there (scan, plan, check and serve work here)", n.Instance.ID)
 			}
 		}
 	} else if !*dry && os.Geteuid() != 0 {
 		needsRoot := false
 		for _, n := range p.Nodes {
-			needsRoot = needsRoot || n.Instance.Install
+			needsRoot = needsRoot || n.Instance.InstallsHere()
 		}
 		if needsRoot {
 			return fmt.Errorf("installing needs root: sudo hemb apply (or --dry-run to preview)")

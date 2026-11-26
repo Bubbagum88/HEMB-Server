@@ -260,6 +260,16 @@ func cmdAdd(path string, args []string) error {
 	}
 	inst := config.Instance{ID: c.ID}
 	switch {
+	case len(args) > 2 && args[1] == "--on":
+		// install it on a paired machine, through its agent
+		m, ok := cfg.MachineFor(args[2])
+		if !ok || !m.Paired() {
+			return fmt.Errorf("%s isn't paired yet: run sudo hemb agent there, then hemb machine pair %s <code>", args[2], args[2])
+		}
+		if !canInstall(c) {
+			return fmt.Errorf("HEMB doesn't install %s; give its address: hemb add %s <address>", c.Name, c.ID)
+		}
+		inst.Host, inst.Install = args[2], true
 	case len(args) > 1 && strings.Contains(args[1], "://"):
 		inst.URL = args[1] // https, another port or a base path: the program's full address
 	case len(args) > 1:
@@ -279,7 +289,9 @@ func cmdAdd(path string, args []string) error {
 	if err := cfg.Save(path); err != nil {
 		return err
 	}
-	if inst.Install {
+	if inst.Install && inst.Host != "" {
+		fmt.Printf("\nAdded %s on %s. hemb apply installs it there through its agent; hemb options %s shows every option.\n", c.Name, inst.Host, c.ID)
+	} else if inst.Install {
 		fmt.Printf("\nAdded %s. sudo hemb apply installs it (on the Linux server); hemb options %s shows every option.\n", c.Name, c.ID)
 	} else {
 		where := inst.Host

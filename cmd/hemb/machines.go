@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 )
@@ -18,7 +22,10 @@ hemb machine set <host> key=value ...
     tell HEMB about another machine, by the host written in its components (docs/machines.md). Keys:
     name, power_on, platform (` + "linux, haos, proxmox, truenas, unraid, synology, omv, windows, macos" + `),
     arch (amd64, arm64, arm), cores, ram_mb, gpu (none, intel-amd, nvidia), data_dir, media_dir, puid, pgid,
-    network (like 192.168.20.0/24). An empty value removes it: hemb machine set nas.lan network=`
+    network (like 192.168.20.0/24). An empty value removes it: hemb machine set nas.lan network=
+hemb machine pair <host> <code> [--port 8781]
+    pair with the hemb agent running on that machine (the code is shown there), so HEMB can install apps on it:
+    hemb add <id> --on <host>`
 
 // placeFacts is one line about a machine: read from this one, from the machines entry for the others.
 func placeFacts(p *engine.Plan, pl engine.Place) string {
@@ -44,6 +51,11 @@ func cmdMachines(path string, args []string) error {
 			return errors.New("usage:\n" + machineUsage)
 		}
 		return machineSet(path, args[1], args[2:])
+	case "pair":
+		if len(args) < 3 {
+			return errors.New("usage:\n" + machineUsage)
+		}
+		return machinePair(path, args[1], args[2], args[3:])
 	case "help", "-h", "--help":
 		fmt.Println(machineUsage)
 		return nil
@@ -181,4 +193,67 @@ func setMachineField(m *config.Machine, k, v string) error {
 		return num(&m.PGID)
 	}
 	return fmt.Errorf("unknown key %q:\n%s", k, machineUsage)
+}
+
+func machinePair(path, host, code string, rest []string) error {
+	port := config.DefaultAgentPort
+	if len(rest) == 2 && rest[0] == "--port" {
+		n, err := strconv.Atoi(rest[1])
+		if err != nil || n <= 0 || n > 65535 {
+			return errors.New("--port takes a port number")
+		}
+		port = n
+	} else if len(rest) > 0 {
+		return errors.New("usage:\n" + machineUsage)
+	}
+	cfg, err := config.Load(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no config at %s yet: run hemb setup", path)
+	} else if err != nil {
+		return err
+	}
+	if host == "local" || host == cfg.ServerIP {
+		return errors.New("that's this machine: HEMB installs here without an agent")
+	}
+	key := host
+	for k := range cfg.Machines {
+		if strings.EqualFold(k, host) {
+			key = k
+		}
+	}
+	m := cfg.Machines[key]
+	if m.Appliance() {
+		return fmt.Errorf("%s is Home Assistant OS: HEMB connects to it and never installs into it", host)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	name := cfg.ServerName
+	if name == "" {
+		name, _ = os.Hostname()
+	}
+	fp, token, facts, err := agent.Pair(ctx, net.JoinHostPort(host, strconv.Itoa(port)), code, name)
+	if err != nil {
+		return err
+	}
+	if facts.Version != version && facts.Version != "dev" && version != "dev" {
+		fmt.Printf("note: %s runs HEMB %s and this one %s; installs need the same version on both\n", host, facts.Version, version)
+	}
+	if err := cfg.SetAgentToken(key, token); err != nil {
+		return err
+	}
+	facts.Fill(&m)
+	m.Agent = &config.AgentLink{Port: port, Fingerprint: fp}
+	if cfg.Machines == nil {
+		cfg.Machines = map[string]config.Machine{}
+	}
+	cfg.Machines[key] = m
+	if err := cfg.Save(path); err != nil {
+		return err
+	}
+	fmt.Printf("Paired with %s: %s\n", m.Label(key), m.Facts())
+	if d := facts.Docker; !d.Reachable || d.Compose == "" {
+		fmt.Println("  Docker with Compose v2 isn't ready there yet: install it before HEMB installs apps on it")
+	}
+	fmt.Printf("Install an app there: hemb add <id> --on %s, then hemb apply\n", key)
+	return nil
 }

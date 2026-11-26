@@ -1,0 +1,81 @@
+package agent
+
+import (
+	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+)
+
+// Facts is what the agent reads from its machine.
+type Facts struct {
+	Version string         `json:"version"`
+	Sys     sysinfo.Info   `json:"sys"`
+	Docker  sysinfo.Docker `json:"docker"`
+}
+
+// GPU sums up the graphics apps there can use, in the gpu option's values.
+func (f Facts) GPU() string {
+	g := f.Sys.Graphics
+	switch {
+	case g.NVIDIA && g.NVIDIAToolkit:
+		return "nvidia"
+	case len(g.RenderNodes) > 0:
+		return "intel-amd"
+	}
+	return "none"
+}
+
+// Arch in the names catalog requires.arch uses.
+func (f Facts) Arch() string {
+	if f.Sys.Arch == "arm" {
+		return "arm"
+	}
+	return f.Sys.Arch
+}
+
+// Fill writes what the agent read into a machine entry, keeping what the family wrote that it can't read.
+func (f Facts) Fill(m *config.Machine) {
+	if m.Platform == "" {
+		m.Platform = "linux"
+	}
+	m.Arch, m.Cores, m.RAMMB, m.GPU = f.Arch(), f.Sys.Cores, f.Sys.RAMMB, f.GPU()
+}
+
+type pairRequest struct {
+	Nonce      string `json:"nonce"`
+	Proof      string `json:"proof"`
+	Controller string `json:"controller"` // the controller's name, for the agent's list of who may use it
+}
+
+type pairResponse struct {
+	Token string `json:"token"`
+	Proof string `json:"proof"`
+	Facts Facts  `json:"facts"`
+}
+
+// InstallRequest asks the agent to install one app on its machine with HEMB's own install steps.
+type InstallRequest struct {
+	Version string `json:"version"`
+	// Config is the home as that machine sees it: the app with install set and no host, the other apps by
+	// address, and that machine's folders and media user.
+	Config config.Config `json:"config"`
+	ID     string        `json:"id"`
+	// Secrets are the app's secret options (option name to value), made or chosen on the controller.
+	Secrets map[string]string `json:"secrets,omitempty"`
+	DryRun  bool              `json:"dry_run,omitempty"`
+}
+
+// Step is one install step's result, as hemb apply shows it.
+type Step struct {
+	Component string        `json:"component"`
+	Label     string        `json:"label"`
+	Outcome   verbs.Outcome `json:"outcome"`
+}
+
+// installLine is one line of the install answer (newline-delimited JSON): a step as it finishes, then the end.
+type installLine struct {
+	Step  *Step             `json:"step,omitempty"`
+	Done  bool              `json:"done,omitempty"`
+	Saved map[string]string `json:"saved,omitempty"` // the app's secrets afterwards (a key the program made)
+	Error string            `json:"error,omitempty"`
+}
