@@ -106,7 +106,8 @@ How it stays safe on the home network:
   (`secrets/machine-<host>.agent-token`, mode 0600), and talks to no other certificate. The agent keeps only a hash
   of that key (`/etc/hemb/agent/controllers.json`). Reinstalling the other machine makes a new certificate: pair
   again.
-- The agent only runs HEMB's own install steps for apps the request marks for its machine, one install at a time,
+- Pairing is root-level trust: a paired HEMB can install apps there. The agent only runs HEMB's own install steps
+  for apps the request marks for its machine, one install at a time,
   and both sides must run the same HEMB version. Media and backups never pass through it.
 - An app's secrets are made on this machine and sent with the install; a key the app makes during setup comes back
   and is kept here too, so this machine stays the one place they live.

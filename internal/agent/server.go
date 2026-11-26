@@ -270,16 +270,6 @@ func (s *Server) merge(req InstallRequest) (config.Config, error) {
 			return cfg, err
 		}
 	}
-	for _, sh := range cfg.Shares {
-		for opt, v := range req.ShareLogins[sh.SecretName()] {
-			if opt != "username" && opt != "password" {
-				continue
-			}
-			if err := cfg.SetSecret(sh.SecretName(), opt, v); err != nil {
-				return cfg, err
-			}
-		}
-	}
 	return cfg, cfg.Save(s.ConfigPath())
 }
 
