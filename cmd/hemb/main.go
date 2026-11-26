@@ -97,6 +97,8 @@ func main() {
 		err = cmdLogin(path, args)
 	case "agent":
 		err = cmdAgent(path, args)
+	case "share":
+		err = cmdShare(path, args)
 	case "machine":
 		if len(args) == 0 {
 			cmdMachine(path)
@@ -190,6 +192,7 @@ func usage(w io.Writer) {
   hemb scan            find what's already running on the home network  [--write] [192.168.1.0/24]
   hemb add <id>        add a program: installed here if HEMB can, else  hemb add <id> <address or url>;
                        hemb add <id> --on <host> installs it on a paired machine
+  hemb share           NAS folders mounted for the apps: hemb share add nas.lan:/volume1/media /mnt/media
   hemb agent           run on another machine so this HEMB can install there (hemb agent code: a new pairing code)
   hemb login <id>      save the API key HEMB uses for a program, and test it  [--forget]
   hemb options <id>    show a program's install options; change one: hemb options <id> name=value

@@ -199,6 +199,24 @@ func TestInstall(t *testing.T) {
 		}
 	}
 
+	// the SMB login for that machine's share is kept there, under the share's own name; nothing else is taken
+	home.Shares = []config.Share{{Source: "//store/media", At: "/mnt/media"}}
+	if _, err := c.Install(ctx(t), InstallRequest{Version: "v1", Config: home, ID: "jellyfin",
+		ShareLogins: map[string]map[string]string{"share-mnt-media": {"username": "u", "password": "p", "evil": "x"}, "share-other": {"username": "z"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	kept, _ = config.Load(s.ConfigPath())
+	if u, _ := kept.Secret("share-mnt-media", "username"); u != "u" {
+		t.Errorf("share login not kept: %q", u)
+	}
+	if _, ok := kept.Secret("share-mnt-media", "evil"); ok {
+		t.Error("only username and password are taken")
+	}
+	if _, ok := kept.Secret("share-other", "username"); ok {
+		t.Error("a login for a share that machine doesn't have is ignored")
+	}
+	home.Shares = nil
+
 	if _, err := c.Install(ctx(t), InstallRequest{Version: "v2", Config: home, ID: "jellyfin"}, nil); err == nil || !strings.Contains(err.Error(), "same version") {
 		t.Errorf("version mismatch: %v", err)
 	}

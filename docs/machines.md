@@ -39,6 +39,7 @@ hemb machine list                          # every machine, what HEMB knows abou
 | `puid`, `pgid` | who owns the media there |
 | `network` | the home network it's on, like `192.168.20.0/24`; otherwise HEMB finds it in `home.networks` from its address |
 | `agent` | written by `hemb machine pair`: the agent's port and certificate fingerprint |
+| `shares` | NAS folders mounted there for its apps (`hemb share add ... --on <host>`); this machine's are in the top-level `shares` |
 
 ## What HEMB does with it
 
@@ -116,12 +117,47 @@ What the other machine is told (`SubConfig`): the app to install, the other apps
 machine by this machine's address), and that machine's `data_dir`, `media_dir`, `puid` and `pgid` from its
 `machines` entry (otherwise the same folders and user as here). It is kept in `/etc/hemb/agent/hemb.json`.
 
+## The library on a NAS: shares
+
+When the media lives on a NAS, the machine that runs the apps mounts it, and the apps see an ordinary folder.
+HEMB never copies or reads the files: it writes the setup for systemd, which does the mounting.
+
+```bash
+hemb share add nas.lan:/volume1/media /mnt/media             # NFS
+hemb share add //nas.lan/photos /mnt/photos --ro             # SMB (Windows sharing, Samba); --ro: apps can't change it
+hemb share login /mnt/photos                                 # its user name and password, kept beside the config
+hemb share add nas.lan:/volume1/media /mnt/media --on 192.168.1.30   # on a paired machine
+hemb share list
+hemb apply
+```
+
+Then point the apps at it: `media_dir` in `hemb.json` (or `hemb machine set <host> media_dir=/mnt/media` for another
+machine).
+
+What `hemb apply` does on the machine the share is for, before any app is installed there:
+
+1. Checks the mount program is installed (`mount.nfs` from `nfs-common`, `mount.cifs` from `cifs-utils`). If not,
+   it says which package to install and the apps wait.
+2. For SMB, writes the login to a file beside the config (`secrets/share-<at>.cifs`, mode 0600) that the mount reads.
+   The password is never in a unit file or in `hemb.json`. SMB files are owned by `puid`:`pgid`.
+3. Writes a systemd mount unit, `/etc/systemd/system/<at>.mount` (like `mnt-media.mount`), with `_netdev,nofail` and
+   `ro` or `rw`, and has Docker wait for every share at boot (`docker.service.d/hemb-shares.conf`:
+   `RequiresMountsFor=`). Files are rewritten only when they change.
+4. Mounts it (`systemctl enable --now`). An app whose share isn't mounted isn't installed: it would start on an
+   empty folder.
+
+`hemb check` then tests the shares like `/etc/fstab` lines ("Share ... is ready before the apps"). NFS shares have no
+login: the NAS allows this machine's address in its NFS permissions, and files keep the owner numbers they have
+there, so give the apps the same `puid`/`pgid` as the NAS's owner (HEMB warns when a machine's numbers differ).
+
+`hemb share remove` takes a share out of the config; the mount unit stays until you remove it (the command says how).
+
 ## Not yet (roadmap M3)
 
 - `hemb remove` for an app on another machine: it refuses and says what to run there.
 - Docker's own record (crash loops, memory kills) and the power-cut checks for apps on another machine. `hemb check`
   already tests that each one answers and that its routes work.
-- Mounting the library from a NAS (NFS or SMB) at boot, before the apps start (S6).
+- The setup wizard's "Where is your media?" step; shares are set with `hemb share` for now.
 
 ## Kubernetes, k3s and Docker Swarm
 

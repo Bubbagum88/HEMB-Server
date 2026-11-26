@@ -96,3 +96,45 @@ func TestInstallOnPairedMachine(t *testing.T) {
 		t.Errorf("token: %v %q", err, c.AgentToken("nas.lan"))
 	}
 }
+
+func TestShares(t *testing.T) {
+	cases := []struct {
+		s    Share
+		want string
+	}{
+		{Share{Source: "nas.lan:/volume1/media", At: "/mnt/media"}, ""},
+		{Share{Source: "//nas.lan/media", At: "/mnt/smb", ReadOnly: true, Options: "vers=3.0"}, ""},
+		{Share{Source: "nas.lan/media", At: "/mnt/x"}, "source must be like"},
+		{Share{Source: "//nas.lan", At: "/mnt/x"}, "source must be like"},
+		{Share{Source: `\\nas\media`, At: "/mnt/x"}, "source must be like"},
+		{Share{Source: "nas:/a b", At: "/mnt/x"}, "can't hold spaces"},
+		{Share{Source: "nas:/a", At: "mnt/x"}, "absolute folder"},
+		{Share{Source: "nas:/a", At: "/etc"}, "not over /etc"},
+		{Share{Source: "nas:/a", At: "/mnt/x", Options: "credentials=/root/c"}, "no login in options"},
+	}
+	for _, tc := range cases {
+		c := Default()
+		c.Shares = []Share{tc.s}
+		err := c.Validate()
+		if (tc.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%+v: got %v, want %q", tc.s, err, tc.want)
+		}
+	}
+	c := Default()
+	c.Shares = []Share{{Source: "a:/x", At: "/mnt/m"}, {Source: "b:/y", At: "/mnt/m/"}}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "used by two shares") {
+		t.Errorf("two shares at one place: %v", err)
+	}
+	c = Default()
+	c.Machines = map[string]Machine{"nas": {Shares: []Share{{Source: "a:/x", At: "/mnt/m"}}}}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "pair it first") {
+		t.Errorf("shares on an unpaired machine: %v", err)
+	}
+	s := Share{Source: "//NAS.lan/Family Photos", At: "/mnt/photos/"}
+	if s.Type() != "smb" || s.Server() != "NAS.lan" || s.SecretName() != "share-mnt-photos" || ShareSecretName("Box", s) != "machine-box.share-mnt-photos" {
+		t.Errorf("%s %s %s %s", s.Type(), s.Server(), s.SecretName(), ShareSecretName("Box", s))
+	}
+	if (Share{Source: "nas.lan:/volume1/media"}).Server() != "nas.lan" {
+		t.Error("nfs server")
+	}
+}

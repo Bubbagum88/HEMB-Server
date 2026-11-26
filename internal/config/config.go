@@ -37,6 +37,9 @@ type Config struct {
 	// Machines are what the family knows about the other machines apps run on, by the host written in components
 	// (an address or a name): what each one is, and how to turn it back on after a power cut (machines.go).
 	Machines map[string]Machine `json:"machines,omitempty"`
+	// Shares are folders on a NAS mounted on this machine for the apps (shares.go). Other machines' shares are in
+	// their machines entry.
+	Shares []Share `json:"shares,omitempty"`
 
 	path string // the file it was loaded from (relative paths in it are relative to its folder)
 }
@@ -165,6 +168,7 @@ func (c Config) Validate() error {
 	errs = append(errs, c.Practices.validate()...)
 	errs = append(errs, c.Voice.validate()...)
 	errs = append(errs, c.validateMachines()...)
+	errs = append(errs, validateShares("", c.Shares)...)
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}

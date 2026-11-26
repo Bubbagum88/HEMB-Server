@@ -43,8 +43,11 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			events.Add(string(sr.Outcome.Status), sr.Component+": "+sr.Label+": "+sr.Outcome.Detail)
 		}
 	}
+	sharesOK := applyShares(ctx, p.Cfg, r, emit) // this machine's NAS folders first: apps mustn't start on empty ones
 	for _, n := range p.Nodes {
 		switch {
+		case n.Instance.InstallsHere() && !sharesOK:
+			emit(StepResult{n.Component.ID, "install", sharesWait})
 		case n.Instance.InstallsHere():
 			installNode(ctx, p, r, n, emit)
 		case n.Instance.Install:

@@ -573,6 +573,15 @@ func under(path, dir string) bool {
 // empty folder and Sonarr thinks the library was deleted.
 func mountChecks(ctx context.Context, h recoveryHost, p *engine.Plan, systemd bool) []RecoveryCheck {
 	fstab := readFstab(h)
+	for _, e := range shareEntries(p.Cfg) { // the shares HEMB mounts with systemd units, unless fstab has them too
+		dup := false
+		for _, f := range fstab {
+			dup = dup || f.dir == e.dir
+		}
+		if !dup {
+			fstab = append(fstab, e)
+		}
+	}
 	if len(fstab) == 0 {
 		return nil
 	}

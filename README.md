@@ -46,6 +46,8 @@ hemb machine list  every machine apps run on, what HEMB knows about it and its a
                    key=value tells HEMB what another machine is (docs/machines.md)
 sudo hemb agent    on another Linux machine: lets this HEMB install there after hemb machine pair <host> <code>;
                    then hemb add <id> --on <host> and hemb apply (docs/machines.md)
+hemb share add     mount a NAS folder for the apps (NFS or SMB, read-only if you like); apply writes a systemd
+                   mount unit and has Docker wait for it at boot (docs/machines.md)
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```
