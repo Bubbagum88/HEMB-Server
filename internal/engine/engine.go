@@ -88,8 +88,10 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 		}
 		p.Nodes = append(p.Nodes, &Node{Instance: in, Component: c, Host: host})
 	}
-	p.Warnings = append(p.Warnings, fit(p.Nodes, sys)...)
-	p.Warnings = append(p.Warnings, clashes(p.Nodes, cfg)...)
+	for _, g := range installGroups(p.Nodes, cfg, sys) {
+		p.Warnings = append(p.Warnings, fit(g.nodes, g.sys, g.where)...)
+		p.Warnings = append(p.Warnings, clashes(g.nodes, cfg, g.where)...)
+	}
 	for _, n := range p.Nodes {
 		for _, need := range n.Component.Needs {
 			r := Route{Consumer: n, Need: need}
@@ -142,14 +144,11 @@ func endpoint(c catalog.Component, kind, protocol string) (catalog.Endpoint, boo
 
 // clashes warns about two programs HEMB installs on this machine wanting the same port, and about a
 // download folder that isn't beside the library (moves would become slow copies).
-func clashes(nodes []*Node, cfg config.Config) []string {
+func clashes(nodes []*Node, cfg config.Config, where string) []string {
 	var w []string
 	owner := map[int]*Node{}
 	arr := false
 	for _, n := range nodes {
-		if !n.Instance.Install {
-			continue
-		}
 		arr = arr || n.Component.Category == "downloads" || n.Component.Category == "automation"
 		seen := map[int]bool{}
 		for _, e := range n.Component.Provides {
@@ -162,13 +161,13 @@ func clashes(nodes []*Node, cfg config.Config) []string {
 				if n.Component.HostNetwork() {
 					move = fmt.Sprintf("%s runs on the host's network, so HEMB can't move its port: move %s, or change the port in %s's own settings and then set \"ports\": {\"%s\": <that port>} to match", n.Component.Name, other.Component.Name, n.Component.Name, e.Kind)
 				}
-				w = append(w, fmt.Sprintf("%s and %s both want port %d on this machine: %s", other.Component.Name, n.Component.Name, e.Port, move))
+				w = append(w, fmt.Sprintf("%s and %s both want port %d on %s: %s", other.Component.Name, n.Component.Name, e.Port, where, move))
 				continue
 			}
 			owner[e.Port] = n
 		}
 	}
-	if arr && cfg.DownloadsDir != "" && filepath.Dir(filepath.Clean(cfg.DownloadsDir)) != filepath.Dir(filepath.Clean(cfg.MediaDir)) {
+	if arr && where == thisMachine && cfg.DownloadsDir != "" && filepath.Dir(filepath.Clean(cfg.DownloadsDir)) != filepath.Dir(filepath.Clean(cfg.MediaDir)) {
 		w = append(w, fmt.Sprintf("downloads_dir (%s) and media_dir (%s) should share a parent folder on the same disk, so finished downloads move into the library instantly instead of being copied", cfg.DownloadsDir, cfg.MediaDir))
 	}
 	return w
@@ -176,49 +175,54 @@ func clashes(nodes []*Node, cfg config.Config) []string {
 
 // fit warns about components this machine can't run well, from each one's resource figures (catalog
 // Requires, for the options it was given). Warnings only: the person decides.
-func fit(nodes []*Node, sys sysinfo.Info) []string {
+func fit(nodes []*Node, sys sysinfo.Info, where string) []string {
 	var w []string
 	ram := SystemMB
 	burst, burstBy := 0, ""
 	for _, n := range nodes {
-		if !n.Instance.Install {
-			continue
-		}
 		c := n.Component
 		req := c.Requires.For(c.Defaults(n.Instance.Vars))
 		ram += req.RAMMB
 		if extra := req.RAMPeakMB - req.RAMMB; extra > burst {
 			burst, burstBy = extra, c.Name
 		}
-		if req.X86V2 && !sys.X86V2() {
-			w = append(w, fmt.Sprintf("%s needs a newer processor (x86-64-v2, about 2012 on) than this one%s", c.Name, x86Why(c, n.Instance.Vars)))
+		if req.X86V2 && (where == thisMachine || sys.Probed) && !sys.X86V2() {
+			w = append(w, fmt.Sprintf("%s needs a newer processor (x86-64-v2, about 2012 on) than %s%s", c.Name, phrase(where, "this one", "the one in %s"), x86Why(c, n.Instance.Vars)))
 		}
-		if len(req.Arch) > 0 && !contains(req.Arch, sys.Arch) {
-			w = append(w, fmt.Sprintf("%s has no build for %s (only %s)", c.Name, sys.Arch, strings.Join(req.Arch, ", ")))
+		if len(req.Arch) > 0 && sys.Arch != "" && !contains(req.Arch, sys.Arch) {
+			w = append(w, fmt.Sprintf("%s has no build for %s, the processor in %s (only %s)", c.Name, sys.Arch, where, strings.Join(req.Arch, ", ")))
 		}
 		if sys.RAMMB > 0 && req.MachineRAMMB > sys.RAMMB {
-			w = append(w, fmt.Sprintf("%s's makers ask for a machine with at least %s of memory%s; this one has %s", c.Name, GB(req.MachineRAMMB), optionNote(c, n.Instance.Vars), GB(sys.RAMMB)))
+			w = append(w, fmt.Sprintf("%s's makers ask for a machine with at least %s of memory%s; %s %s", c.Name, GB(req.MachineRAMMB), optionNote(c, n.Instance.Vars), phrase(where, "this one has", "%s has"), GB(sys.RAMMB)))
 		}
 		if sys.Cores > 0 && req.Cores > sys.Cores {
-			w = append(w, fmt.Sprintf("%s's makers ask for at least %d processor cores; this machine has %d", c.Name, req.Cores, sys.Cores))
+			w = append(w, fmt.Sprintf("%s's makers ask for at least %d processor cores; %s %d", c.Name, req.Cores, phrase(where, "this machine has", "%s has"), sys.Cores))
 		}
 		if sys.Probed && req.SwapMB > sys.SwapMB {
 			have := "none"
 			if sys.SwapMB > 0 {
 				have = GB(sys.SwapMB)
 			}
-			w = append(w, fmt.Sprintf("%s's makers ask for at least %s of swap, so a busy moment slows it down instead of stopping it; this machine has %s: add a swap file or zram", c.Name, GB(req.SwapMB), have))
+			w = append(w, fmt.Sprintf("%s's makers ask for at least %s of swap, so a busy moment slows it down instead of stopping it; %s %s: add a swap file or zram", c.Name, GB(req.SwapMB), phrase(where, "this machine has", "%s has"), have))
 		}
 		if sys.Probed {
 			w = append(w, GraphicsProblems(n, sys)...)
 		}
 	}
 	if sys.RAMMB > 0 && ram > sys.RAMMB {
-		w = append(w, fmt.Sprintf("the components installed here typically need about %d MB; this machine has %d MB", ram, sys.RAMMB))
-	} else if sys.RAMMB > 0 && ram+burst > sys.RAMMB+sys.SwapMB {
-		w = append(w, fmt.Sprintf("the components installed here typically need about %d MB, and up to %d MB while %s is busy (scanning, indexing or transcoding); this machine has %d MB and %s of swap, so that can stop an app: add swap or memory, or pick fewer apps", ram, ram+burst, burstBy, sys.RAMMB, swapText(sys.SwapMB)))
+		w = append(w, fmt.Sprintf("the components installed %s typically need about %d MB; %s %d MB", phrase(where, "here", "on %s"), ram, phrase(where, "this machine has", "it has"), sys.RAMMB))
+	} else if sys.RAMMB > 0 && (where == thisMachine || sys.Probed) && ram+burst > sys.RAMMB+sys.SwapMB {
+		w = append(w, fmt.Sprintf("the components installed %s typically need about %d MB, and up to %d MB while %s is busy (scanning, indexing or transcoding); %s %d MB and %s of swap, so that can stop an app: add swap or memory, or pick fewer apps", phrase(where, "here", "on %s"), ram, ram+burst, burstBy, phrase(where, "this machine has", "it has"), sys.RAMMB, swapText(sys.SwapMB)))
 	}
 	return w
+}
+
+// phrase is the words for this machine, or the other machine's form with its name.
+func phrase(where, here, other string) string {
+	if where == thisMachine {
+		return here
+	}
+	return fmt.Sprintf(other, where)
 }
 
 // SystemMB is the memory set aside for the system itself when adding up what the apps need.

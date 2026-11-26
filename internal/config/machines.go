@@ -33,7 +33,37 @@ type Machine struct {
 	// Network is the home network it is on, like 192.168.20.0/24. Discovery (mDNS, Cast, DLNA) doesn't cross
 	// networks, and a router or firewall between them must let each connection through.
 	Network string `json:"network,omitempty"`
+	// Agent is set once the machine is paired (hemb machine pair): HEMB installs and checks apps there through the
+	// hemb agent running on it. Its key is kept beside the config like any secret (AgentTokenPath), never here.
+	Agent *AgentLink `json:"agent,omitempty"`
 }
+
+// AgentLink is how to reach a paired machine's agent.
+type AgentLink struct {
+	Port int `json:"port"`
+	// Fingerprint is the SHA-256 of the agent's certificate ("sha256:<hex>"), learned when pairing: HEMB talks only
+	// to the agent that holds it.
+	Fingerprint string `json:"fingerprint"`
+}
+
+// DefaultAgentPort is where hemb agent listens.
+const DefaultAgentPort = 8781
+
+// Paired: HEMB can install on that machine through its agent.
+func (m Machine) Paired() bool { return m.Agent != nil && m.Agent.Fingerprint != "" }
+
+// AgentToken is the key this HEMB uses with a paired machine's agent (empty when it isn't paired).
+func (c Config) AgentToken(host string) string {
+	v, _ := c.Secret(agentSecret(host), "agent-token")
+	return v
+}
+
+// SetAgentToken keeps that key beside the config (secrets/machine-<host>.agent-token, mode 0600).
+func (c Config) SetAgentToken(host, token string) error {
+	return c.SetSecret(agentSecret(host), "agent-token", token)
+}
+
+func agentSecret(host string) string { return "machine-" + strings.ToLower(host) }
 
 // Platforms HEMB knows a machine can be.
 var Platforms = []string{"linux", "haos", "proxmox", "truenas", "unraid", "synology", "omv", "windows", "macos"}
@@ -171,6 +201,14 @@ func (c Config) validateMachines() []string {
 		if m.Network != "" {
 			if _, err := netip.ParsePrefix(m.Network); err != nil {
 				bad("network must be like 192.168.20.0/24")
+			}
+		}
+		if a := m.Agent; a != nil {
+			if a.Port <= 0 || a.Port > 65535 || !strings.HasPrefix(a.Fingerprint, "sha256:") {
+				bad("agent needs a port and the sha256: fingerprint from pairing (pair again: hemb machine pair %s <code>)", host)
+			}
+			if m.Appliance() {
+				bad("Home Assistant OS can't run the HEMB agent: HEMB connects to it instead")
 			}
 		}
 	}

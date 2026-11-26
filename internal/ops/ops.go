@@ -44,44 +44,11 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		}
 	}
 	for _, n := range p.Nodes {
-		if !n.Instance.Install {
-			continue
-		}
-		if !r.DryRun {
-			for _, msg := range ensureSecrets(p.Cfg, n.Component) {
-				emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
-			}
-		}
-		vars := p.Vars(n, nil, nil)
-		if missing := missingSecrets(p.Cfg, n.Component, vars); len(missing) > 0 {
-			emit(StepResult{n.Component.ID, "install", verbs.Outcome{Status: verbs.Manual,
-				Detail: "waiting for: " + strings.Join(missing, ", "),
-				Text:   "Set it, then run apply again: hemb options " + n.Component.ID + " " + missing[0] + "=..."}})
-			continue
-		}
-		// Its folders first, owned by the media user, so Docker doesn't make them as root (and before any
-		// template step writes a file into one).
-		fo, made := r.Folders(ctx, n.Component, vars)
-		if !r.DryRun && len(n.Component.Install) > 0 {
-			if err := recordInstalled(p.Cfg, n.Component.ID, r.StackDir, made); err != nil && fo.Status == verbs.Done {
-				fo = verbs.Outcome{Status: verbs.Failed, Detail: "couldn't write the install ledger: " + err.Error()}
-			}
-		}
-		if fo.Status != verbs.Done || len(made) > 0 {
-			emit(StepResult{n.Component.ID, "folders", fo})
-		}
-		if fo.Status == verbs.Failed {
-			continue
-		}
-		for i, s := range n.Component.Install {
-			if !s.Applies(vars) {
-				continue
-			}
-			o := r.Run(ctx, n.Component, s, vars)
-			emit(StepResult{n.Component.ID, fmt.Sprintf("install step %d (%s)", i+1, s.Verb), o})
-			if o.Status == verbs.Failed || o.Waits {
-				break // later steps depend on earlier ones
-			}
+		switch {
+		case n.Instance.InstallsHere():
+			installNode(ctx, p, r, n, emit)
+		case n.Instance.Install:
+			installRemote(ctx, p, r, n, emit) // on a paired machine, through its agent (remote.go)
 		}
 	}
 	var gate haGate // Home Assistant is backed up before its first change
@@ -135,6 +102,46 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		applyHAPackages(ctx, p, r, &gate, emit)
 	}
 	return out
+}
+
+// installNode runs one app's install steps on this machine: its secrets, its folders, then each step in order.
+func installNode(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine.Node, emit func(StepResult)) {
+	if !r.DryRun {
+		for _, msg := range ensureSecrets(p.Cfg, n.Component) {
+			emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
+		}
+	}
+	vars := p.Vars(n, nil, nil)
+	if missing := missingSecrets(p.Cfg, n.Component, vars); len(missing) > 0 {
+		emit(StepResult{n.Component.ID, "install", verbs.Outcome{Status: verbs.Manual,
+			Detail: "waiting for: " + strings.Join(missing, ", "),
+			Text:   "Set it, then run apply again: hemb options " + n.Component.ID + " " + missing[0] + "=..."}})
+		return
+	}
+	// Its folders first, owned by the media user, so Docker doesn't make them as root (and before any
+	// template step writes a file into one).
+	fo, made := r.Folders(ctx, n.Component, vars)
+	if !r.DryRun && len(n.Component.Install) > 0 {
+		if err := recordInstalled(p.Cfg, n.Component.ID, r.StackDir, made); err != nil && fo.Status == verbs.Done {
+			fo = verbs.Outcome{Status: verbs.Failed, Detail: "couldn't write the install ledger: " + err.Error()}
+		}
+	}
+	if fo.Status != verbs.Done || len(made) > 0 {
+		emit(StepResult{n.Component.ID, "folders", fo})
+	}
+	if fo.Status == verbs.Failed {
+		return
+	}
+	for i, s := range n.Component.Install {
+		if !s.Applies(vars) {
+			continue
+		}
+		o := r.Run(ctx, n.Component, s, vars)
+		emit(StepResult{n.Component.ID, fmt.Sprintf("install step %d (%s)", i+1, s.Verb), o})
+		if o.Status == verbs.Failed || o.Waits {
+			break // later steps depend on earlier ones
+		}
+	}
 }
 
 type NodeStatus struct {

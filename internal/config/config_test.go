@@ -100,7 +100,7 @@ func TestValidate(t *testing.T) {
 		{"relative stack", func(c *Config) { c.StackDir = "./stack" }, "stack_dir must be an absolute path"},
 		{"no id", func(c *Config) { c.Components = []Instance{{Host: "x"}} }, "a component has no id"},
 		{"twice", func(c *Config) { c.Components = []Instance{{ID: "a"}, {ID: "a"}} }, "component a listed twice"},
-		{"install elsewhere", func(c *Config) { c.Components = []Instance{{ID: "a", Host: "nas.lan", Install: true}} }, "install is only for this machine"},
+		{"install elsewhere", func(c *Config) { c.Components = []Instance{{ID: "a", Host: "nas.lan", Install: true}} }, "only once that machine is paired"},
 	}
 	for _, tc := range cases {
 		c := Default()

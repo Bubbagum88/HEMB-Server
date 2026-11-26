@@ -96,6 +96,9 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 			inst = &before.Cfg.Components[i]
 		}
 	}
+	if inst != nil && inst.Install && !inst.Local() {
+		return nil, fmt.Errorf("%s was installed on %s through its agent, and removing it from there isn't built yet: on that machine run sudo docker compose -p hemb-%s down, then take it out of %s", id, inst.Host, id, before.Cfg.Path())
+	}
 	_, ledger := ReadInstalled(before.Cfg, id)
 	if inst == nil && !ledger && !leftoverStackDir(before.Cfg, id) {
 		return nil, fmt.Errorf("%s isn't in this home (hemb plan lists what is)", id)

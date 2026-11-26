@@ -76,6 +76,9 @@ type Instance struct {
 
 func (i Instance) Local() bool { return (i.Host == "" || i.Host == "local") && i.URL == "" }
 
+// InstallsHere: HEMB installs it on this machine (Install on another machine goes through that machine's agent).
+func (i Instance) InstallsHere() bool { return i.Install && i.Local() }
+
 // ParsedURL is the instance's url, or nil when it has none (or it doesn't parse: Validate reports that).
 func (i Instance) ParsedURL() *url.URL {
 	if i.URL == "" {
@@ -142,8 +145,10 @@ func (c Config) Validate() error {
 		if in.Stack != "" && in.Install {
 			errs = append(errs, "component "+in.ID+": it runs in the Compose project "+in.Stack+", which HEMB doesn't change: remove install or stack")
 		}
-		if in.Install && !in.Local() {
-			errs = append(errs, "component "+in.ID+": install is only for this machine (remove host or install)")
+		if in.Install && !in.Local() && in.URL == "" {
+			if m, ok := c.MachineFor(in.Host); !ok || !m.Paired() {
+				errs = append(errs, "component "+in.ID+": HEMB installs on "+in.Host+" only once that machine is paired (run hemb agent there, then hemb machine pair "+in.Host+" <code>); or remove host or install")
+			}
 		}
 		if in.URL != "" {
 			u, err := url.Parse(in.URL)

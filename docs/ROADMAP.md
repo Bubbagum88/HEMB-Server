@@ -218,6 +218,10 @@ Goal: one dashboard installs and checks apps on several machines without SSH key
 Done when: from the media server's dashboard, an app is installed on a second machine and its route to Home
 Assistant checks green; a media share mounts at boot before the apps start.
 
+Started 2026-11-26: `hemb agent` with pairing (HTTPS, certificate pinned, code proven by HMAC and never sent),
+`hemb machine pair`, `hemb add <id> --on <host>`, and apply installing through the agent ([machines.md](machines.md)).
+Still to do: remove and Docker-state checks through the agent, the media-share step.
+
 ---
 
 ## M4: Finds your speakers and talks back (v0.4.0)

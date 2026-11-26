@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
 // A Place is one machine and the components on it, for "which app runs where" (hemb plan, the dashboard).
@@ -114,4 +115,42 @@ func netOf(cfg config.Config, n *Node) string {
 		return cfg.NetworkOf(cfg.ServerIP)
 	}
 	return cfg.NetworkOf(n.Host)
+}
+
+const thisMachine = "this machine"
+
+type installGroup struct {
+	where string
+	sys   sysinfo.Info
+	nodes []*Node
+}
+
+// installGroups splits the apps HEMB installs by the machine they go on: this one (read by sysinfo), then each
+// paired machine, judged by what its machines entry says (filled in when it was paired).
+func installGroups(nodes []*Node, cfg config.Config, sys sysinfo.Info) []installGroup {
+	local := installGroup{where: thisMachine, sys: sys}
+	by := map[string]*installGroup{}
+	var keys []string
+	for _, n := range nodes {
+		switch {
+		case n.Instance.InstallsHere():
+			local.nodes = append(local.nodes, n)
+		case n.Instance.Install:
+			k := strings.ToLower(n.Instance.Host)
+			g := by[k]
+			if g == nil {
+				m, _ := cfg.MachineFor(n.Instance.Host)
+				g = &installGroup{where: m.Label(n.Instance.Host), sys: sysinfo.Info{Arch: m.Arch, Cores: m.Cores, RAMMB: m.RAMMB}}
+				by[k] = g
+				keys = append(keys, k)
+			}
+			g.nodes = append(g.nodes, n)
+		}
+	}
+	sort.Strings(keys)
+	out := []installGroup{local}
+	for _, k := range keys {
+		out = append(out, *by[k])
+	}
+	return out
 }
