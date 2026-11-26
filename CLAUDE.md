@@ -26,9 +26,21 @@ Status: proof of concept; nothing is released yet.
 ```bash
 gofmt -l .            # must print nothing
 go vet ./...
-go test ./...          # catalog, engine, probes, scan, verbs (docker compose config when Docker is present), setup questions, config, paths, web page
+go test ./...          # catalog manifests, engine, probes, scan, verbs (docker compose config when Docker is present), config, paths, ops, ha, web
 go build ./cmd/hemb
 ```
+
+Generated docs: after changing a component's `requires`, `provides` or support data, refresh them in the same change:
+
+```bash
+go test ./catalog -run TestResourcesDoc -update   # docs/APP_RESOURCES.md
+go test ./catalog -run TestSupportDoc -update     # docs/APP_SUPPORT.md
+```
+
+Tests against real software are skipped unless their variable is set: `HEMB_TEST_DOCKER=1` (real Docker,
+`internal/ops`), `HEMB_TEST_HA_URL` + `HEMB_TEST_HA_TOKEN_FILE` (a real Home Assistant, `internal/ha`; also
+`HEMB_TEST_HA_CONFIG_DIR`, `HEMB_TEST_HA_EXPOSE`), `HEMB_TEST_ABS_URL` (Audiobookshelf). The fake Home Assistant
+for ordinary tests is `internal/ha/hatest`.
 
 `go.mod` says Go 1.22 and CI builds with that: don't use newer standard-library APIs (for example `t.Context()`).
 No outside modules. CI (`.github/workflows/hemb.yml`) tests, then builds Linux amd64 (v1 and v3), arm64, armv7,
@@ -40,7 +52,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 
 | Path | What |
 |---|---|
-| `cmd/hemb/` | commands: `setup`, `scan`, `add`, `options`, `plan`, `check`, `apply`, `serve`, `catalog` |
+| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `migrate`, `serve`, `link`, `login`, `catalog`, `howto`, `stacks`, `voice`, `devices`, `machine`, `version` (dispatch in `main.go`) |
 | `cmd/catalog-check/` | weekly check that every catalog image and homepage still exists (catalog refresh workflow) |
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
 | `catalog/connections/<id>.json` | connection templates: one per type of connection, copied into every need they match ([docs/APP_STANDARD.md](docs/APP_STANDARD.md)) |
@@ -49,9 +61,15 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/probe`, `internal/scan` | protocol checks (http, line, wyoming, mqtt, esphome, ha) and the network scan |
 | `internal/config`, `internal/paths` | `hemb.json`, the `home` answers, secrets beside the config, OS-specific locations |
 | `internal/atomicfile` | every file HEMB writes goes through `atomicfile.Write` (temp file, fsync, rename), so a power cut never leaves a half-written secret, ledger or compose file |
-| `internal/ops`, `internal/web` | apply/check orchestration and the web page |
+| `internal/ops`, `internal/web` | apply/check/remove orchestration, host and Docker-state checks, power-cut recovery; the web page (wizard, dashboard, devices, help) |
+| `internal/ha` | Home Assistant REST and websocket client: config flows, Assist pipelines, exposure, backups; `hatest` is the fake HA for tests |
+| `internal/adopt`, `internal/stacks` | take over an existing voice setup ([docs/voice-adopt.md](docs/voice-adopt.md)); find Compose projects already running here |
+| `internal/discover` | speakers, TVs and Cast devices (mDNS, SSDP) for Home Assistant ([docs/devices.md](docs/devices.md)) |
+| `internal/migrate` | move between programs of one kind, Plex to Jellyfin ([docs/migrate.md](docs/migrate.md)) |
+| `internal/help`, `internal/events`, `internal/sysinfo` | the per-home "how do I" guide; HEMB's event log; what this machine is (CPU, RAM, graphics, disks, Docker) |
 | `voice/` | the Echo speech bridge (Python, its own installer); `home-assistant/`: the Awexa package |
 | `docs/protocols.md` | researched ports, APIs, logins and no-login identify endpoints for every program |
+| `docs/ROADMAP.md` | milestones and sprints; [docs/APP_STANDARD.md](docs/APP_STANDARD.md) is the per-app standard (tiers, connection templates, reconcile) |
 
 ## How to work here
 
@@ -67,4 +85,9 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
   logins the person chooses. They must never appear in templates, `hemb.json`, logs, tests or commits.
 - **Keep the person's machines safe:** list folders one level at a time (no recursive searches over drives), and
   don't change a running home setup without being asked.
+- **HEMB is never in the data path:** it installs, connects and checks programs, but media, backups and speech flow
+  between the programs themselves, never through HEMB.
 - Every change keeps `gofmt`, `go vet` and `go test ./...` passing; update README and docs when behavior changes.
+- Parallel branches often conflict in the same few files: `internal/ha/hatest/hatest.go`, the generated
+  `docs/APP_SUPPORT.md` and `docs/APP_RESOURCES.md`, the catalog loader and the README. Keep changes there small,
+  and update from `main` (then regenerate the docs) right before a merge.
