@@ -42,7 +42,7 @@ func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engi
 		return
 	}
 	req := agent.InstallRequest{Version: Version, Config: SubConfig(p.Cfg, host, n.Instance.ID), ID: n.Instance.ID,
-		Secrets: secretsOf(p.Cfg, n.Component), DryRun: r.DryRun}
+		Secrets: secretsOf(p.Cfg, n.Component), ShareLogins: shareLogins(p.Cfg, host), DryRun: r.DryRun}
 	saved, err := c.Install(ctx, req, func(st agent.Step) {
 		emit(StepResult{st.Component, where + ": " + st.Label, st.Outcome})
 	})
@@ -57,6 +57,24 @@ func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engi
 			}
 		}
 	}
+}
+
+// shareLogins are the SMB logins kept here for a machine's shares, by the name the machine keeps them under.
+func shareLogins(cfg config.Config, host string) map[string]map[string]string {
+	m, _ := cfg.MachineFor(host)
+	out := map[string]map[string]string{}
+	for _, s := range m.Shares {
+		if s.Type() != "smb" {
+			continue
+		}
+		name := config.ShareSecretName(host, s)
+		u, uok := cfg.Secret(name, "username")
+		pw, pok := cfg.Secret(name, "password")
+		if uok && pok {
+			out[s.SecretName()] = map[string]string{"username": u, "password": pw}
+		}
+	}
+	return out
 }
 
 // secretsOf is the app's secret options that are set here (option name to value).
@@ -112,6 +130,7 @@ func SubConfig(cfg config.Config, host, id string) config.Config {
 		}
 		sub.Components = append(sub.Components, in)
 	}
+	sub.Shares = m.Shares
 	sub.Machines, sub.Voice = nil, nil
 	sub.HA.TokenFile, sub.HA.ConfigDir, sub.HA.Packages = "", "", nil // Home Assistant is set up from this machine, not there
 	return sub
@@ -132,13 +151,18 @@ func InstallOne(ctx context.Context, p *engine.Plan, r *verbs.Runner, id string,
 	if r.SaveSecret == nil {
 		r.SaveSecret = p.Cfg.SetSecret
 	}
-	installNode(ctx, p, r, n, func(sr StepResult) {
+	emit := func(sr StepResult) {
 		if progress != nil {
 			progress(sr)
 		}
 		if !r.DryRun {
 			events.Add(string(sr.Outcome.Status), sr.Component+": "+sr.Label+": "+sr.Outcome.Detail)
 		}
-	})
+	}
+	if !applyShares(ctx, p.Cfg, r, emit) {
+		emit(StepResult{n.Component.ID, "install", sharesWait})
+	} else {
+		installNode(ctx, p, r, n, emit)
+	}
 	return secretsOf(p.Cfg, n.Component), nil
 }

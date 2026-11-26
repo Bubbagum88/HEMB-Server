@@ -36,6 +36,8 @@ type Machine struct {
 	// Agent is set once the machine is paired (hemb machine pair): HEMB installs and checks apps there through the
 	// hemb agent running on it. Its key is kept beside the config like any secret (AgentTokenPath), never here.
 	Agent *AgentLink `json:"agent,omitempty"`
+	// Shares are folders on a NAS mounted there for its apps; HEMB sets them up through the agent.
+	Shares []Share `json:"shares,omitempty"`
 }
 
 // AgentLink is how to reach a paired machine's agent.
@@ -202,6 +204,10 @@ func (c Config) validateMachines() []string {
 			if _, err := netip.ParsePrefix(m.Network); err != nil {
 				bad("network must be like 192.168.20.0/24")
 			}
+		}
+		errs = append(errs, validateShares("machines."+host+": ", m.Shares)...)
+		if len(m.Shares) > 0 && !m.Paired() {
+			bad("shares on another machine are set up through its agent: pair it first (hemb machine pair %s <code>)", host)
 		}
 		if a := m.Agent; a != nil {
 			if a.Port <= 0 || a.Port > 65535 || !strings.HasPrefix(a.Fingerprint, "sha256:") {

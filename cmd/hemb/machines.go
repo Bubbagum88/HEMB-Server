@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -145,7 +146,7 @@ func machineSet(path, host string, pairs []string) error {
 	if cfg.Machines == nil {
 		cfg.Machines = map[string]config.Machine{}
 	}
-	if m == (config.Machine{}) {
+	if reflect.DeepEqual(m, config.Machine{}) {
 		delete(cfg.Machines, key)
 	} else {
 		cfg.Machines[key] = m
@@ -256,4 +257,13 @@ func machinePair(path, host, code string, rest []string) error {
 	}
 	fmt.Printf("Install an app there: hemb add <id> --on %s, then hemb apply\n", key)
 	return nil
+}
+
+func sortedMachineKeys(cfg config.Config) []string {
+	var keys []string
+	for k := range cfg.Machines {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

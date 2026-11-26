@@ -62,7 +62,9 @@ type InstallRequest struct {
 	ID     string        `json:"id"`
 	// Secrets are the app's secret options (option name to value), made or chosen on the controller.
 	Secrets map[string]string `json:"secrets,omitempty"`
-	DryRun  bool              `json:"dry_run,omitempty"`
+	// ShareLogins are the SMB logins for that machine's shares (the share's secret name to username and password).
+	ShareLogins map[string]map[string]string `json:"share_logins,omitempty"`
+	DryRun      bool                         `json:"dry_run,omitempty"`
 }
 
 // Step is one install step's result, as hemb apply shows it.

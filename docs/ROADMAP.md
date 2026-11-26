@@ -220,7 +220,9 @@ Assistant checks green; a media share mounts at boot before the apps start.
 
 Started 2026-11-26: `hemb agent` with pairing (HTTPS, certificate pinned, code proven by HMAC and never sent),
 `hemb machine pair`, `hemb add <id> --on <host>`, and apply installing through the agent ([machines.md](machines.md)).
-Still to do: remove and Docker-state checks through the agent, the media-share step.
+NAS shares (`hemb share`): a systemd mount unit per share, Docker waits for them at boot, apps wait until they are
+mounted, on this machine or a paired one. Still to do: remove and Docker-state checks through the agent, the
+wizard's "Where is your media?" step.
 
 ---
 
