@@ -197,7 +197,14 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
 		return
 	}
-	defer s.install.Unlock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			s.install.Unlock()
+		}
+	}
+	defer unlock()
 	cfg, err := s.merge(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -213,6 +220,7 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	saved, err := s.Install(r.Context(), cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	unlock() // before the last line: the controller may ask for the next app as soon as it reads it
 	if err != nil {
 		send(installLine{Error: err.Error()})
 		return
@@ -260,6 +268,16 @@ func (s *Server) merge(req InstallRequest) (config.Config, error) {
 	for opt, v := range req.Secrets {
 		if err := cfg.SetSecret(req.ID, opt, v); err != nil {
 			return cfg, err
+		}
+	}
+	for _, sh := range cfg.Shares {
+		for opt, v := range req.ShareLogins[sh.SecretName()] {
+			if opt != "username" && opt != "password" {
+				continue
+			}
+			if err := cfg.SetSecret(sh.SecretName(), opt, v); err != nil {
+				return cfg, err
+			}
 		}
 	}
 	return cfg, cfg.Save(s.ConfigPath())
