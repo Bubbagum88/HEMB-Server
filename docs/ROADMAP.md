@@ -198,6 +198,12 @@ Goal: every component is placed on a host, and routes work across hosts.
 Done when: isaac's three-machine setup is described in one config, `hemb plan` shows the routes between machines,
 and `hemb check` tests them from one place.
 
+Started 2026-11-26 (pulled ahead of S2 at isaac's request, as the first step toward running the media and backup
+apps on several machines): the `machines` section gains what each machine is ([machines.md](machines.md)), `hemb
+plan` groups apps by machine and marks routes between machines, and warnings cover routes that cross networks, a
+library shared between machines with different user numbers, and entries no component uses. Kubernetes stays
+connect-and-check only (backlog); multi-host Docker with the agent is how HEMB runs apps on several machines.
+
 ### S6: The HEMB agent and shared storage (Feb 1 – Feb 12)
 
 Goal: one dashboard installs and checks apps on several machines without SSH keys.

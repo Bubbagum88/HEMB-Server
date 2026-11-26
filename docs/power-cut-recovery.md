@@ -41,6 +41,8 @@ The service checks need systemd; on a machine without it they are skipped.
   }
   ```
 
+  The same entry holds what the machine is (platform, graphics, where its media is): [machines.md](machines.md).
+
 - **Still starting.** For the first 10 minutes after this machine starts (`SettleTime`), apps that don't answer are
   shown as possibly still starting: Home Assistant OS checks its disk after a hard power cut.
 - **The restart itself.** `hemb serve` remembers the machine's boot ID in `state/boot.json`. When it changes, the
