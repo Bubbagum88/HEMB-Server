@@ -73,6 +73,7 @@ jobs:
         with:
           name: hemb-${{ matrix.name }}
           path: hemb-${{ matrix.name }}${{ matrix.ext }}
+          retention-days: 1 # artifacts count against the account's storage quota; releases keep their own copies
 
   install:
     # install.sh against this run's builds, as a release would serve them: fresh install, then an update
