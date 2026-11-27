@@ -149,6 +149,7 @@ jobs:
         with:
           name: voice-samples-${{ github.run_number }}
           path: samples/*.wav
+          retention-days: 3 # artifacts count against the account's storage quota; a few days to listen to them
 
       - name: Pack
         run: |
@@ -163,6 +164,7 @@ jobs:
         with:
           name: echo-stt-${{ github.run_number }}
           path: echo-stt-${{ github.run_number }}.tar.gz
+          retention-days: 1 # artifacts count against the account's storage quota; releases keep their own copies
 
   # The same bridge as a container for HEMB's echo-stt component (voice/Dockerfile): built, started as a
   # non-root user with an empty /data (so it fetches its models like a first start at home), asked to

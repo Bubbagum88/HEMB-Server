@@ -61,7 +61,8 @@ Order matters: the bridge first, then Home Assistant, so HA reconnects to a brid
 
 ## Updating the speech bridge
 
-Builds come from GitHub Actions (artifact `echo-stt-N`). On the laptop:
+Builds come from GitHub Actions (artifact `echo-stt-N`, kept for one day: if it's gone, **Actions > voice > Run
+workflow** makes a new one). On the laptop:
 ```bash
 tar xzf echo-stt-N.tar.gz && cd echo-stt
 sudo TTS_ENGINES=piper ./install.sh

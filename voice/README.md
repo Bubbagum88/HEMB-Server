@@ -33,7 +33,8 @@ Port 10300 is reachable from the VM (ufw allows `virbr0`) and not from Wi-Fi.
 GitHub Actions (`.github/workflows/echo-stt.yml`) downloads the sherpa-onnx and
 wyoming wheels for the laptop's Python (`PYTHON_VERSION`), runs the bridge with
 Parakeet 110M under `qemu-x86_64 -cpu SandyBridge` (the N5050's CPU: AVX, no
-AVX2/FMA) and checks the transcript of `jfk.wav`. Artifact: `echo-stt-N`.
+AVX2/FMA) and checks the transcript of `jfk.wav`. Artifact: `echo-stt-N` (kept for one day; run the workflow again
+for a new one).
 
 ## As a container (HEMB)
 

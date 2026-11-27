@@ -15,7 +15,8 @@ before trying a fix, so the fix can be put in HEMB and not only on the machine.
 - [ ] The newest `hemb` workflow run on `main` is green.
 - [ ] A build of that run: **Actions > hemb > the run > Artifacts > `hemb-linux-amd64`** (the Core 2 build, which
       also runs on the laptop). Unzip it to get `hemb-linux-amd64`. This is the release candidate: there's no
-      release until the test passes.
+      release until the test passes. Builds are kept for one day; if it's gone, run the workflow again
+      (**Actions > hemb > Run workflow** on `main`).
 - [ ] A Home Assistant long-lived token (HA: your profile > Security > Long-lived access tokens > Create). Keep it
       in a password manager, not in a file you'll share.
 - [ ] Half an hour of quiet: Part A restarts nothing, but Part B installs things and the Echo may be tried a few times.
