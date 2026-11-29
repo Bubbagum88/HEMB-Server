@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -52,7 +53,7 @@ func cmdMigrate(path string, args []string) error {
 		return err
 	}
 	if len(ids) != 2 {
-		return fmt.Errorf(migrateUsage)
+		return errors.New(migrateUsage)
 	}
 	o := migrate.Options{Users: map[string]string{}}
 	if *only != "" {
