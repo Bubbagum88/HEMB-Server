@@ -245,7 +245,7 @@ func TestGuardJobTurnsCrashIntoFailedStep(t *testing.T) {
 	var seen []ops.StepResult
 	res := guardJob("apply", func() []ops.StepResult {
 		var m map[string]int
-		m["boom"]++ // a nil map write: the kind of bug that would end the program
+		m["boom"]++ //nolint:staticcheck // a nil map write on purpose: the kind of bug that would end the program
 		return nil
 	}, func(sr ops.StepResult) { seen = append(seen, sr) })
 	if len(res) != 1 || len(seen) != 1 || res[0].Outcome.Status != verbs.Failed || !strings.Contains(res[0].Outcome.Detail, "bug") {

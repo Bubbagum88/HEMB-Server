@@ -10,9 +10,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]                # a pushed tag makes the release (path filters don't apply to tags)
-    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", ".golangci.yml", "install.sh", ".github/workflows/hemb.yml"]
   pull_request:
-    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", ".golangci.yml", "install.sh", ".github/workflows/hemb.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,9 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
+      - name: Lint (golangci-lint, settings in .golangci.yml)
+        uses: golangci/golangci-lint-action@v8
+        with: {version: v2.15.0}
       - run: go test -race -count=1 ./...
       - name: Installer script
         run: shellcheck install.sh
