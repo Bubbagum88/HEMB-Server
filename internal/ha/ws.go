@@ -59,7 +59,7 @@ func (c *Client) Dial(ctx context.Context) (*WS, error) {
 	conn.SetReadLimit(wsMaxMessage)
 	ws := &WS{conn: conn}
 	if err := ws.auth(ctx, c.Token); err != nil {
-		conn.CloseNow()
+		_ = conn.CloseNow() // the sign-in error is the one to report
 		return nil, err
 	}
 	return ws, nil
