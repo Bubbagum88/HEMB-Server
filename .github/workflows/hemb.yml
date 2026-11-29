@@ -12,7 +12,7 @@ on:
     tags: ["v*"]                # a pushed tag makes the release (path filters don't apply to tags)
     paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "go.sum", "install.sh", ".github/workflows/hemb.yml"]
   pull_request:
-    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "go.sum", "install.sh", ".github/workflows/hemb.yml"]
   workflow_dispatch:
 
 permissions:
