@@ -1,7 +1,6 @@
 package ha
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,10 +10,12 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 // fakeWS is a Home Assistant websocket API with Assist pipelines and an entity registry, speaking real
-// WebSocket frames (the server side of ws.go's frame helpers).
+// WebSocket frames.
 type fakeWS struct {
 	mu        sync.Mutex
 	pipelines []map[string]any
@@ -29,29 +30,22 @@ func (f *fakeWS) handle(t *testing.T) http.HandlerFunc {
 			w.WriteHeader(404)
 			return
 		}
-		conn, brw, err := w.(http.Hijacker).Hijack()
+		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		defer conn.Close()
-		brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
-			acceptKey(r.Header.Get("Sec-WebSocket-Key")) + "\r\n\r\n")
-		brw.Flush()
-		send := func(v any) { b, _ := json.Marshal(v); writeFrame(conn, opText, b, false) }
+		defer conn.CloseNow()
+		ctx := r.Context()
+		send := func(v any) { b, _ := json.Marshal(v); conn.Write(ctx, websocket.MessageText, b) }
 		read := func() map[string]any {
-			for {
-				_, op, p, err := readFrame(brw.Reader)
-				if err != nil || op == opClose {
-					return nil
-				}
-				if op == opPong {
-					continue
-				}
-				var m map[string]any
-				json.Unmarshal(p, &m)
-				return m
+			_, p, err := conn.Read(ctx)
+			if err != nil {
+				return nil
 			}
+			var m map[string]any
+			json.Unmarshal(p, &m)
+			return m
 		}
 		send(map[string]any{"type": "auth_required", "ha_version": "2026.11.0"})
 		if m := read(); m["access_token"] != "tok" {
@@ -59,7 +53,6 @@ func (f *fakeWS) handle(t *testing.T) http.HandlerFunc {
 			return
 		}
 		send(map[string]any{"type": "auth_ok"})
-		writeFrame(conn, opPing, []byte("hi"), false) // the client must answer pings and carry on
 		for {
 			m := read()
 			if m == nil {
@@ -196,19 +189,5 @@ func TestEntryEntities(t *testing.T) {
 	got, err := ws.EntryEntities(context.Background(), "e1", "stt")
 	if err != nil || len(got) != 1 || got[0] != "stt.faster_whisper" {
 		t.Fatalf("got %v %v", got, err)
-	}
-}
-
-func TestFrames(t *testing.T) {
-	for _, n := range []int{0, 125, 126, 65535, 65536} {
-		var b strings.Builder
-		payload := []byte(strings.Repeat("a", n))
-		if err := writeFrame(&b, opText, payload, true); err != nil {
-			t.Fatal(err)
-		}
-		fin, op, got, err := readFrame(bufio.NewReader(strings.NewReader(b.String())))
-		if err != nil || !fin || op != opText || string(got) != string(payload) {
-			t.Fatalf("%d bytes: fin %v op %d len %d err %v", n, fin, op, len(got), err)
-		}
 	}
 }
