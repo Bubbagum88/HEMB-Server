@@ -203,17 +203,16 @@ func images(cat *catalog.Catalog) map[string]catalog.Component {
 			if err != nil {
 				break
 			}
-			for _, line := range strings.Split(string(b), "\n") {
-				t := strings.TrimSpace(line)
-				if !strings.HasPrefix(t, "image:") {
-					continue
-				}
-				img := Normalize(strings.Trim(strings.TrimSpace(strings.TrimPrefix(t, "image:")), `"'`))
+			cf, err := catalog.ParseCompose(string(b))
+			if err != nil {
+				break
+			}
+			if imgs := cf.Images(); len(imgs) > 0 { // the first image is the program; the rest are its helpers
+				img := Normalize(imgs[0])
 				if prev, ok := m[img]; ok && prev.ID != c.ID {
 					shared[img] = true
 				}
 				m[img] = c
-				break // the first image is the program; the rest are its helpers
 			}
 			break
 		}

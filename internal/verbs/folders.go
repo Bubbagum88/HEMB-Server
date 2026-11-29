@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -23,15 +22,24 @@ import (
 // FolderMode is the mode of the folders HEMB makes for the media user: group-writable, setgid.
 const FolderMode = os.ModeSetgid | 0o775
 
-// bindSource matches a short-syntax volume line's host side: "      - {data_dir}/x:/config" after expansion.
-var bindSource = regexp.MustCompile(`^\s*-\s+["']?(/[^:"'\s]*):/`)
-
-// MountSources lists the absolute host paths bind-mounted by compose text (devices and files included).
+// MountSources lists the absolute host paths bind-mounted by compose text after expansion (devices and files
+// included). Text that isn't valid YAML has none: docker compose refuses it before any folder matters.
 func MountSources(compose string) []string {
+	cf, err := catalog.ParseCompose(compose)
+	if err != nil {
+		return nil
+	}
 	var out []string
-	for _, line := range strings.Split(compose, "\n") {
-		if m := bindSource.FindStringSubmatch(line); m != nil {
-			out = append(out, filepath.Clean(m[1]))
+	for _, s := range cf.Services {
+		for _, v := range s.Volumes {
+			if v.Type == "bind" && strings.HasPrefix(v.Source, "/") {
+				out = append(out, filepath.Clean(v.Source))
+			}
+		}
+		for _, d := range s.Devices {
+			if strings.HasPrefix(d, "/") {
+				out = append(out, filepath.Clean(d))
+			}
 		}
 	}
 	return out
