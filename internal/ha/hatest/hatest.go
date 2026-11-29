@@ -3,18 +3,15 @@
 package hatest
 
 import (
-	"bufio"
-	"crypto/sha1"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/coder/websocket"
 )
 
 // Token is the only token the fake accepts.
@@ -108,44 +105,26 @@ func (h *HA) Changed() bool {
 }
 
 func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
-	conn, brw, err := w.(http.Hijacker).Hijack()
+	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		t.Error(err)
 		return
 	}
-	defer conn.Close()
-	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-	brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
-		base64.StdEncoding.EncodeToString(sum[:]) + "\r\n\r\n")
-	brw.Flush()
+	defer conn.CloseNow()
+	conn.SetReadLimit(32 << 20)
+	ctx := r.Context()
 	send := func(v any) {
 		b, _ := json.Marshal(v)
-		hdr := []byte{0x81, 0}
-		switch n := len(b); {
-		case n < 126:
-			hdr[1] = byte(n)
-		case n <= 0xFFFF:
-			hdr[1] = 126
-			hdr = binary.BigEndian.AppendUint16(hdr, uint16(n))
-		default:
-			hdr[1] = 127
-			hdr = binary.BigEndian.AppendUint64(hdr, uint64(n))
-		}
-		conn.Write(append(hdr, b...))
+		conn.Write(ctx, websocket.MessageText, b)
 	}
 	read := func() map[string]any {
-		for {
-			op, p, err := readFrame(brw.Reader)
-			if err != nil || op == 8 {
-				return nil
-			}
-			if op != 1 {
-				continue
-			}
-			var m map[string]any
-			json.Unmarshal(p, &m)
-			return m
+		_, p, err := conn.Read(ctx)
+		if err != nil {
+			return nil
 		}
+		var m map[string]any
+		json.Unmarshal(p, &m)
+		return m
 	}
 	send(map[string]any{"type": "auth_required", "ha_version": "2026.11.0"})
 	if m := read(); m == nil || m["access_token"] != Token {
@@ -307,46 +286,6 @@ func fields(m map[string]any) map[string]any {
 		}
 	}
 	return p
-}
-
-// readFrame reads one client frame (always masked) and unmasks it.
-func readFrame(r *bufio.Reader) (op byte, payload []byte, err error) {
-	var h [2]byte
-	if _, err = io.ReadFull(r, h[:]); err != nil {
-		return
-	}
-	op = h[0] & 0x0F
-	n := uint64(h[1] & 0x7F)
-	switch n {
-	case 126:
-		var b [2]byte
-		if _, err = io.ReadFull(r, b[:]); err != nil {
-			return
-		}
-		n = uint64(binary.BigEndian.Uint16(b[:]))
-	case 127:
-		var b [8]byte
-		if _, err = io.ReadFull(r, b[:]); err != nil {
-			return
-		}
-		n = binary.BigEndian.Uint64(b[:])
-	}
-	var key [4]byte
-	if h[1]&0x80 != 0 {
-		if _, err = io.ReadFull(r, key[:]); err != nil {
-			return
-		}
-	}
-	payload = make([]byte, n)
-	if _, err = io.ReadFull(r, payload); err != nil {
-		return
-	}
-	if h[1]&0x80 != 0 {
-		for i := range payload {
-			payload[i] ^= key[i%4]
-		}
-	}
-	return
 }
 
 // Awexa is a Home Assistant set up like the test bed before HEMB: the Echo speech bridge (one Wyoming entry
