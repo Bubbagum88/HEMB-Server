@@ -1,0 +1,30 @@
+# golangci-lint (https://golangci-lint.run): stricter checks than go vet, run in CI's test job.
+# It is a CI tool only: nothing here becomes part of the hemb program.
+version: "2"
+
+run:
+  go: "1.22" # the Go version in go.mod; keeps checks from suggesting newer APIs
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  settings:
+    errcheck:
+      exclude-functions: # a failed deadline shows up as an error on the next read or write
+        - (net.Conn).SetDeadline
+        - (net.PacketConn).SetReadDeadline
+    staticcheck:
+      checks:
+        - all
+        - -ST1000 # package comments: not every package needs one
+        - -ST1003 # naming style (ID vs Id): existing names stay
+        - -ST1005 # error strings may start with a name ("Home Assistant ...")
+        - -ST1020 # comment forms on exported names
+        - -ST1021
+        - -ST1022
+        - -QF* # quick-fix suggestions are style, not bugs
+  exclusions:
+    presets:
+      - std-error-handling # unchecked Close, Fprint, os.Remove and the like
+    rules:
+      - path: (_test\.go|internal/ha/hatest/) # test servers and fakes ignore write errors on purpose
+        linters: [errcheck]

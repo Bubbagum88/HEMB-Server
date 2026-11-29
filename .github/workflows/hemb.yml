@@ -10,9 +10,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]                # a pushed tag makes the release (path filters don't apply to tags)
-    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", ".golangci.yml", "install.sh", ".github/workflows/hemb.yml"]
   pull_request:
-    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "install.sh", ".github/workflows/hemb.yml"]
+    paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", ".golangci.yml", "install.sh", ".github/workflows/hemb.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,9 @@ jobs:
       - name: Formatting
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
+      - name: Lint (golangci-lint, settings in .golangci.yml)
+        uses: golangci/golangci-lint-action@v8
+        with: {version: v2.15.0}
       - run: go test -race -count=1 ./...
       - name: Installer script
         run: shellcheck install.sh
@@ -70,6 +73,9 @@ jobs:
           ${{ matrix.qemu }} ./hemb-${{ matrix.name }} version
           ${{ matrix.qemu }} ./hemb-${{ matrix.name }} catalog >/dev/null
       - uses: actions/upload-artifact@v4
+        # only a release needs the builds kept; every other run just proves they build and start. Artifacts
+        # count against the account's storage quota, and a full quota failed every PR's builds (2026-11-29).
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: hemb-${{ matrix.name }}
           path: hemb-${{ matrix.name }}${{ matrix.ext }}
@@ -83,7 +89,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
         with: {path: dist, merge-multiple: true}
+      - uses: actions/setup-go@v5
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        with: {go-version-file: go.mod}
+      - name: Build the two x86 Linux builds install.sh picks from (no artifacts outside releases)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          mkdir -p dist
+          for v in v1 v3; do
+            name=hemb-linux-amd64; [ "$v" = v3 ] && name=hemb-linux-amd64-v3
+            env CGO_ENABLED=0 GOAMD64=$v go build -trimpath -ldflags "-s -w -X main.version=dev-${GITHUB_SHA::7}" -o "dist/$name" ./cmd/hemb
+          done
       - name: Install and update from a local copy of the release
         run: |
           cp install.sh dist/

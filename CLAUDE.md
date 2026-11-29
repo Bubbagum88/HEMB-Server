@@ -26,6 +26,7 @@ Status: proof of concept; nothing is released yet.
 ```bash
 gofmt -l .            # must print nothing
 go vet ./...
+golangci-lint run      # v2, settings in .golangci.yml; CI runs it too
 go test ./...          # catalog manifests, engine, probes, scan, verbs (docker compose config when Docker is present), config, paths, ops, ha, web
 go build ./cmd/hemb
 ```
