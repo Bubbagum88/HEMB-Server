@@ -16,7 +16,9 @@ published without asking (#21).
 3. **Nothing restarts HEMB after a power cut:** there's no service unit; the docs say `sudo hemb serve &` (R3).
 4. **The Go version is out of support:** `go 1.22` in go.mod, and CI builds releases with it. Go 1.22 stopped getting
    security fixes in February 2025. Keep 1.22 as the API floor, build with a supported Go, add `govulncheck` (R4,
-   needs isaac's OK because it changes what releases are built with).
+   needs isaac's OK because it changes what releases are built with). Update 2026-11-29: go.mod and CI moved to
+   Go 1.26 (the oldest release still getting fixes) so the YAML, websocket and DNS modules can stay current;
+   govulncheck is still to do.
 5. **Tests that never run:** the real-Docker and real-Home-Assistant tests exist but CI never turns them on. A weekly
    job on GitHub's runners (which have Docker) would catch install bugs before the field test does (R6).
 6. **Rollback breaks the config:** `hemb.json` is read with `DisallowUnknownFields` and has no version, so going back

@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: {go-version-file: go.mod}
+        with: {go-version: "1.26", check-latest: true} # the newest 1.26.x patch; keep in step with go.mod
       - name: Check images and homepages
         id: check
         run: |

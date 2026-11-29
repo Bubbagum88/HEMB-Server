@@ -43,7 +43,8 @@ Tests against real software are skipped unless their variable is set: `HEMB_TEST
 `HEMB_TEST_HA_CONFIG_DIR`, `HEMB_TEST_HA_EXPOSE`), `HEMB_TEST_ABS_URL` (Audiobookshelf). The fake Home Assistant
 for ordinary tests is `internal/ha/hatest`.
 
-`go.mod` says Go 1.22 and CI builds with that: don't use newer standard-library APIs (for example `t.Context()`).
+`go.mod` says Go 1.26 (the oldest Go release still getting security fixes) and CI builds with the newest 1.26.x:
+don't use newer standard-library APIs. When a Go release falls out of support, move go.mod and the workflows up together.
 Outside modules: only the short list in AGENTS.md. CI (`.github/workflows/hemb.yml`) tests, then builds Linux amd64 (v1 and v3), arm64, armv7,
 Windows and macOS, and runs the old-CPU builds under qemu. Releases are published from GitHub's Releases page; the
 workflow tries install.sh on the builds, then attaches them with `SHA256SUMS` (pushing tags from automation is
