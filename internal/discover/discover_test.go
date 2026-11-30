@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/miekg/dns"
 )
 
 func devices(t *testing.T) catalog.Devices {
@@ -69,12 +70,12 @@ func castResponse(id uint16) []byte {
 	svc := name("_googlecast._tcp.local")
 	inst := append([]byte{byte(len("Chromecast-abc"))}, "Chromecast-abc"...)
 	inst = append(inst, 0xC0|byte(svcOff>>8), byte(svcOff)) // "Chromecast-abc" + pointer to "_googlecast._tcp.local"
-	b = append(b, rr(svc, typePTR, inst)...)
-	b = append(b, rr(inst, typeTXT, txt("id=abc", "md=Google Nest Mini", "fn=Kitchen speaker"))...)
+	b = append(b, rr(svc, dns.TypePTR, inst)...)
+	b = append(b, rr(inst, dns.TypeTXT, txt("id=abc", "md=Google Nest Mini", "fn=Kitchen speaker"))...)
 	srv := []byte{0, 0, 0, 0, 0x1F, 0x49} // priority, weight, port 8009
 	srv = append(srv, name("abc.local")...)
-	b = append(b, rr(inst, typeSRV, srv)...)
-	b = append(b, rr(name("abc.local"), typeA, []byte{127, 0, 0, 1})...)
+	b = append(b, rr(inst, dns.TypeSRV, srv)...)
+	b = append(b, rr(name("abc.local"), dns.TypeA, []byte{127, 0, 0, 1})...)
 	return b
 }
 
@@ -93,13 +94,38 @@ func TestParseCastAnswer(t *testing.T) {
 }
 
 func TestQueryShape(t *testing.T) {
-	q := mdnsQuery(9, "_googlecast._tcp")
-	if binary.BigEndian.Uint16(q[4:]) != 1 || q[2]&0x80 != 0 {
-		t.Fatal("one question, not a response")
+	var m dns.Msg
+	if err := m.Unpack(mdnsQuery(9, "_googlecast._tcp")); err != nil {
+		t.Fatal(err)
 	}
-	n, end, err := readName(q, 12)
-	if err != nil || n != "_googlecast._tcp.local" || binary.BigEndian.Uint16(q[end:]) != typePTR {
-		t.Fatalf("question %q %v", n, err)
+	if m.Id != 9 || m.Response || m.RecursionDesired || len(m.Question) != 1 {
+		t.Fatalf("want one plain question: %+v", m.MsgHdr)
+	}
+	if q := m.Question[0]; q.Name != "_googlecast._tcp.local." || q.Qtype != dns.TypePTR || q.Qclass != dns.ClassINET {
+		t.Fatalf("question %+v", q)
+	}
+}
+
+// Names with spaces, dots and non-ASCII letters come back as plain text, not the library's escapes.
+func TestParseEscapedNames(t *testing.T) {
+	b := make([]byte, 12)
+	binary.BigEndian.PutUint16(b[2:], 0x8400)
+	binary.BigEndian.PutUint16(b[6:], 1)
+	binary.BigEndian.PutUint16(b[10:], 1)
+	inst := append([]byte{byte(len("Küche Box.2"))}, "Küche Box.2"...)
+	inst = append(inst, name("_spotify-connect._tcp.local")...)
+	b = append(b, rr(name("_spotify-connect._tcp.local"), dns.TypePTR, inst)...)
+	b = append(b, rr(inst, dns.TypeTXT, txt(`CPath=/zc "x"`, "VERSION=1.0"))...)
+	recs, err := parseDNS(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readAnswers(recs, []string{"_spotify-connect._tcp"})
+	if len(got) != 1 || got[0].Instance != "Küche Box.2" || got[0].TXT["cpath"] != `/zc "x"` || got[0].TXT["version"] != "1.0" {
+		t.Fatalf("answers = %+v", got)
+	}
+	if u := unescape(`a\-12\0651`); u != "a-12A1" {
+		t.Errorf("unescape: %q", u)
 	}
 }
 
