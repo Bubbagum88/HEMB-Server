@@ -53,7 +53,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 
 | Path | What |
 |---|---|
-| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `migrate`, `serve`, `link`, `login`, `catalog`, `howto`, `stacks`, `voice`, `devices`, `machine`, `version` (dispatch in `main.go`) |
+| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `migrate`, `serve`, `link`, `login`, `catalog`, `howto`, `stacks`, `voice`, `devices`, `machine`, `proxmox`, `version` (dispatch in `main.go`) |
 | `cmd/catalog-check/` | weekly check that every catalog image and homepage still exists (catalog refresh workflow) |
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
 | `catalog/connections/<id>.json` | connection templates: one per type of connection, copied into every need they match ([docs/APP_STANDARD.md](docs/APP_STANDARD.md)) |
@@ -67,6 +67,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/adopt`, `internal/stacks` | take over an existing voice setup ([docs/voice-adopt.md](docs/voice-adopt.md)); find Compose projects already running here |
 | `internal/discover` | speakers, TVs and Cast devices (mDNS, SSDP) for Home Assistant ([docs/devices.md](docs/devices.md)) |
 | `internal/migrate` | move between programs of one kind, Plex to Jellyfin ([docs/migrate.md](docs/migrate.md)) |
+| `internal/proxmox` | Proxmox VE API client (token, pinned certificate), node facts and placement rules ([docs/proxmox.md](docs/proxmox.md)) |
 | `internal/help`, `internal/events`, `internal/sysinfo` | the per-home "how do I" guide; HEMB's event log; what this machine is (CPU, RAM, graphics, disks, Docker) |
 | `voice/` | the Echo speech bridge (Python, its own installer); `home-assistant/`: the Awexa package |
 | `docs/protocols.md` | researched ports, APIs, logins and no-login identify endpoints for every program |
