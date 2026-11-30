@@ -19,7 +19,7 @@ These are the project rules in [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAU
 done for any item:
 
 - `gofmt -l .` prints nothing, `go vet ./...` and `go test ./...` pass, CI is green on every target.
-- Go 1.22, the standard library plus the few modules AGENTS.md lists (YAML, websocket, DNS). Anything else is written against the standard library.
+- Go 1.26, the standard library plus the few modules AGENTS.md lists (YAML, websocket, DNS). Anything else is written against the standard library.
 - **Ask, don't assume:** no new feature scans a network the person didn't list, or changes a running setup without
   being asked.
 - **Glue, not features:** if another program already does it (Backrest, Home Assistant, Sonarr, Watchstate), HEMB
