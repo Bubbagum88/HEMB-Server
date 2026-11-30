@@ -734,14 +734,24 @@ func (cat *Catalog) Validate() []error {
 			if err != nil {
 				continue
 			}
-			text := string(b)
-			hostMode := strings.Contains(text, "network_mode: host")
+			cf, err := ParseCompose(string(b))
+			if err != nil {
+				bad(c, "install[%d]: %s: %v", i, s.File, err)
+				continue
+			}
+			hostMode, hostPorts := false, false
+			for _, svc := range cf.Services {
+				if svc.NetworkMode == "host" {
+					hostMode = true
+					hostPorts = hostPorts || svc.Ports > 0
+				}
+			}
 			switch {
 			case hostMode && !c.HostNetwork():
 				bad(c, "install[%d]: %s uses network_mode: host; say so in the manifest (network.mode host, with a why)", i, s.File)
 			case !hostMode && c.HostNetwork():
 				bad(c, "install[%d]: the manifest says host network, but %s has no network_mode: host", i, s.File)
-			case hostMode && regexp.MustCompile(`(?m)^\s+ports:`).MatchString(text):
+			case hostPorts:
 				bad(c, "install[%d]: %s: ports: does nothing with network_mode: host", i, s.File)
 			}
 		}

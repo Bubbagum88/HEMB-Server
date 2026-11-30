@@ -68,51 +68,21 @@ func (c Component) Mounts() []Mount {
 	return out
 }
 
-// composeMounts reads the short-form bind mounts ("host:container[:ro]") under each service's volumes: key,
-// written as a block list or a flow list (volumes: ["a:/b"]). The catalog's compose files use two-space indents
-// (go test ./internal/verbs checks them with docker compose).
+// composeMounts reads the bind mounts of every service, short or long form. Named volumes, helper files beside the
+// compose file (./login.py) and the time zone file are left out. A file that isn't valid YAML has no mounts here;
+// TestComposeFilesParse fails on it.
 func composeMounts(compose string) []Mount {
-	var out []Mount
-	add := func(item string) {
-		item = strings.Trim(strings.TrimSpace(item), `"'`)
-		parts := strings.Split(item, ":")
-		host := parts[0]
-		if len(parts) < 2 || !(strings.HasPrefix(host, "/") || strings.HasPrefix(host, "{")) || host == "/etc/localtime" {
-			return // a named volume, a helper file beside the compose file, or the time zone
-		}
-		ro := len(parts) > 2 && strings.Contains(parts[len(parts)-1], "ro")
-		out = append(out, Mount{Host: host, ReadOnly: ro})
+	cf, err := ParseCompose(compose)
+	if err != nil {
+		return nil
 	}
-	inVolumes, indent := false, 0
-	for _, line := range strings.Split(compose, "\n") {
-		if i := strings.Index(line, " #"); i >= 0 {
-			line = line[:i]
-		}
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		lead := len(line) - len(strings.TrimLeft(line, " "))
-		if rest, ok := strings.CutPrefix(trimmed, "volumes:"); ok && lead > 0 { // top-level volumes: names Docker volumes
-			rest = strings.TrimSpace(rest)
-			if strings.HasPrefix(rest, "[") {
-				for _, item := range strings.Split(strings.Trim(rest, "[]"), ",") {
-					add(item)
-				}
+	var out []Mount
+	for _, s := range cf.Services {
+		for _, v := range s.Volumes {
+			if v.Type != "bind" || !(strings.HasPrefix(v.Source, "/") || strings.HasPrefix(v.Source, "{")) || v.Source == "/etc/localtime" {
 				continue
 			}
-			inVolumes, indent = true, lead
-			continue
-		}
-		if !inVolumes {
-			continue
-		}
-		if lead <= indent {
-			inVolumes = false // the next key of the service
-			continue
-		}
-		if item, ok := strings.CutPrefix(trimmed, "- "); ok {
-			add(item)
+			out = append(out, Mount{Host: v.Source, ReadOnly: v.ReadOnly})
 		}
 	}
 	return out

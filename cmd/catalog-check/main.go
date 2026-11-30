@@ -21,8 +21,6 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 )
 
-var imageLine = regexp.MustCompile(`(?m)^\s*image:\s*["']?([^\s"'#]+)`)
-
 type finding struct{ component, what, problem string }
 
 func main() {
@@ -46,8 +44,13 @@ func main() {
 			if err != nil {
 				continue
 			}
-			for _, m := range imageLine.FindAllStringSubmatch(string(b), -1) {
-				k := "image " + Defaults(m[1])
+			cf, err := catalog.ParseCompose(string(b))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s/%s: %v\n", c.ID, f, err)
+				continue
+			}
+			for _, img := range cf.Images() {
+				k := "image " + Defaults(img)
 				if ids := targets[k]; len(ids) == 0 || ids[len(ids)-1] != c.ID {
 					targets[k] = append(targets[k], c.ID)
 				}

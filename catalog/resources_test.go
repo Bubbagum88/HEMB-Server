@@ -135,3 +135,10 @@ func TestOverlayMounts(t *testing.T) {
 		t.Errorf("PhotoPrism's photos: read-only %v, writable only with allow_uploads %v; want both", base, upload)
 	}
 }
+
+func TestComposeMountsLongForm(t *testing.T) {
+	got := composeMounts("services:\n  app:\n    volumes:\n      - type: bind\n        source: {media_dir}\n        target: /media\n        read_only: true\n      - type: volume\n        source: cache\n        target: /cache\n")
+	if len(got) != 1 || got[0].Host != "{media_dir}" || !got[0].ReadOnly {
+		t.Errorf("got %v", got)
+	}
+}
