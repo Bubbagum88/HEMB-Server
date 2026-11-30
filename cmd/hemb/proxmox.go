@@ -26,6 +26,9 @@ hemb proxmox plan                         the guests HEMB proposes for the apps 
 hemb proxmox set <guest> key=value ...    change a proposed guest; HEMB checks it and shows what that changes.
     Keys: node, kind (lxc, vm), cores, ram_mb, disk_gb, storage, bridge, address (192.168.1.56/24 or dhcp),
     apps (a list, or +id / -id to move one app in or out), skip (yes, no). An empty value goes back to HEMB's choice
+hemb proxmox apply [guest ...] [--dry-run] [--yes]
+    make the planned guests (LXC containers) on their nodes, put HEMB's agent in each, pair with it, and move the
+    guest's apps there; then sudo hemb apply installs them. Each step checks first, so running it again is safe
 hemb proxmox grouping purpose|one|each    how apps share guests: by purpose (home, voice, media, files), all in
     one, or one guest per app
 hemb proxmox node <node> key=value ...    what the API can't tell about a node. Keys: link_mbps (100, 1000...),
@@ -45,6 +48,8 @@ func cmdProxmox(cfgPath string, args []string) error {
 	fs := flag.NewFlagSet("proxmox", flag.ContinueOnError)
 	token := fs.String("token", "", "API token ID, like hemb@pve!hemb")
 	fingerprint := fs.String("fingerprint", "", "the certificate fingerprint, when already known")
+	dry := fs.Bool("dry-run", false, "show what would be made")
+	yes := fs.Bool("yes", false, "don't ask before making guests")
 	pos, err := parseInterleaved(fs, args[1:])
 	if err != nil {
 		return err
@@ -86,6 +91,8 @@ func cmdProxmox(cfgPath string, args []string) error {
 			return errors.New("usage:\n" + proxmoxUsage)
 		}
 		return proxmoxSet(cfg, pos[0], pos[1:], os.Stdout)
+	case "apply":
+		return proxmoxApply(cfg, pos, *dry, *yes, bufio.NewReader(os.Stdin), os.Stdout)
 	case "grouping":
 		if len(pos) != 1 || !slices.Contains(config.ProxmoxGroupings, pos[0]) {
 			return errors.New("usage: hemb proxmox grouping purpose|one|each")
@@ -260,11 +267,12 @@ func printProxmox(out io.Writer, f proxmox.Facts, r proxmox.Rules) {
 	}
 }
 
-// planApps are the apps HEMB installs that the planner places: every component marked install.
+// planApps are the apps HEMB installs that the planner places: every component marked install, on this machine or
+// in a guest HEMB made. Apps on other machines (a NAS, a paired laptop) stay where they are.
 func planApps(cfg config.Config, cat *catalog.Catalog) ([]proxmox.App, error) {
 	var apps []proxmox.App
 	for _, inst := range cfg.Components {
-		if !inst.Install {
+		if !inst.Install || !inst.Local() && cfg.Machines[inst.Host].ProxmoxGuest == "" {
 			continue
 		}
 		c, ok := cat.Get(inst.ID)

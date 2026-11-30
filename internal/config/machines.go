@@ -38,6 +38,8 @@ type Machine struct {
 	Agent *AgentLink `json:"agent,omitempty"`
 	// Shares are folders on a NAS mounted there for its apps; HEMB sets them up through the agent.
 	Shares []Share `json:"shares,omitempty"`
+	// ProxmoxGuest is the name of the Proxmox guest this machine is, when HEMB made it (hemb proxmox apply).
+	ProxmoxGuest string `json:"proxmox_guest,omitempty"`
 }
 
 // AgentLink is how to reach a paired machine's agent.

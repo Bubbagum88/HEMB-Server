@@ -140,7 +140,7 @@ func (e *APIError) Error() string {
 	case http.StatusUnauthorized:
 		return "Proxmox refused the token (check the token ID and secret: hemb proxmox connect)"
 	case http.StatusForbidden:
-		return fmt.Sprintf("the token may not read %s (give hemb@pve the PVEAuditor role on /)", e.Path)
+		return fmt.Sprintf("the token isn't allowed %s (%s): reading needs the PVEAuditor role on /, creating guests PVEAdmin (docs/proxmox.md)", e.Path, e.Msg)
 	}
 	if e.Msg != "" {
 		return fmt.Sprintf("Proxmox %s: %d %s", e.Path, e.Status, e.Msg)
@@ -150,30 +150,52 @@ func (e *APIError) Error() string {
 
 // Get reads one API path (like "/nodes") and decodes its "data" into out.
 func (c *Client) Get(ctx context.Context, path string, out any) error {
+	return c.do(ctx, http.MethodGet, path, nil, out)
+}
+
+// Post sends a form to one API path (creating a guest, starting it) and decodes its "data" (often a task ID) into out.
+func (c *Client) Post(ctx context.Context, path string, form url.Values, out any) error {
+	return c.do(ctx, http.MethodPost, path, form, out)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, form url.Values, out any) error {
 	if c.Fingerprint == "" {
 		return errors.New("no Proxmox certificate fingerprint: run hemb proxmox connect")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api2/json"+path, nil)
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+"/api2/json"+path, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "PVEAPIToken="+c.TokenID+"="+c.Secret)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	resp, err := c.client().Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode/100 != 2 {
-		return &APIError{Status: resp.StatusCode, Path: path, Msg: strings.TrimSpace(resp.Status[min(len(resp.Status), 4):])}
-	}
 	var env struct {
-		Data json.RawMessage `json:"data"`
+		Data   json.RawMessage   `json:"data"`
+		Errors map[string]string `json:"errors"`
 	}
-	if err := json.Unmarshal(body, &env); err != nil {
+	_ = json.Unmarshal(raw, &env) // an error answer may have no JSON body
+	if resp.StatusCode/100 != 2 {
+		msg := strings.TrimSpace(resp.Status[min(len(resp.Status), 4):])
+		for _, k := range sortedKeys(env.Errors) { // which parameter Proxmox refused, and why
+			msg += "; " + k + ": " + strings.TrimSpace(env.Errors[k])
+		}
+		return &APIError{Status: resp.StatusCode, Path: path, Msg: msg}
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
 		return fmt.Errorf("Proxmox %s: %w", path, err)
 	}
 	if out == nil || len(env.Data) == 0 || string(env.Data) == "null" {

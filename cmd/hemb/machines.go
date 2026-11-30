@@ -228,26 +228,10 @@ func machinePair(path, host, code string, rest []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	name := cfg.ServerName
-	if name == "" {
-		name, _ = os.Hostname()
-	}
-	fp, token, facts, err := agent.Pair(ctx, net.JoinHostPort(host, strconv.Itoa(port)), code, name)
+	m, facts, err := pairAgent(ctx, &cfg, key, host, port, code)
 	if err != nil {
 		return err
 	}
-	if facts.Version != version && facts.Version != "dev" && version != "dev" {
-		fmt.Printf("note: %s runs HEMB %s and this one %s; installs need the same version on both\n", host, facts.Version, version)
-	}
-	if err := cfg.SetAgentToken(key, token); err != nil {
-		return err
-	}
-	facts.Fill(&m)
-	m.Agent = &config.AgentLink{Port: port, Fingerprint: fp}
-	if cfg.Machines == nil {
-		cfg.Machines = map[string]config.Machine{}
-	}
-	cfg.Machines[key] = m
 	if err := cfg.Save(path); err != nil {
 		return err
 	}
@@ -266,4 +250,33 @@ func sortedMachineKeys(cfg config.Config) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// pairAgentWith is agent.Pair; tests replace it with a fake agent.
+var pairAgentWith = agent.Pair
+
+// pairAgent pairs with the agent at host:port and records it in cfg.Machines[key] (the caller saves the config).
+func pairAgent(ctx context.Context, cfg *config.Config, key, host string, port int, code string) (config.Machine, agent.Facts, error) {
+	name := cfg.ServerName
+	if name == "" {
+		name, _ = os.Hostname()
+	}
+	fp, token, facts, err := pairAgentWith(ctx, net.JoinHostPort(host, strconv.Itoa(port)), code, name)
+	if err != nil {
+		return config.Machine{}, facts, err
+	}
+	if facts.Version != version && facts.Version != "dev" && version != "dev" {
+		fmt.Printf("note: %s runs HEMB %s and this one %s; installs need the same version on both\n", host, facts.Version, version)
+	}
+	if err := cfg.SetAgentToken(key, token); err != nil {
+		return config.Machine{}, facts, err
+	}
+	m := cfg.Machines[key]
+	facts.Fill(&m)
+	m.Agent = &config.AgentLink{Port: port, Fingerprint: fp}
+	if cfg.Machines == nil {
+		cfg.Machines = map[string]config.Machine{}
+	}
+	cfg.Machines[key] = m
+	return m, facts, nil
 }
