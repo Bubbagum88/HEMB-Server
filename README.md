@@ -189,7 +189,7 @@ How fully HEMB handles each one (setup, settings, API, removal, connections), wi
 
 | Folder | What |
 |---|---|
-| [`cmd/hemb`](cmd/hemb), [`internal/`](internal) | the engine (Go, standard library only): setup, scan, plan, verbs, probes, Home Assistant client, web page |
+| [`cmd/hemb`](cmd/hemb), [`internal/`](internal) | the engine (Go: the standard library plus three small modules, see AGENTS.md): setup, scan, plan, verbs, probes, Home Assistant client, web page |
 | [`catalog/components/`](catalog/components) | one folder per program: the part of the project that grows |
 | [`voice/`](voice) | the Echo speech bridge, a component HEMB connects (its own installer and build) |
 | [`home-assistant/`](home-assistant) | the Awexa command pack and Echo light-ring designs |

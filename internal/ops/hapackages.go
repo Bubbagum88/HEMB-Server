@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 
 	haassets "github.com/Bubbagum88/hemb-server/home-assistant"
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
@@ -24,11 +25,50 @@ import (
 // put back as they were, and when it passes Home Assistant reloads its YAML. HEMB never edits
 // configuration.yaml: when the packages folder isn't included there, it says which lines to add.
 
-// packagesInclude finds the packages folder included in configuration.yaml (under homeassistant:).
-var packagesInclude = regexp.MustCompile(`(?m)^\s+packages:\s*!include_dir_(merge_)?named\s+packages/?\s*$`)
+// haPackages says how configuration.yaml loads packages: packagesOK when homeassistant: packages: includes the
+// packages folder (!include_dir_named or !include_dir_merge_named), packagesOther when packages: is set to
+// something else, packagesMissing when there's none. Home Assistant's own tags (!secret, !include...) are fine.
+func haPackages(conf []byte) (int, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(conf, &doc); err != nil {
+		return packagesMissing, err
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return packagesMissing, nil // empty
+	}
+	ha := mapValue(doc.Content[0], "homeassistant")
+	if ha == nil || ha.Tag == "!!null" {
+		return packagesMissing, nil
+	}
+	if ha.Kind != yaml.MappingNode {
+		return packagesOther, nil // homeassistant: !include somewhere-else.yaml: HEMB can't see inside
+	}
+	pk := mapValue(ha, "packages")
+	switch {
+	case pk == nil:
+		return packagesMissing, nil
+	case pk.Kind == yaml.ScalarNode && (pk.Tag == "!include_dir_named" || pk.Tag == "!include_dir_merge_named") &&
+		strings.TrimSuffix(strings.TrimSpace(pk.Value), "/") == "packages":
+		return packagesOK, nil
+	}
+	return packagesOther, nil
+}
 
-// otherPackages: a packages: key in configuration.yaml that includes something else.
-var otherPackages = regexp.MustCompile(`(?m)^\s+packages:`)
+const (
+	packagesMissing = iota
+	packagesOK
+	packagesOther
+)
+
+// mapValue is the value under key in a YAML mapping, or nil.
+func mapValue(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
 
 func applyHAPackages(ctx context.Context, p *engine.Plan, r *verbs.Runner, gate *haGate, emit func(StepResult)) {
 	ha := p.Cfg.HA
@@ -63,10 +103,16 @@ func applyHAPackages(ctx context.Context, p *engine.Plan, r *verbs.Runner, gate 
 			Text: "Check that the share is mounted and that home_assistant.config_dir points at the folder holding configuration.yaml."})
 		return
 	}
-	if !packagesInclude.Match(confYAML) {
+	state, err := haPackages(confYAML)
+	if err != nil {
+		res(verbs.Outcome{Status: verbs.Manual, Detail: fmt.Sprintf("configuration.yaml in %s isn't valid YAML: %v", ha.ConfigDir, err),
+			Text: "Fix configuration.yaml (Home Assistant's Developer tools, YAML, Check configuration shows where), then run apply again."})
+		return
+	}
+	if state != packagesOK {
 		text := "Add these lines to configuration.yaml in Home Assistant (File editor, or the share), restart Home Assistant once, then run apply again:\n" +
 			"homeassistant:\n  packages: !include_dir_named packages"
-		if otherPackages.Match(confYAML) {
+		if state == packagesOther {
 			text = "configuration.yaml already has a packages: line that includes something else. Make it include the packages folder (packages: !include_dir_named packages), restart Home Assistant once, then run apply again."
 		}
 		res(verbs.Outcome{Status: verbs.Manual, Detail: "Home Assistant doesn't load the packages folder yet", Text: text})
