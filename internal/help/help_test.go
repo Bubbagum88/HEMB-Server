@@ -65,7 +65,7 @@ func TestVoiceAnswersFollowTheHome(t *testing.T) {
 	if len(v.InHome) < 2 || len(v.CouldAdd) != 0 {
 		t.Errorf("in home %v, could add %v", v.InHome, v.CouldAdd)
 	}
-	if g.Topics[0].Answers == nil || len(g.Topics[0].Answers) == 0 {
+	if len(g.Topics[0].Answers) == 0 {
 		t.Error("topics with answers should come first")
 	}
 }

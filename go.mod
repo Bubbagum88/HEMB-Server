@@ -2,7 +2,10 @@ module github.com/Bubbagum88/hemb-server
 
 go 1.22
 
-require github.com/miekg/dns v1.1.63
+require (
+	github.com/miekg/dns v1.1.63
+	go.yaml.in/yaml/v3 v3.0.6
+)
 
 require (
 	golang.org/x/mod v0.18.0 // indirect

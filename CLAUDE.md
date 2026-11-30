@@ -26,6 +26,7 @@ Status: proof of concept; nothing is released yet.
 ```bash
 gofmt -l .            # must print nothing
 go vet ./...
+golangci-lint run      # v2, settings in .golangci.yml; CI runs it too
 go test ./...          # catalog manifests, engine, probes, scan, verbs (docker compose config when Docker is present), config, paths, ops, ha, web
 go build ./cmd/hemb
 ```
@@ -43,7 +44,7 @@ Tests against real software are skipped unless their variable is set: `HEMB_TEST
 for ordinary tests is `internal/ha/hatest`.
 
 `go.mod` says Go 1.22 and CI builds with that: don't use newer standard-library APIs (for example `t.Context()`).
-No outside modules. CI (`.github/workflows/hemb.yml`) tests, then builds Linux amd64 (v1 and v3), arm64, armv7,
+Outside modules: only the short list in AGENTS.md. CI (`.github/workflows/hemb.yml`) tests, then builds Linux amd64 (v1 and v3), arm64, armv7,
 Windows and macOS, and runs the old-CPU builds under qemu. Releases are published from GitHub's Releases page; the
 workflow tries install.sh on the builds, then attaches them with `SHA256SUMS` (pushing tags from automation is
 blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
