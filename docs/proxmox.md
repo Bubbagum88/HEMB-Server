@@ -1,12 +1,18 @@
 # Proxmox VE
 
-Status: design (nothing built yet). The plan for letting HEMB create and look after guests (LXC containers and
+Status: reading facts (`hemb proxmox connect|facts|node`) and planning (`hemb proxmox plan|set|grouping`) are built;
+creating guests is next. The plan for letting HEMB create and look after guests (LXC containers and
 VMs) on a Proxmox VE host or cluster, then install apps inside them the way it installs on any other machine.
 
 The rule from [design.md](design.md) holds here too: HEMB reads what each machine **provides**, matches it against
 what each app **needs**, and asks the person for anything it can't read. Nothing in this design is written for one
 cluster. A two-laptop cluster with a 10/100 network card, a single big server, and a three-node cluster with
 shared storage are all just different facts going into the same rules.
+
+**One HEMB for the whole home.** A single HEMB plans and manages every node and every guest, on any network the
+person lists. It never needs a second HEMB per node: it creates guests through the Proxmox API, and inside each
+guest it installs only `hemb agent`, a small helper that runs the Docker steps HEMB sends it
+([machines.md](machines.md)). The agent has no plan, wizard or dashboard of its own.
 
 ## The flow
 
@@ -129,9 +135,18 @@ guest haos         VM on pve1    kvm64  2 cores 2048 MB  32 GB on local-lvm
 
 How it decides, in order:
 1. Group apps: apps marked `own_guest` or `kind: vm` get their own guest; the rest share one LXC per purpose
-   (media, backups, voice) unless the person chooses one big guest or one per app.
+   unless the person chooses one big guest or one per app (`hemb proxmox grouping purpose|one|each`). Purposes,
+   from the catalog category: **home** (hub, home, device), **voice**, **media** (media, tv, music, books, photos,
+   downloads, and automation: the *arr helpers), **files** (files, backup, system).
+   Sizes: RAM is the apps' usual use plus the largest single peak (less what 512 MB of swap can take) plus 384 MB
+   for Debian and Docker (768 MB for a VM), rounded up to 256 MB; disk is 4 GB plus three times the apps' starting
+   state (at least 8 GB); cores are 2, or 4 when an app is `burst`/`heavy`, capped at the node's threads.
 2. Pick LXC or VM per group from the `guest` blocks.
-3. Score nodes per guest with the rules above; the reasons for the winner (and why others lost) are kept.
+3. Place important guests first, then the biggest. A node is ruled out when it can't run the guest at all (no
+   VT-x for a VM, no x86-64-v2 for an app that needs it, not enough free RAM, no storage or bridge); the rest are
+   scored: the person's `role`, a battery and the most quorum votes for important guests, a fast link for media
+   and files, threads, and RAM left over. The reasons for the winner, and why each other node lost, are kept.
+   A guest no node can take is shown with those reasons instead of overfilling a node.
 4. Fill in the node-dependent settings: CPU type, storage ID, bridge name, address, LXC features, device IDs.
 
 **Node-dependent settings are derived, never stored as facts.** A guest's configuration is computed from its node:
@@ -153,14 +168,19 @@ A change is saved as an override in `hemb.json`:
   "token_id": "hemb@pve!hemb",
   "fingerprint": "sha256:…",
   "nodes":  { "pve2": { "link_mbps": 100, "battery": false, "power_on": "press its power button" } },
-  "guests": { "haos": { "node": "pve1", "ram_mb": 3072 } }
+  "grouping": "purpose",
+  "guests": { "hemb-media": { "node": "pve1", "ram_mb": 3072 }, "hemb-home": { "apps": ["mosquitto-docker"] } }
 }
 ```
+
+After a change, `hemb proxmox set` shows what it did ("node: pve2 -> pve1", "storage: local-lvm -> nas",
+"new: on pve2: it stops on every power cut"), including other guests that moved because of it.
 
 Overrides are checked by the same rules: a choice that can't work (a VM on a node without VT-x, `x86-64-v3` on a
 node without AVX2, more RAM than the node has) is refused with the reason; one that works but is unwise (an
 important guest on a node without a battery) is allowed with a warning. The same edits work from the command line:
-`hemb proxmox set haos node=pve1 ram_mb=3072`.
+`hemb proxmox set hemb-media node=pve1 ram_mb=3072`, `hemb proxmox set hemb-home apps=+wyoming-piper` (move an
+app in), `skip=yes` (don't make it), and an empty value (`node=`) to give the choice back to HEMB.
 
 ## 5. Apply
 
@@ -190,14 +210,14 @@ Each step is idempotent (check first, change only what differs):
 
 ## Build order (small PRs)
 
-1. This document.
-2. `internal/proxmox`: API client (token, pinned certificate), read facts, the cluster-wide and per-node rules;
+1. This document. (done)
+2. (done) `internal/proxmox`: API client (token, pinned certificate), read facts, the cluster-wide and per-node rules;
    `hemb proxmox connect|facts|node`. Read-only, tested with a fake API and fixtures (one of them a two-node
    cluster with an old CPU and a 100 Mb node).
-3. Catalog `guest` block + the planner (grouping, LXC/VM, node scoring, derived settings, reasons);
+3. (done) Catalog `guest` block + the planner (grouping, LXC/VM, node scoring, derived settings, reasons);
    `hemb proxmox plan|set`; re-derive on node change.
-4. Wizard step: review and change the plan (web).
-5. Apply: templates, create/compare guests, agent bootstrap, pairing.
+4. Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
+5. Wizard step: review and change the plan (web).
 6. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
 
 ## Trying it on a real cluster

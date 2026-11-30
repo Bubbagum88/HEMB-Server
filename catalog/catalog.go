@@ -59,6 +59,8 @@ type Component struct {
 	// it runs on when that is HEMB's own.
 	BootUnits []string `json:"boot_units,omitempty"`
 	Notes     string   `json:"notes,omitempty"`
+	// Guest is what it needs from a Proxmox guest, when it differs from Docker in a shared LXC container (guest.go).
+	Guest *Guest `json:"guest,omitempty"`
 
 	dir string
 }
@@ -653,6 +655,7 @@ func (cat *Catalog) Validate() []error {
 			bad(c, "tier must be one of %s, not %q", strings.Join(TierOrder, ", "), c.Tier)
 		}
 		errs = append(errs, validateResources(c)...)
+		errs = append(errs, validateGuest(c)...)
 		for _, u := range c.BootUnits {
 			if !bootUnit.MatchString(u) {
 				bad(c, "boot_units: %q isn't a systemd unit name (like echo-stt-bridge or echo-stt-bridge.service)", u)

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +16,118 @@ type Proxmox struct {
 	Fingerprint string `json:"fingerprint"` // the node's certificate, confirmed by the person at connect
 	// Nodes are the person's answers per node, by node name.
 	Nodes map[string]ProxmoxNode `json:"nodes,omitempty"`
+	// Grouping is how the planner puts apps into guests: purpose (the default: one guest each for home, voice,
+	// media and files), one (a single guest for everything) or each (one guest per app).
+	Grouping string `json:"grouping,omitempty"`
+	// Guests are the person's changes to the proposed guests, by guest name. Only what they chose is kept;
+	// everything else is worked out again on every plan, from the node the guest is on.
+	Guests map[string]ProxmoxGuest `json:"guests,omitempty"`
+}
+
+// ProxmoxGuest is what the person changed about one guest in the plan. Zero values mean "let the planner decide".
+type ProxmoxGuest struct {
+	Node    string   `json:"node,omitempty"`
+	Kind    string   `json:"kind,omitempty"` // lxc or vm
+	Cores   int      `json:"cores,omitempty"`
+	RAMMB   int      `json:"ram_mb,omitempty"`
+	DiskGB  int      `json:"disk_gb,omitempty"`
+	Storage string   `json:"storage,omitempty"` // a storage ID on its node
+	Bridge  string   `json:"bridge,omitempty"`
+	Address string   `json:"address,omitempty"` // 192.168.1.56/24, or dhcp
+	Apps    []string `json:"apps,omitempty"`    // apps moved into this guest from wherever the planner put them
+	Skip    bool     `json:"skip,omitempty"`    // don't make this guest (its apps stay where they are)
+}
+
+// ProxmoxGroupings are the values of grouping.
+var ProxmoxGroupings = []string{"purpose", "one", "each"}
+
+// SetProxmoxGuest sets one change to a guest from key=value; an empty value removes it. apps takes a comma-separated
+// list; +id adds one app and -id takes it out again.
+func (p *Proxmox) SetProxmoxGuest(guest, key, value string) error {
+	if p.Guests == nil {
+		p.Guests = map[string]ProxmoxGuest{}
+	}
+	g := p.Guests[guest]
+	num := func(what string) (int, error) {
+		if value == "" {
+			return 0, nil
+		}
+		v, err := strconv.Atoi(value)
+		if err != nil || v <= 0 {
+			return 0, fmt.Errorf("%s is a whole number above 0, not %q", what, value)
+		}
+		return v, nil
+	}
+	var err error
+	switch key {
+	case "node":
+		g.Node = value
+	case "kind":
+		if value != "" && value != "lxc" && value != "vm" {
+			return fmt.Errorf("kind is lxc or vm, not %q", value)
+		}
+		g.Kind = value
+	case "cores":
+		g.Cores, err = num("cores")
+	case "ram_mb":
+		g.RAMMB, err = num("ram_mb")
+	case "disk_gb":
+		g.DiskGB, err = num("disk_gb")
+	case "storage":
+		g.Storage = value
+	case "bridge":
+		g.Bridge = value
+	case "address":
+		if value != "" && value != "dhcp" {
+			if _, perr := netip.ParsePrefix(value); perr != nil {
+				return fmt.Errorf("address is like 192.168.1.56/24, or dhcp, not %q", value)
+			}
+		}
+		g.Address = value
+	case "apps":
+		switch {
+		case strings.HasPrefix(value, "+"):
+			if id := value[1:]; !contains(g.Apps, id) {
+				g.Apps = append(g.Apps, id)
+			}
+		case strings.HasPrefix(value, "-"):
+			var keep []string
+			for _, a := range g.Apps {
+				if a != value[1:] {
+					keep = append(keep, a)
+				}
+			}
+			g.Apps = keep
+		default:
+			g.Apps = nil
+			for _, a := range strings.Split(value, ",") {
+				if a = strings.TrimSpace(a); a != "" {
+					g.Apps = append(g.Apps, a)
+				}
+			}
+		}
+	case "skip":
+		switch strings.ToLower(value) {
+		case "", "no", "false":
+			g.Skip = false
+		case "yes", "true":
+			g.Skip = true
+		default:
+			return fmt.Errorf("skip is yes or no, not %q", value)
+		}
+	default:
+		return fmt.Errorf("unknown key %q (node, kind, cores, ram_mb, disk_gb, storage, bridge, address, apps, skip)", key)
+	}
+	if err != nil {
+		return err
+	}
+	if g.Node == "" && g.Kind == "" && g.Cores == 0 && g.RAMMB == 0 && g.DiskGB == 0 && g.Storage == "" &&
+		g.Bridge == "" && g.Address == "" && len(g.Apps) == 0 && !g.Skip {
+		delete(p.Guests, guest)
+	} else {
+		p.Guests[guest] = g
+	}
+	return nil
 }
 
 // ProxmoxNode is what the Proxmox API can't tell about a node.

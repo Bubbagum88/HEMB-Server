@@ -10,13 +10,13 @@
     {"name": "pve2", "nodeid": "2", "quorum_votes": "1", "ring0_addr": "192.0.2.51"}
   ],
   "/nodes/pve1/status": {
-    "cpuinfo": {"model": "Intel(R) Core(TM)2 Duo CPU T7500 @ 2.20GHz", "cpus": 2, "cores": 2, "sockets": 1, "hvm": "1",
+    "cpuinfo": {"model": "Intel(R) Core(TM)2 Duo CPU T7250 @ 2.00GHz", "cpus": 2, "cores": 2, "sockets": 1, "hvm": "1",
       "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx lm constant_tsc arch_perfmon pebs bts rep_good nopl cpuid aperfmperf pni dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm lahf_lm pti tpr_shadow vnmi flexpriority dtherm ida"},
-    "memory": {"total": 4111175680, "used": 1288490188, "free": 2822685492}
+    "memory": {"total": 2093056000, "used": 1610612736, "free": 482443264}
   },
   "/nodes/pve2/status": {
-    "cpuinfo": {"model": "Intel(R) Core(TM) i7-2670QM CPU @ 2.20GHz", "cpus": 8, "cores": 4, "sockets": 1, "hvm": "1",
-      "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic popcnt tsc_deadline_timer aes xsave avx lahf_lm epb pti ssbd ibrs ibpb stibp tpr_shadow flexpriority ept vpid xsaveopt dtherm ida arat pln pts md_clear flush_l1d"},
+    "cpuinfo": {"model": "Intel(R) Core(TM) i3-2330M CPU @ 2.20GHz", "cpus": 4, "cores": 2, "sockets": 1, "hvm": "1",
+      "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic popcnt tsc_deadline_timer xsave avx lahf_lm epb pti ssbd ibrs ibpb stibp tpr_shadow flexpriority ept vpid xsaveopt dtherm ida arat pln pts md_clear flush_l1d"},
     "memory": {"total": 3972844748, "used": 1073741824, "free": 2899102924}
   },
   "/nodes/pve1/storage": [
@@ -29,12 +29,14 @@
   ],
   "/nodes/pve1/network": [
     {"iface": "nic0", "type": "eth", "active": 1},
-    {"iface": "vmbr0", "type": "bridge", "active": 1, "bridge_ports": "nic0", "cidr": "192.0.2.50/24"}
+    {"iface": "vmbr0", "type": "bridge", "active": 1, "bridge_ports": "nic0", "cidr": "192.0.2.50/24", "gateway": "192.0.2.254"}
   ],
   "/nodes/pve2/network": [
     {"iface": "enp5s0", "type": "eth", "active": 1},
-    {"iface": "vmbr0", "type": "bridge", "active": 1, "bridge_ports": "enp5s0", "cidr": "192.0.2.51/24"}
+    {"iface": "vmbr0", "type": "bridge", "active": 1, "bridge_ports": "enp5s0", "cidr": "192.0.2.51/24", "gateway": "192.0.2.254"}
   ],
-  "/cluster/resources?type=vm": [],
+  "/cluster/resources?type=vm": [
+    {"vmid": 200, "name": "hemb", "node": "pve1", "type": "lxc", "status": "running"}
+  ],
   "/access/permissions": {"/": {"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1}}
 }
