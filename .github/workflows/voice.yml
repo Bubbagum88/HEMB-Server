@@ -10,6 +10,11 @@ on:
       - ".github/workflows/voice.yml"
   workflow_dispatch:
 
+# a newer push to the same branch cancels the run still going (each run is about 17 minutes of Actions time)
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   PYTHON_VERSION: "3.14"   # the laptop's Python (python3 --version); sherpa-onnx wheels are per version
   P110_URL: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2

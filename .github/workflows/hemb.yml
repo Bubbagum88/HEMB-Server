@@ -8,7 +8,7 @@ on:
   release:
     types: [published]          # making a release on GitHub's Releases page builds and attaches everything
   push:
-    branches: [main]
+    # main is not rebuilt after a merge: its pull request already ran all of this (Actions minutes, 2026-11-30)
     tags: ["v*"]                # a pushed tag makes the release (path filters don't apply to tags)
     paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "go.sum", ".golangci.yml", "install.sh", ".github/workflows/hemb.yml"]
   pull_request:
@@ -42,66 +42,51 @@ jobs:
         run: shellcheck install.sh
 
   build:
+    # every target in one job: Go cross-builds take seconds, and each separate job is billed at least a full
+    # minute plus its own setup (six matrix jobs and a separate install job were most of this workflow's minutes)
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      matrix:
-        include:
-          - {name: linux-amd64,    goarch: amd64, env: "GOAMD64=v1", qemu: "qemu-x86_64 -cpu core2duo", note: "any 64-bit PC, including Core 2 era (Dell D830)"}
-          - {name: linux-amd64-v3, goarch: amd64, env: "GOAMD64=v3", qemu: "",                          note: "modern PCs (2015+), a little faster"}
-          - {name: linux-arm64,    goarch: arm64, env: "",           qemu: "qemu-aarch64",              note: "Raspberry Pi 3/4/5 (64-bit OS), ARM boards"}
-          - {name: linux-armv7,    goarch: arm,   env: "GOARM=7",    qemu: "qemu-arm",                  note: "Raspberry Pi 2/3 (32-bit OS)"}
-          - {name: windows-amd64,  goos: windows, goarch: amd64, ext: ".exe", env: "GOAMD64=v1", qemu: "", note: "Windows PCs: scan, check and the web page (installs happen on a Linux server)"}
-          - {name: macos-arm64,    goos: darwin,  goarch: arm64, env: "",          qemu: "", note: "Apple Silicon Macs: scan, check and the web page"}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: {go-version: "1.26", check-latest: true} # newest 1.26.x patch; keep in step with go.mod
-      - name: Build ${{ matrix.name }}
+      - name: Build every target
         run: |
           VERSION="${GITHUB_REF_NAME}"; [[ "$GITHUB_REF" == refs/tags/* ]] || VERSION="dev-${GITHUB_SHA::7}"
-          env CGO_ENABLED=0 GOOS=${{ matrix.goos || 'linux' }} GOARCH=${{ matrix.goarch }} ${{ matrix.env }} \
-            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o hemb-${{ matrix.name }}${{ matrix.ext }} ./cmd/hemb
-          ls -l hemb-${{ matrix.name }}${{ matrix.ext }}
-      - name: Starts on the target CPU (emulated)
-        if: matrix.qemu != ''
+          mkdir -p dist
+          # build NAME GOOS GOARCH EXT [VAR=value...]
+          build() {
+            local name=$1 goos=$2 goarch=$3 ext=$4; shift 4
+            env CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" "$@" \
+              go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "dist/hemb-$name$ext" ./cmd/hemb
+          }
+          build linux-amd64    linux   amd64 ""   GOAMD64=v1   # any 64-bit PC, including Core 2 era (Dell D830)
+          build linux-amd64-v3 linux   amd64 ""   GOAMD64=v3   # modern PCs (2015+), a little faster
+          build linux-arm64    linux   arm64 ""                # Raspberry Pi 3/4/5 (64-bit OS), ARM boards
+          build linux-armv7    linux   arm   ""   GOARM=7      # Raspberry Pi 2/3 (32-bit OS)
+          build windows-amd64  windows amd64 .exe GOAMD64=v1   # Windows PCs: scan, check and the web page
+          build macos-arm64    darwin  arm64 ""                # Apple Silicon Macs: scan, check and the web page
+          ls -l dist
+      - name: Start on the target CPUs (emulated)
         timeout-minutes: 10
         run: |
           sudo apt-get -o DPkg::Lock::Timeout=120 update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 install -y -qq --no-install-recommends qemu-user
-          ${{ matrix.qemu }} ./hemb-${{ matrix.name }} version
-          ${{ matrix.qemu }} ./hemb-${{ matrix.name }} catalog >/dev/null
+          for t in "qemu-x86_64 -cpu core2duo:linux-amd64" "qemu-aarch64:linux-arm64" "qemu-arm:linux-armv7"; do
+            q="${t%%:*}"; b="dist/hemb-${t##*:}"
+            $q "$b" version
+            $q "$b" catalog >/dev/null
+          done
       - uses: actions/upload-artifact@v4
         # only a release needs the builds kept; every other run just proves they build and start. Artifacts
         # count against the account's storage quota, and a full quota failed every PR's builds (2026-11-29).
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          name: hemb-${{ matrix.name }}
-          path: hemb-${{ matrix.name }}${{ matrix.ext }}
+          name: hemb-builds
+          path: dist/hemb-*
           retention-days: 1 # artifacts count against the account's storage quota; releases keep their own copies
-
-  install:
-    # install.sh against this run's builds, as a release would serve them: fresh install, then an update
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
-        with: {path: dist, merge-multiple: true}
-      - uses: actions/setup-go@v5
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        with: {go-version: "1.26", check-latest: true} # newest 1.26.x patch; keep in step with go.mod
-      - name: Build the two x86 Linux builds install.sh picks from (no artifacts outside releases)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        run: |
-          mkdir -p dist
-          for v in v1 v3; do
-            name=hemb-linux-amd64; [ "$v" = v3 ] && name=hemb-linux-amd64-v3
-            env CGO_ENABLED=0 GOAMD64=$v go build -trimpath -ldflags "-s -w -X main.version=dev-${GITHUB_SHA::7}" -o "dist/$name" ./cmd/hemb
-          done
+      # install.sh against this run's builds, as a release would serve them: fresh install, then an update
       - name: Install and update from a local copy of the release
         run: |
           cp install.sh dist/
@@ -121,7 +106,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, install]
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
