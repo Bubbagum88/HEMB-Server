@@ -16,6 +16,9 @@ type Proxmox struct {
 	Fingerprint string `json:"fingerprint"` // the node's certificate, confirmed by the person at connect
 	// Nodes are the person's answers per node, by node name.
 	Nodes map[string]ProxmoxNode `json:"nodes,omitempty"`
+	// InGuests: apps HEMB installs go into the planned guests on the cluster (made by hemb proxmox apply, or by the
+	// web page's Install), not onto the machine HEMB runs on. The wizard sets it when the person chooses the cluster.
+	InGuests bool `json:"in_guests,omitempty"`
 	// Grouping is how the planner puts apps into guests: purpose (the default: one guest each for home, voice,
 	// media and files), one (a single guest for everything) or each (one guest per app).
 	Grouping string `json:"grouping,omitempty"`

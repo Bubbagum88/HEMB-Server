@@ -128,7 +128,7 @@ const ICON = {
   bad: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>',
 };
 const note = (kind, html) => '<div class="note ' + kind + '">' + ICON[kind] + "<span>" + html + "</span></div>";
-const NAMES = ["Welcome", "Purpose", "Apps", "Storage", "Backups", "Smart home", "Voice", "Passwords", "Review", "Installing", "Done"];
+const NAMES = ["Welcome", "Where", "Purpose", "Apps", "Storage", "Backups", "Smart home", "Voice", "Passwords", "Guests", "Review", "Installing", "Done"];
 const AT = Object.fromEntries(NAMES.map((n, i) => [n, i])); // step numbers by name
 const SYSTEM_MB = 600;
 const PRESETS = [
@@ -177,8 +177,26 @@ const ramGB = () => (info.machine.RAMMB / 1024);
 const fmtGB = (mb) => (mb / 1024).toFixed(1);
 // Warnings for the chosen apps against this machine, from each app's resource figures in the catalog (the same
 // rules as the plan's warnings in `hemb plan`): upstream's machine minimums, cores and swap, and the memory total.
+// With the cluster, the apps must fit the memory the nodes have free for new guests, not this machine.
+function pmCapacity() {
+  if (!S.proxmox.use || !S.pmFacts) return null;
+  const ns = S.pmFacts.nodes.filter((n) => n.usable);
+  return { ram: ns.reduce((t, n) => t + n.budget_mb, 0), biggest: Math.max(0, ...ns.map((n) => n.mem_mb)), threads: Math.max(0, ...ns.map((n) => n.threads)) };
+}
+
 function fitWarnings(ids) {
   const m = info.machine, apps = ids.map(appById).filter(Boolean), out = [];
+  const cap = pmCapacity();
+  if (cap) {
+    const gb = (mb) => (Math.round(mb / 1024 * 10) / 10) + " GB";
+    for (const a of apps) {
+      if (a.machine_ram_mb > cap.biggest) out.push(a.name + "'s makers ask for a machine with at least " + gb(a.machine_ram_mb) + " of memory; the biggest node has " + gb(cap.biggest) + ".");
+      if (a.cores > cap.threads) out.push(a.name + "'s makers ask for at least " + a.cores + " processor cores; no node has more than " + cap.threads + ".");
+    }
+    const used = memMB(ids) - SYSTEM_MB;
+    if (used > cap.ram) out.push("These apps typically need about " + gb(used) + " of memory, and the nodes have " + gb(cap.ram) + " free for new guests. Pick fewer apps; the Guests step shows which guest doesn't fit.");
+    return out;
+  }
   if (!m.RAMMB) return out;
   const gb = (mb) => (Math.round(mb / 1024 * 10) / 10) + " GB";
   for (const a of apps) {
@@ -198,6 +216,11 @@ const presetApps = (p) => (p.apps || []).filter((id) => appById(id) && !appById(
 
 function presetFit(p) {
   if (!p.apps) return ["Your choice", false];
+  const cap = pmCapacity();
+  if (cap) {
+    const pct = (memMB(presetApps(p)) - SYSTEM_MB) / Math.max(cap.ram, 1);
+    return pct <= 0.75 ? ["Fits the cluster", false] : pct <= 1 ? ["Tight on the cluster", true] : ["Too much for the cluster", true];
+  }
   if (!info.machine.RAMMB) return ["", false];
   const pct = memMB(presetApps(p)) / info.machine.RAMMB;
   if (pct <= 0.5) return ["Fits easily", false];
@@ -210,24 +233,41 @@ function stepBlocked() {
   if (step === AT.Storage && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
   if (step === AT["Smart home"] && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
   if (step === AT.Voice && S.voice.want !== "no" && !S.voice.ha_cloud) return "Answer the Home Assistant Cloud question to continue";
+  if (step === AT.Welcome && !S.platform) return "Say what HEMB runs on to continue";
+  if (step === AT.Welcome && PLATFORMS.find((x) => x.id === S.platform).details && !S.platform_detail) return "Say which one to continue";
+  if (step === AT.Where && S.proxmox.use && !S.pmFacts) return S.pmBusy === "connect" ? "Connecting…" : "Connect to Proxmox to continue";
+  if (step === AT.Guests && S.proxmox.use) {
+    if (!S.pmPlan || S.pmBusy) return "Waiting for the plan";
+    if (S.pmPlan.guests.some((g) => g.blocked)) return "A guest can't be made as planned: change it or don't make it";
+  }
   return "";
 }
+
+// the Proxmox steps are only there when the apps go to a cluster
+const skipped = (i) => !S.proxmox.use && (i === AT.Where || i === AT.Guests);
+const shown = () => NAMES.map((n, i) => i).filter((i) => !skipped(i));
+function nextStep(dir) { let n = step + dir; while (skipped(n)) n += dir; return Math.max(0, n); }
 
 function go(n) {
   step = n;
   if (n === AT.Voice && !S.voiceRec) refreshVoice();
+  const reconnect = S.proxmox.use && S.proxmox.fingerprint && S.proxmox.secret_set && !S.pmFacts && !S.pmBusy;
+  if ((n === AT.Where || n === AT.Guests) && reconnect) pmConnect(); // answers saved before: read the cluster again
+  else if (n === AT.Guests && S.pmFacts) pmReplan(); // the apps may have changed since
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function renderNav() {
-  $("stepLabel").textContent = "Step " + (step + 1) + " of " + NAMES.length + " · " + NAMES[step];
-  $("progress").style.width = Math.round((step + 1) / NAMES.length * 100) + "%";
+  const vis = shown(), at = vis.indexOf(step) + 1;
+  $("stepLabel").textContent = "Step " + at + " of " + vis.length + " · " + NAMES[step];
+  $("progress").style.width = Math.round(at / vis.length * 100) + "%";
   $("steps").innerHTML = NAMES.map((n, i) => {
+    if (skipped(i)) return "";
     const cls = i === step ? "cur" : i < step ? "done" : "";
     const can = i < step && step < AT.Installing;
     return '<button type="button" class="' + cls + '" data-go="' + i + '"' + (can ? "" : " disabled") + (i === step ? ' aria-current="step"' : "") +
-      '><span class="dot">' + (i < step ? "✓" : i + 1) + "</span><span>" + n + "</span></button>";
+      '><span class="dot">' + (i < step ? "✓" : vis.indexOf(i) + 1) + "</span><span>" + n + "</span></button>";
   }).join("");
 }
 
@@ -254,7 +294,36 @@ function vWelcome() {
     (fit ? note("ok", "Good fit: " + esc(fit)) : "") + "</div>" +
     '<div class="box"><div class="label">What\'s the situation?</div><div class="cards">' +
     situations.map(([id, n, w]) => '<button type="button" class="card small" data-situation="' + id + '" aria-pressed="' + (S.situation === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") +
-    "</div>" + (S.situation !== "fresh" ? note("info", "This page sets up apps on this machine. To find programs that already run on your network, run <code>sudo hemb setup</code> on the server: it only looks on networks you name. You can still continue here.") : "") + "</div></div>";
+    "</div>" + (S.situation !== "fresh" ? note("info", "This page sets up apps on this machine. To find programs that already run on your network, run <code>sudo hemb setup</code> on the server: it only looks on networks you name. You can still continue here.") : "") + "</div>" + platformQuestion() + "</div>";
+}
+
+// What HEMB runs on, and what that changes: the person's answer counts, detection only prefills it.
+const PLATFORMS = [
+  { id: "computer", name: "A computer of its own", what: "Linux right on the machine: a mini PC, an old laptop, a desktop" },
+  { id: "proxmox", name: "Proxmox VE", what: "A Proxmox host, or a container or VM on one" },
+  { id: "vm", name: "A VM or container elsewhere", what: "On Hyper-V, VirtualBox, VMware, Unraid, TrueNAS, LXD...", details: ["Hyper-V", "VirtualBox", "VMware / ESXi", "Unraid", "TrueNAS SCALE", "LXD / Incus", "Something else"] },
+  { id: "nas", name: "A NAS", what: "Docker on the NAS itself", details: ["Synology", "QNAP", "TrueNAS SCALE", "Unraid", "OpenMediaVault", "Something else"] },
+  { id: "other", name: "Something else", what: "" },
+];
+const DETECTED = { host: ["proxmox", "HEMB seems to run on a Proxmox VE host."], lxc: ["proxmox", "HEMB seems to run in an LXC container, the kind Proxmox VE makes."], qemu: ["vm", "HEMB seems to run in a QEMU/KVM virtual machine."] };
+
+function platformQuestion() {
+  const pl = PLATFORMS.find((x) => x.id === S.platform);
+  const det = DETECTED[info.runs_on];
+  let out = '<div class="box"><div class="label">What does HEMB run on?</div>' +
+    (det && S.platformGuessed ? note("info", esc(det[1]) + " That's a guess: pick what it really is.") : "") +
+    '<div class="cards">' + PLATFORMS.map((x) => '<button type="button" class="card small" data-platform="' + x.id + '" aria-pressed="' + (S.platform === x.id) + '"><span class="n">' + x.name + '</span><span class="w">' + x.what + "</span></button>").join("") + "</div>";
+  if (pl && pl.details) {
+    out += '<label class="f">Which one?<select data-pdetail="1">' + pmOpt("", S.platform_detail, "Choose") + pl.details.map((d) => pmOpt(d, S.platform_detail, d)).join("") + "</select></label>";
+  }
+  if (S.platform === "other") out += '<label class="f">What is it?<input data-field="platform_detail" value="' + esc(S.platform_detail) + '" placeholder="Home Assistant OS add-on, a Raspberry Pi with..."></label>';
+  if (S.platform === "proxmox") {
+    const cards = [[true, "Spread the apps over the cluster", "HEMB makes a container for each group of apps on the node that suits it"], [false, "Keep everything here", "All apps run in Docker in this one machine or guest"]];
+    out += '<div class="label">Where should the apps go?</div><div class="cards">' + cards.map(([use, n, w]) => '<button type="button" class="card small" data-where="' + (use ? "proxmox" : "local") + '" aria-pressed="' + (S.proxmox.use === use) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>";
+  }
+  if (S.platform === "vm" || (S.platform === "proxmox" && !S.proxmox.use)) out += note("info", "A graphics card or a USB stick (Zigbee, Z-Wave) reaches the apps only if it's passed through to this " + (S.platform === "vm" ? "VM or container" : "guest") + " first.");
+  if (S.platform === "nas") out += note("info", "Apps run in the NAS's Docker. On the Storage step, point the media folder at the NAS's own share folder (like /volume1/media on a Synology).");
+  return out + "</div>";
 }
 
 function vPurpose() {
@@ -270,7 +339,7 @@ function appRow(a) {
   const on = S.apps.includes(a.id);
   return '<label class="app' + (on ? " on" : "") + (a.blocked ? " blocked" : "") + '"><input type="checkbox" data-app="' + esc(a.id) + '"' + (on ? " checked" : "") + (a.blocked ? " disabled" : "") +
     '><span class="txt"><span class="n">' + esc(a.name) + '</span><span class="w">' + esc(a.what) + "</span></span>" +
-    (a.fit ? '<span class="fitnote">' + esc(a.fit) + "</span>" : "") + '<span class="mem">' + (a.ram_mb ? "~" + a.ram_mb + " MB" : "") + "</span></label>";
+    (a.fit && !pmCapacity() ? '<span class="fitnote">' + esc(a.fit) + "</span>" : "") + '<span class="mem">' + (a.ram_mb ? "~" + a.ram_mb + " MB" : "") + "</span></label>";
 }
 
 function vApps() {
@@ -485,6 +554,153 @@ function vPasswords() {
   return '<div class="step"><div><h1>Passwords</h1><p class="lead">HEMB stores these only on this machine, never in its settings file.</p></div>' + parts.join("") + "</div>";
 }
 
+// ---- Where: this machine, or guests on a Proxmox cluster (docs/proxmox.md) ----
+// Nothing but the token's secret is saved before Install; the plan is made again on the server at Install.
+
+const PM_LEVEL = { block: "bad", warn: "warn", info: "info", ask: "info" };
+const pmNotes = (fs) => (fs || []).filter((f) => f.level !== "ask").map((f) => note(PM_LEVEL[f.level] || "info", esc(f.text))).join("");
+const pmOpt = (v, cur, label) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? " selected" : "") + ">" + esc(label) + "</option>";
+
+function pmNodeBox(n) {
+  const a = S.proxmox.nodes[n.name] || {};
+  const bat = a.battery === true ? "yes" : a.battery === false ? "no" : "";
+  const key = (k) => ' data-pmnode="' + esc(n.name) + '" data-pmkey="' + k + '"';
+  return '<div class="box"><div class="row"><b>' + esc(n.name) + "</b>" + (n.usable ? "" : '<span class="tag">not used</span>') +
+    (n.votes > 1 ? '<span class="tag">' + n.votes + " votes</span>" : "") + "</div>" +
+    (n.error ? note("bad", esc(n.error)) : '<div class="facts">' +
+      '<div><div class="k">Processor</div><div>' + esc(n.cpu) + ", " + n.threads + " threads</div></div>" +
+      '<div><div class="k">Memory free for new guests</div><div>' + fmtGB(n.budget_mb) + " of " + fmtGB(n.mem_mb) + " GB</div></div>" +
+      '<div><div class="k">Guests it can run</div><div>' + (n.vms ? "Containers and VMs" : "Containers only (no hardware virtualization)") + "</div></div>" +
+      '<div><div class="k">Already on it</div><div>' + ((n.guests || []).map((g) => esc((g.Name || "") + " (" + (g.Kind === "qemu" ? "VM " : "CT ") + g.ID + ")")).join(", ") || "nothing") + "</div></div></div>") +
+    pmNotes(n.findings) +
+    '<div class="fields">' +
+    '<label class="f">Network speed<select' + key("link_mbps") + ">" + pmOpt("", a.link_mbps || "", "Not sure") + [100, 1000, 2500, 10000].map((v) => pmOpt(v, a.link_mbps || "", v >= 1000 ? v / 1000 + " Gb/s" : v + " Mb/s")).join("") +
+    '</select><span class="h">The API can\'t tell. A 100 Mb/s node gets no media streaming.</span></label>' +
+    '<label class="f">Keeps running in a power cut?<select' + key("battery") + ">" + pmOpt("", bat, "Not sure") + pmOpt("yes", bat, "Yes: laptop battery or UPS") + pmOpt("no", bat, "No, it stops") + "</select></label>" +
+    '<label class="f">Role<select' + key("role") + ">" + pmOpt("", a.role || "", "Let HEMB decide") + pmOpt("main", a.role || "", "Main: important apps go here") + pmOpt("spare", a.role || "", "Spare") + pmOpt("test", a.role || "", "Test: nothing important") + "</select></label>" +
+    '<label class="f">Addresses guests may take<input' + key("address_pool") + ' value="' + esc(a.address_pool || "") + '" placeholder="Empty: from the router (DHCP)"><span class="h">Outside the router\'s DHCP range, like 192.168.1.60-192.168.1.69</span></label>' +
+    "</div></div>";
+}
+
+function pmGuestBox(g, nodes) {
+  const o = S.proxmox.guests[g.name] || {};
+  const f = (k) => ' data-pmguest="' + esc(g.name) + '" data-pmkey="' + k + '"';
+  const appNames = g.apps.map((id) => (appById(id) || { name: id }).name).join(", ");
+  const chosen = new Set(g.chosen || []);
+  const mark = (k) => chosen.has(k) ? ' <span class="tag">you chose</span>' : "";
+  return '<div class="box"><div class="row"><b>' + esc(g.name) + '</b><span class="tag">' + (g.kind === "vm" ? "VM" : "Container (LXC)") + "</span>" +
+    (g.ready ? '<span class="tag">made: ' + esc(g.ready) + "</span>" : g.exists ? '<span class="tag">already on ' + esc(g.exists.Node || g.node) + "</span>" : "") +
+    '<span class="muted" style="flex:1">' + esc(appNames) + "</span>" +
+    (Object.keys(o).length ? '<button type="button" class="btn" data-action="pm-reset" data-guest="' + esc(g.name) + '">Undo my changes</button>' : "") +
+    '<button type="button" class="btn" data-action="pm-skip" data-guest="' + esc(g.name) + '">Don\'t make it</button></div>' +
+    '<div class="fields">' +
+    '<label class="f"><span>Node' + mark("node") + '</span><select' + f("node") + ">" + (g.node ? "" : pmOpt("", "", "No node fits")) + nodes.map((n) => pmOpt(n, g.node, n)).join("") + "</select></label>" +
+    '<label class="f"><span>Processor cores' + mark("cores") + '</span><input type="number" min="1" max="64"' + f("cores") + ' value="' + g.cores + '"></label>' +
+    '<label class="f"><span>Memory (MB)' + mark("ram_mb") + '</span><input type="number" min="256" step="256"' + f("ram_mb") + ' value="' + g.ram_mb + '"></label>' +
+    '<label class="f"><span>Disk (GB)' + mark("disk_gb") + '</span><input type="number" min="4"' + f("disk_gb") + ' value="' + g.disk_gb + '">' + (g.storage ? '<span class="h">On ' + esc(g.storage) + "</span>" : "") + "</label>" +
+    '<label class="f"><span>Address' + mark("address") + '</span><input' + f("address") + ' value="' + esc(g.address || "dhcp") + '"><span class="h">dhcp, or like 192.168.1.60/24</span></label>' +
+    "</div>" +
+    '<details><summary>Why this plan</summary><ul>' + (g.why || []).map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul></details>" +
+    pmNotes(g.problems) + "</div>";
+}
+
+function vWhere() {
+  const pm = S.proxmox;
+  let out = '<div class="step"><div><h1>Your Proxmox cluster</h1><p class="lead">HEMB reads the nodes, then plans a container for each group of apps on the node that suits it. You can change every part of the plan before anything is made.</p></div>';
+  const ck = S.pmCheck;
+  out += '<div class="box"><div class="label">Connect to Proxmox</div>' +
+    '<div class="fields"><label class="f">Address of any node<input data-field="proxmox.url" value="' + esc(pm.url) + '" placeholder="192.168.1.50"></label>' +
+    '<div style="align-self:end"><button type="button" class="btn" data-action="pm-check">' + (ck && ck.busy ? "Checking…" : "Check its certificate") + "</button></div></div>";
+  if (ck && ck.error) out += note("bad", esc(ck.error));
+  if (ck && ck.shown && ck.fingerprint !== pm.fingerprint) {
+    out += note("info", "The host shows this certificate:<br><code>" + esc(ck.shown) + "</code><br>Compare it with the one in Proxmox's web page under the node, System, Certificates (pve-ssl.pem, SHA-256 fingerprint). HEMB sends the token only to the host that shows this one.") +
+      '<div><button type="button" class="btn primary" data-action="pm-trust">It matches</button></div>';
+  }
+  if (pm.fingerprint) {
+    out += note("ok", "Certificate confirmed") +
+      '<div class="fields"><label class="f">API token ID<input data-field="proxmox.token_id" value="' + esc(pm.token_id) + '" placeholder="hemb@pve!hemb"><span class="h">Datacenter, Permissions, API Tokens. Making guests needs the PVEAdmin role on /.</span></label>' +
+      '<label class="f">Token secret<input type="password" data-field="proxmox.secret" value="' + esc(pm.secret) + '" autocomplete="off" placeholder="' + (pm.secret_set ? "Saved on this machine: leave empty to keep it" : "") + '"></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="pm-connect">' + (S.pmBusy === "connect" ? "Connecting…" : S.pmFacts ? "Read it again" : "Connect") + "</button></div></div>";
+  }
+  if (S.pmError) out += note("bad", esc(S.pmError));
+  out += "</div>";
+  const fx = S.pmFacts;
+  if (!fx) return out + "</div>";
+  out += '<div class="box"><div class="label">' + esc(fx.cluster ? "Cluster " + fx.cluster : "Proxmox host") + " · Proxmox VE " + esc(fx.version) + "</div>" +
+    pmNotes(fx.findings) + (fx.can_create ? "" : note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then press Read it again.")) +
+    '<div class="muted">Answer what Proxmox\'s API can\'t tell. The plan follows your answers.</div></div>' +
+    fx.nodes.map(pmNodeBox).join("");
+  return out + '<div class="muted">Next: the apps. The plan of guests for them comes before Review.</div></div>';
+}
+
+function vGuests() {
+  const pm = S.proxmox, p = S.pmPlan;
+  let out = '<div class="step"><div><h1>Guests on the cluster</h1><p class="lead">HEMB groups the apps into containers and picks a node for each from what Proxmox reports and your answers. Change anything; the plan is checked again at once.</p></div>' +
+    (S.pmError ? note("bad", esc(S.pmError)) : "") + (S.pmFacts && !S.pmFacts.can_create ? note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then go back to Where and press Read it again.") : "");
+  out += '<div class="box"><div class="row"><div class="label" style="flex:1">The plan</div>' +
+    '<label class="row">Group apps<select data-pmgrouping="1">' + pmOpt("", pm.grouping, "by purpose") + pmOpt("one", pm.grouping, "all in one guest") + pmOpt("each", pm.grouping, "one guest per app") + "</select></label></div>" +
+    (S.pmBusy === "plan" ? '<div class="muted">Planning…</div>' : "") +
+    (p ? pmNotes(p.findings) + (p.guests.length ? "" : '<div class="muted">No guests to make.</div>') : "") + "</div>";
+  if (p) {
+    out += p.guests.map((g) => pmGuestBox(g, p.nodes)).join("");
+    if (p.skipped.length) out += '<div class="box"><div class="label">Not made</div>' + p.skipped.map((n) => '<div class="row"><span style="flex:1">' + esc(n) +
+      ': its apps wait until you make it</span><button type="button" class="btn" data-action="pm-reset" data-guest="' + esc(n) + '">Make it after all</button></div>').join("") + "</div>";
+  }
+  return out + "</div>";
+}
+
+function pmBody() { // the Proxmox answers as the server reads them
+  const pm = S.proxmox;
+  return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests };
+}
+
+async function pmConnect() {
+  S.pmBusy = "connect"; S.pmError = ""; render();
+  try {
+    S.pmFacts = await api("api/setup/proxmox/connect", pmBody());
+    if (S.proxmox.secret) { S.proxmox.secret = ""; S.proxmox.secret_set = true; } // saved on the server now
+    S.pmBusy = ""; await pmReplan();
+  } catch (e) { S.pmBusy = ""; S.pmFacts = null; S.pmError = e.message; render(); }
+}
+
+let pmSeq = 0;
+async function pmReplan() {
+  const seq = ++pmSeq;
+  S.pmBusy = "plan"; render();
+  try {
+    const p = await api("api/setup/proxmox/plan", { proxmox: pmBody(), apps: S.apps });
+    if (seq !== pmSeq) return;
+    S.pmPlan = p; S.pmError = "";
+  } catch (e) { if (seq !== pmSeq) return; S.pmPlan = null; S.pmError = "Couldn't plan: " + e.message; }
+  S.pmBusy = ""; render();
+}
+
+let pmTimer = null;
+function pmReplanSoon() { clearTimeout(pmTimer); pmTimer = setTimeout(pmReplan, 700); }
+
+function pmSetNode(node, key, v) {
+  const n = { ...(S.proxmox.nodes[node] || {}) };
+  if (key === "link_mbps") v = v ? Number(v) : 0;
+  if (key === "battery") v = v === "yes" ? true : v === "no" ? false : null;
+  if (v === "" || v === 0 || v === null) delete n[key]; else n[key] = v;
+  S.proxmox.nodes[node] = n;
+}
+
+function pmSetGuest(name, key, v) {
+  const o = { ...(S.proxmox.guests[name] || {}) };
+  if (["cores", "ram_mb", "disk_gb"].includes(key)) v = Number(v) || 0;
+  if (v === "" || v === 0) delete o[key]; else o[key] = v;
+  if (Object.keys(o).length) S.proxmox.guests[name] = o; else delete S.proxmox.guests[name];
+}
+
+function whereSummary() {
+  if (!S.proxmox.use) return "On this machine";
+  const p = S.pmPlan;
+  if (!p) return "Proxmox at " + S.proxmox.url + " (not planned yet)";
+  return p.guests.map((g) => g.name + " on " + g.node + " (" + g.cores + " cores, " + fmtGB(g.ram_mb) + " GB, " + g.disk_gb + " GB disk)").join("; ") +
+    (p.skipped.length ? "; not made: " + p.skipped.join(", ") : "");
+}
+
 function reviewRows() {
   const preset = (PRESETS.find((p) => p.id === S.preset) || {}).name || "Custom";
   const b = S.backups;
@@ -492,6 +708,7 @@ function reviewRows() {
   const inc = INCLUDES.filter(([k]) => b.include.includes(k)).map(([, n]) => n);
   const missing = chosenApps().flatMap((a) => (a.needs || []).filter((n) => !n.set && !S.secrets[a.id + "." + n.name]).map((n) => a.name + " " + n.label.toLowerCase()));
   return [
+    ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
     ["Server type", preset, AT.Purpose],
     ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
     ["Storage", S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
@@ -500,6 +717,7 @@ function reviewRows() {
     ["Voice", voiceSummary(), AT.Voice],
     ["Passwords", (b.enabled ? (info.backup_password_set ? "Backup password already saved" : S.pwSaved ? "Backup password saved" : "Backup password NOT saved yet") : "No backup password") +
       (missing.length ? " · still needed: " + missing.join(", ") : ""), AT.Passwords],
+    ["Where", whereSummary(), S.proxmox.use ? AT.Guests : AT.Welcome],
   ];
 }
 
@@ -518,11 +736,14 @@ function taskRows() {
   const steps = (apply && apply.steps) || [];
   const ids = [...S.apps];
   if (S.backups.enabled) ids.push("backrest");
-  const rows = ids.map((id) => {
+  // in cluster mode the guests are made first, each its own line ("make the guest", "install the agent"...)
+  const guests = S.proxmox.use && S.pmPlan ? S.pmPlan.guests.filter((g) => !g.ready).map((g) => ({ id: g.name, name: g.name + " on " + g.node, verb: "Making ",
+    mine: steps.filter((s) => s.component === g.name) })) : [];
+  const rows = guests.concat(ids.map((id) => {
     const name = (appById(id) || { name: id }).name;
     const mine = steps.filter((s) => s.component === id && !s.label.startsWith("link "));
-    return { id, name, mine };
-  });
+    return { id, name, mine, verb: "Starting " };
+  }));
   const links = steps.filter((s) => s.label.startsWith("link ") || s.label.startsWith("route "));
   const last = steps.length ? steps[steps.length - 1].component : "";
   const finished = apply && apply.done;
@@ -533,10 +754,10 @@ function taskRows() {
     const laterStarted = rows.slice(i + 1).some((x) => x.mine.length) || links.length;
     if (failed) { cls = "failed"; ic = "!"; d = failed.outcome.detail; }
     else if (needs.length) { cls = "needs"; ic = "→"; d = "needs you after this"; }
-    else if (r.mine.length && (finished || laterStarted)) { cls = "done"; ic = "✓"; d = "running"; }
+    else if (r.mine.length && (finished || laterStarted)) { cls = "done"; ic = "✓"; d = r.verb === "Making " ? "made" : "running"; }
     else if (r.mine.length || (!steps.length && i === 0 && apply && apply.running)) { cls = "cur"; ic = "…"; d = r.mine.length ? r.mine[r.mine.length - 1].label : ""; }
     if (finished && !r.mine.length && apply.mode === "apply") { cls = "done"; ic = "✓"; d = "nothing to change"; }
-    return '<div class="task ' + cls + '"><span class="ic">' + ic + '</span><span class="n">Starting ' + esc(r.name) + '</span><span class="d" title="' + esc(d) + '">' + esc(d) + "</span></div>";
+    return '<div class="task ' + cls + '"><span class="ic">' + ic + '</span><span class="n">' + r.verb + esc(r.name) + '</span><span class="d" title="' + esc(d) + '">' + esc(d) + "</span></div>";
   });
   if (links.length || finished) {
     const bad = links.filter((s) => s.outcome.status !== "done").length;
@@ -550,7 +771,7 @@ function taskRows() {
 function vInstalling() {
   if (apply && apply.mode === "terminal") {
     return '<div class="step"><div><h1>Saved. One command left</h1><p class="lead">This page can\'t install software here (' + esc(apply.why) + "). Your answers are saved in <code>" + esc(info.config_path) + "</code>.</p></div>" +
-      '<div class="box"><div class="label">On the server, run</div><code class="secret">sudo hemb apply</code><div class="muted">It installs everything you chose and lists any step that needs you. Then come back to this page.</div></div></div>';
+      '<div class="box"><div class="label">On the server, run</div>' + (S.proxmox.use ? '<code class="secret">sudo hemb proxmox apply</code><div class="muted">It makes the guests on your cluster and pairs with them. Then:</div>' : "") + '<code class="secret">sudo hemb apply</code><div class="muted">It installs everything you chose and lists any step that needs you. Then come back to this page.</div></div></div>';
   }
   const steps = (apply && apply.steps) || [];
   const done = apply && apply.done;
@@ -582,7 +803,7 @@ function vDone() {
     '<div><a class="btn primary" href="/">Open the dashboard</a></div></div>';
 }
 
-const VIEWS = [vWelcome, vPurpose, vApps, vStorage, vBackups, vSmart, vVoice, vPasswords, vReview, vInstalling, vDone];
+const VIEWS = [vWelcome, vWhere, vPurpose, vApps, vStorage, vBackups, vSmart, vVoice, vPasswords, vGuests, vReview, vInstalling, vDone];
 
 function render() {
   renderNav();
@@ -609,12 +830,13 @@ function setPath(path, v) {
 async function save() {
   S.saving = true; S.saveError = ""; render();
   const body = {
-    situation: S.situation, apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
+    situation: S.situation, platform: S.platform, platform_detail: S.platform_detail.trim(), apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
     backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include },
     ha: { enabled: S.ha.enabled, url: S.ha.url.trim(), token: S.ha.token.trim() },
     backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
     secrets: S.secrets,
     voice: voiceBody(),
+    proxmox: S.proxmox.use || S.proxmox.fingerprint ? pmBody() : undefined,
   };
   try {
     apply = await api("api/setup/save", body);
@@ -661,14 +883,26 @@ document.addEventListener("click", async (ev) => {
   if (d.vcloud) { S.voice.ha_cloud = d.vcloud; refreshVoice(); return render(); }
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
+  if (d.platform) { S.platform = d.platform; S.platform_detail = ""; S.platformGuessed = false; S.proxmox.use = d.platform === "proxmox"; return render(); }
+  if (d.where) { S.proxmox.use = d.where === "proxmox"; return render(); }
   switch (d.action) {
-    case "back": return go(Math.max(0, step - 1));
+    case "back": return go(nextStep(-1));
     case "next":
       if (step === AT.Review) return save();
-      return go(step + 1);
+      return go(nextStep(1));
     case "more": S.showMore = !S.showMore; return render();
     case "pw-show": S.pwShow = !S.pwShow; return render();
     case "pw-copy": return copyPassword();
+    case "pm-check": {
+      S.pmCheck = { busy: true }; render();
+      try { S.pmCheck = await api("api/setup/proxmox/check", { url: S.proxmox.url }); }
+      catch (e) { S.pmCheck = { error: e.message }; }
+      return render();
+    }
+    case "pm-trust": S.proxmox.url = S.pmCheck.url; S.proxmox.fingerprint = S.pmCheck.fingerprint; S.pmFacts = null; S.pmPlan = null; return render();
+    case "pm-connect": return pmConnect();
+    case "pm-skip": S.proxmox.guests[d.guest] = { skip: true }; return pmReplan();
+    case "pm-reset": delete S.proxmox.guests[d.guest]; return pmReplan();
     case "drives": S.drives = (await api("api/setup/drives")).drives; return render();
     case "test-share": case "test-sftp": {
       const target = S.backups.target;
@@ -712,6 +946,10 @@ document.addEventListener("change", (ev) => {
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
   if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
+  if (d.pmnode) { pmSetNode(d.pmnode, d.pmkey, ev.target.value.trim()); return pmReplan(); }
+  if (d.pmguest) { pmSetGuest(d.pmguest, d.pmkey, ev.target.value.trim()); return pmReplan(); }
+  if (d.pdetail) { S.platform_detail = ev.target.value; return render(); }
+  if (d.pmgrouping) { S.proxmox.grouping = ev.target.value; return pmReplan(); }
 });
 
 document.addEventListener("input", (ev) => {
@@ -721,6 +959,7 @@ document.addEventListener("input", (ev) => {
     if (d.field === "backups.location") S.test = null;
     if (d.field === "voice.language") refreshVoice();
     if (d.field.startsWith("ha.")) { S.haTest = null; if (d.field === "ha.url") S.haFind = null; }
+    if (d.field === "proxmox.url" && S.pmCheck) S.pmCheck = null;
     // only the footer depends on typing; re-render it without losing the caret
     const b = stepBlocked();
     const msg = document.querySelector("footer .msg"), next = document.querySelector('[data-action="next"]');
@@ -746,9 +985,16 @@ document.addEventListener("input", (ev) => {
       link: (a.voice && a.voice.link) || [], ha_cloud: (a.voice && a.voice.ha_cloud) || "", // never assumed: the person answers
       language: (a.voice && a.voice.language) || navigator.language || "en", profile: (a.voice && a.voice.profile) || "",
     },
+    proxmox: Object.assign({ use: false, url: "", token_id: "", fingerprint: "", secret: "", secret_set: false, grouping: "" }, a.proxmox || {}),
+
     backupPassword: makePassword(), pwShow: false, pwSaved: false, secrets: {}, showMore: apps.some((id) => !PRESETS.some((p) => (p.apps || []).includes(id))),
   };
   // an install already running (page reopened): show it
+  S.proxmox.nodes = S.proxmox.nodes || {}; S.proxmox.guests = S.proxmox.guests || {};
+  S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";
+  if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it
+  if (!a.proxmox && S.platform === "proxmox" && !info.configured) S.proxmox.use = true;
+  if (info.runs_on === "host" && !S.proxmox.url) S.proxmox.url = location.hostname + ":8006";
   apply = await api("api/apply").catch(() => null);
   if (apply && apply.running) { go(AT.Installing); poll(); return; }
   render();

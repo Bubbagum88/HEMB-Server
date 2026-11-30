@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"reflect"
 	"sort"
@@ -253,30 +252,13 @@ func sortedMachineKeys(cfg config.Config) []string {
 }
 
 // pairAgentWith is agent.Pair; tests replace it with a fake agent.
-var pairAgentWith = agent.Pair
+var pairAgentWith agent.PairFunc = agent.Pair
 
 // pairAgent pairs with the agent at host:port and records it in cfg.Machines[key] (the caller saves the config).
 func pairAgent(ctx context.Context, cfg *config.Config, key, host string, port int, code string) (config.Machine, agent.Facts, error) {
-	name := cfg.ServerName
-	if name == "" {
-		name, _ = os.Hostname()
-	}
-	fp, token, facts, err := pairAgentWith(ctx, net.JoinHostPort(host, strconv.Itoa(port)), code, name)
-	if err != nil {
-		return config.Machine{}, facts, err
-	}
-	if facts.Version != version && facts.Version != "dev" && version != "dev" {
+	m, facts, err := agent.PairInto(ctx, cfg, key, host, port, code, pairAgentWith)
+	if err == nil && facts.Version != version && facts.Version != "dev" && version != "dev" {
 		fmt.Printf("note: %s runs HEMB %s and this one %s; installs need the same version on both\n", host, facts.Version, version)
 	}
-	if err := cfg.SetAgentToken(key, token); err != nil {
-		return config.Machine{}, facts, err
-	}
-	m := cfg.Machines[key]
-	facts.Fill(&m)
-	m.Agent = &config.AgentLink{Port: port, Fingerprint: fp}
-	if cfg.Machines == nil {
-		cfg.Machines = map[string]config.Machine{}
-	}
-	cfg.Machines[key] = m
-	return m, facts, nil
+	return m, facts, err
 }

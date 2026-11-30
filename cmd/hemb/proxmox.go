@@ -267,32 +267,9 @@ func printProxmox(out io.Writer, f proxmox.Facts, r proxmox.Rules) {
 	}
 }
 
-// planApps are the apps HEMB installs that the planner places: every component marked install, on this machine or
-// in a guest HEMB made. Apps on other machines (a NAS, a paired laptop) stay where they are.
-func planApps(cfg config.Config, cat *catalog.Catalog) ([]proxmox.App, error) {
-	var apps []proxmox.App
-	for _, inst := range cfg.Components {
-		if !inst.Install || !inst.Local() && cfg.Machines[inst.Host].ProxmoxGuest == "" {
-			continue
-		}
-		c, ok := cat.Get(inst.ID)
-		if !ok {
-			return nil, fmt.Errorf("%s isn't in the catalog", inst.ID)
-		}
-		apps = append(apps, proxmox.App{ID: c.ID, Name: c.Name, Category: c.Category,
-			Req: c.Requires.For(c.Defaults(inst.Vars)), Guest: c.Guest})
-	}
-	return apps, nil
-}
-
-// planWith reads the facts and plans with the config as it is.
+// planWith plans the config's apps with what was read.
 func planWith(cfg config.Config, f proxmox.Facts, cat *catalog.Catalog) (proxmox.Plan, error) {
-	apps, err := planApps(cfg, cat)
-	if err != nil {
-		return proxmox.Plan{}, err
-	}
-	p := cfg.Proxmox
-	return proxmox.MakePlan(proxmox.Input{Facts: f, Answers: p.Nodes, Grouping: p.Grouping, Overrides: p.Guests, Apps: apps}), nil
+	return proxmox.PlanConfig(cfg, f, cat)
 }
 
 func readFacts(cfg config.Config) (proxmox.Facts, error) {

@@ -51,7 +51,8 @@ hemb share add     mount a NAS folder for the apps (NFS or SMB, read-only if you
 hemb proxmox       a Proxmox VE host or cluster: connect with an API token, then facts reads each node (CPU,
                    RAM, storage, bridges, quorum) and says what fits where; plan proposes guests for your apps (which node,
                    LXC or VM, size, address, and why), set changes them, and apply makes them with HEMB's agent inside and
-                   moves their apps there (docs/proxmox.md)
+                   moves their apps there (docs/proxmox.md); the setup wizard does the same in its Where and
+                   Guests steps
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```
