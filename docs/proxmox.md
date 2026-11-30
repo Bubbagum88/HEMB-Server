@@ -1,7 +1,7 @@
 # Proxmox VE
 
-Status: reading facts (`hemb proxmox connect|facts|node`) and planning (`hemb proxmox plan|set|grouping`) are built;
-creating guests is next. The plan for letting HEMB create and look after guests (LXC containers and
+Status: reading facts (`hemb proxmox connect|facts|node`), planning (`hemb proxmox plan|set|grouping`) and
+creating LXC guests with HEMB's agent inside (`hemb proxmox apply`) are built; VMs and the wizard step are next. The plan for letting HEMB create and look after guests (LXC containers and
 VMs) on a Proxmox VE host or cluster, then install apps inside them the way it installs on any other machine.
 
 The rule from [design.md](design.md) holds here too: HEMB reads what each machine **provides**, matches it against
@@ -182,25 +182,41 @@ important guest on a node without a battery) is allowed with a warning. The same
 `hemb proxmox set hemb-media node=pve1 ram_mb=3072`, `hemb proxmox set hemb-home apps=+wyoming-piper` (move an
 app in), `skip=yes` (don't make it), and an empty value (`node=`) to give the choice back to HEMB.
 
-## 5. Apply
+## 5. Apply: `hemb proxmox apply`
 
-Each step is idempotent (check first, change only what differs):
+```bash
+hemb proxmox apply --dry-run      # what would be made, with the exact create request
+hemb proxmox apply                # make every planned guest (asks first; --yes doesn't)
+hemb proxmox apply hemb-media     # only this one
+sudo hemb apply                   # then install the apps in their guests, through their agents
+```
 
-1. **Template / image**: download the LXC template (`POST /nodes/{node}/aplinfo`) or VM image only if missing.
-2. **Create the guest** (`POST /nodes/{node}/lxc` or `/qemu`) with the derived settings, an unused ID from
-   `GET /cluster/nextid`, `onboot=1`, and a tag `hemb` so HEMB only ever touches guests it made or was told to adopt.
-   A guest that already exists with that name is compared, not recreated; differences are shown, and only safe ones
-   (RAM, cores, start on boot) are changed without asking.
-3. **Start it** and wait until it answers.
-4. **Install the agent inside**: the Proxmox API can't run commands inside a guest, so HEMB puts a one-time SSH key
-   into the guest when creating it (`ssh-public-keys` for LXC, cloud-init for VMs), runs the agent installer with a
-   fresh pairing code over the system `ssh` client, then removes the key. If that isn't possible, it is a `manual`
-   step: "open the guest's Console in Proxmox and paste this one line".
-5. **Pair and install apps**: the guest becomes an ordinary `machines` entry (platform `linux`, paired agent), and
-   apps install through the agent exactly as on any other machine ([machines.md](machines.md)). Appliances (Home
-   Assistant OS) get no agent; HEMB connects to them as it does today.
+The token needs more than reading now: `pveum acl modify / --users hemb@pve --roles PVEAdmin` (or PVEVMAdmin plus
+PVEDatastoreUser). The machine running HEMB needs the `ssh` client (openssh-client) and must be the Linux amd64
+build, because it copies itself into each guest as the agent. Each step checks first, so running it again only
+finishes what is left:
 
-`hemb remove` of a guest HEMB created stops and deletes it only after asking, and backups (if configured) run first.
+1. **Template**: the newest Debian standard template Proxmox offers is downloaded to the node's template storage
+   (`POST /nodes/{node}/aplinfo`), only when it isn't there yet.
+2. **Create** (`POST /nodes/{node}/lxc`): an ID from `GET /cluster/nextid`, the planned cores, RAM, swap, disk and
+   network (`ip=<address>,gw=<gateway>` or `ip=dhcp`), unprivileged, `nesting=1,keyctl=1` for Docker, `onboot=1`,
+   started, tagged `hemb`, and a one-time SSH key for root. Proxmox lets only `root@pam` set `keyctl`; when it
+   refuses the token, the guest is made with `nesting` alone and HEMB says how to add keyctl if Docker needs it.
+3. **Address**: read back from the guest (`GET /nodes/{node}/lxc/{id}/interfaces`), so DHCP works too.
+4. **Agent**: the Proxmox API can't run commands inside a guest, so HEMB signs in once over SSH with the one-time key
+   (the system `ssh` client, its own `known_hosts` in the state folder), copies its own binary in as
+   `/usr/local/bin/hemb`, installs Docker with Compose v2 from Debian's packages if missing, starts the
+   `hemb-agent` service, and reads a fresh pairing code.
+5. **Pair**: the guest becomes an ordinary paired `machines` entry (`proxmox_guest` names it), then the one-time key
+   is taken out of the guest. From here on HEMB reaches it only through its agent.
+6. **Move the apps**: the guest's apps get its address as their `host`, so `hemb apply` installs them there. A copy
+   already running on this machine keeps running until it is stopped.
+
+A guest that already exists (tagged `hemb`) is compared, not recreated: cores, RAM and start-at-boot are brought in
+line, nothing else. If it isn't paired, HEMB says how to pair it from its Console. VMs (Home Assistant OS) come later.
+
+`hemb remove` of a guest HEMB created stops and deletes it only after asking, and backups (if configured) run first
+(later).
 
 ## What stays the same
 
@@ -216,7 +232,7 @@ Each step is idempotent (check first, change only what differs):
    cluster with an old CPU and a 100 Mb node).
 3. (done) Catalog `guest` block + the planner (grouping, LXC/VM, node scoring, derived settings, reasons);
    `hemb proxmox plan|set`; re-derive on node change.
-4. Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
+4. (done) Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
 5. Wizard step: review and change the plan (web).
 6. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
 
