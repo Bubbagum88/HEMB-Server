@@ -92,3 +92,30 @@ func TestApplyHAPackages(t *testing.T) {
 		t.Fatalf("unknown package: %+v", s)
 	}
 }
+
+func TestHAPackagesInclude(t *testing.T) {
+	for _, c := range []struct {
+		name, conf string
+		want       int
+	}{
+		{"empty", "", packagesMissing},
+		{"none", "default_config:\nhttp:\n  server_port: 8123\n", packagesMissing},
+		{"bare homeassistant", "homeassistant:\n", packagesMissing},
+		{"named", "default_config:\nhomeassistant:\n  name: Home\n  packages: !include_dir_named packages\n", packagesOK},
+		{"merge named, slash", "homeassistant:\n  packages: !include_dir_merge_named packages/\n", packagesOK},
+		{"flow style", "homeassistant: {packages: !include_dir_named packages}\n", packagesOK},
+		{"other folder", "homeassistant:\n  packages: !include_dir_named my_packages\n", packagesOther},
+		{"inline packages", "homeassistant:\n  packages:\n    pack_1:\n      sensor: []\n", packagesOther},
+		{"homeassistant included", "homeassistant: !include ha.yaml\n", packagesOther},
+		{"packages under another key", "frontend:\n  themes: !include_dir_merge_named themes\nautomation: !include automations.yaml\nlogger:\n  packages: x\n", packagesMissing},
+		{"secrets and comments", "# managed by hand\nhomeassistant:\n  latitude: !secret lat\n  packages: !include_dir_named packages # HEMB\n", packagesOK},
+	} {
+		got, err := haPackages([]byte(c.conf))
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %d, %v; want %d", c.name, got, err, c.want)
+		}
+	}
+	if _, err := haPackages([]byte("homeassistant:\n  packages: [\n")); err == nil {
+		t.Error("broken YAML: want an error")
+	}
+}
