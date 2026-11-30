@@ -99,6 +99,8 @@ func main() {
 		err = cmdAgent(path, args)
 	case "share":
 		err = cmdShare(path, args)
+	case "proxmox":
+		err = cmdProxmox(path, args)
 	case "machine":
 		if len(args) == 0 {
 			cmdMachine(path)
@@ -213,6 +215,7 @@ func usage(w io.Writer) {
   hemb catalog         software HEMB knows how to install and connect
   hemb howto [words]   where to change things in your apps: hemb howto change the voice
   hemb machine         what this machine is; hemb machine list / set <host> key=value: the other machines
+  hemb proxmox         a Proxmox VE host or cluster: connect, facts (docs/proxmox.md)
   hemb version
 
 Config file: %s

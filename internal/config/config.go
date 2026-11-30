@@ -40,6 +40,8 @@ type Config struct {
 	// Shares are folders on a NAS mounted on this machine for the apps (shares.go). Other machines' shares are in
 	// their machines entry.
 	Shares []Share `json:"shares,omitempty"`
+	// Proxmox is the Proxmox VE host or cluster HEMB may read (and later create guests on): proxmox.go.
+	Proxmox *Proxmox `json:"proxmox,omitempty"`
 
 	path string // the file it was loaded from (relative paths in it are relative to its folder)
 }

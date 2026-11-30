@@ -1,0 +1,40 @@
+{
+  "/version": {"version": "9.3.1", "release": "9.3"},
+  "/cluster/status": [
+    {"type": "cluster", "name": "homelab", "quorate": 1, "nodes": 2, "version": 3},
+    {"type": "node", "name": "pve1", "ip": "192.0.2.50", "online": 1, "local": 1, "nodeid": 1},
+    {"type": "node", "name": "pve2", "ip": "192.0.2.51", "online": 1, "local": 0, "nodeid": 2}
+  ],
+  "/cluster/config/nodes": [
+    {"name": "pve1", "nodeid": "1", "quorum_votes": "2", "ring0_addr": "192.0.2.50"},
+    {"name": "pve2", "nodeid": "2", "quorum_votes": "1", "ring0_addr": "192.0.2.51"}
+  ],
+  "/nodes/pve1/status": {
+    "cpuinfo": {"model": "Intel(R) Core(TM)2 Duo CPU T7500 @ 2.20GHz", "cpus": 2, "cores": 2, "sockets": 1, "hvm": "1",
+      "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx lm constant_tsc arch_perfmon pebs bts rep_good nopl cpuid aperfmperf pni dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm lahf_lm pti tpr_shadow vnmi flexpriority dtherm ida"},
+    "memory": {"total": 4111175680, "used": 1288490188, "free": 2822685492}
+  },
+  "/nodes/pve2/status": {
+    "cpuinfo": {"model": "Intel(R) Core(TM) i7-2670QM CPU @ 2.20GHz", "cpus": 8, "cores": 4, "sockets": 1, "hvm": "1",
+      "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic popcnt tsc_deadline_timer aes xsave avx lahf_lm epb pti ssbd ibrs ibpb stibp tpr_shadow flexpriority ept vpid xsaveopt dtherm ida arat pln pts md_clear flush_l1d"},
+    "memory": {"total": 3972844748, "used": 1073741824, "free": 2899102924}
+  },
+  "/nodes/pve1/storage": [
+    {"storage": "local", "type": "dir", "content": "iso,vztmpl,backup", "active": 1, "enabled": 1, "shared": 0, "total": 103079215104, "used": 5368709120, "avail": 97710505984},
+    {"storage": "local-lvm", "type": "lvmthin", "content": "images,rootdir", "active": 1, "enabled": 1, "shared": 0, "total": 610959769600, "used": 0, "avail": 610959769600}
+  ],
+  "/nodes/pve2/storage": [
+    {"storage": "local", "type": "dir", "content": "iso,vztmpl,backup", "active": 1, "enabled": 1, "shared": 0, "total": 103079215104, "used": 4294967296, "avail": 98784247808},
+    {"storage": "local-lvm", "type": "lvmthin", "content": "rootdir,images", "active": 1, "enabled": 1, "shared": 0, "total": 610959769600, "used": 0, "avail": 610959769600}
+  ],
+  "/nodes/pve1/network": [
+    {"iface": "nic0", "type": "eth", "active": 1},
+    {"iface": "vmbr0", "type": "bridge", "active": 1, "bridge_ports": "nic0", "cidr": "192.0.2.50/24"}
+  ],
+  "/nodes/pve2/network": [
+    {"iface": "enp5s0", "type": "eth", "active": 1},
+    {"iface": "vmbr0", "type": "bridge", "active": 1, "bridge_ports": "enp5s0", "cidr": "192.0.2.51/24"}
+  ],
+  "/cluster/resources?type=vm": [],
+  "/access/permissions": {"/": {"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1}}
+}
