@@ -1,0 +1,203 @@
+// Package proxmox reads a Proxmox VE host or cluster through its API and turns what it reads into rules for placing
+// guests (docs/proxmox.md). It only reads: creating guests comes later.
+package proxmox
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Client talks to one Proxmox node's API with an API token. Proxmox uses a self-signed certificate, so the client
+// accepts only the certificate whose fingerprint was confirmed by the person when connecting.
+type Client struct {
+	BaseURL     string // https://192.168.1.50:8006
+	TokenID     string // user@realm!name
+	Secret      string
+	Fingerprint string // "sha256:<hex>" of the node's certificate
+	HTTP        *http.Client
+}
+
+// Fingerprint is "sha256:<hex>" of a certificate's DER bytes (the colon-separated form Proxmox shows under
+// Node > System > Certificates is the same hex, see FormatFingerprint).
+func Fingerprint(der []byte) string {
+	s := sha256.Sum256(der)
+	return "sha256:" + hex.EncodeToString(s[:])
+}
+
+// FormatFingerprint writes a fingerprint the way Proxmox's web page does: AB:CD:...
+func FormatFingerprint(fp string) string {
+	h := strings.ToUpper(strings.TrimPrefix(fp, "sha256:"))
+	var b strings.Builder
+	for i := 0; i < len(h); i += 2 {
+		if i > 0 {
+			b.WriteByte(':')
+		}
+		b.WriteString(h[i:min(i+2, len(h))])
+	}
+	return b.String()
+}
+
+// NormalizeFingerprint accepts "sha256:abcd...", "AB:CD:..." or plain hex and returns "sha256:<lower hex>".
+func NormalizeFingerprint(s string) (string, error) {
+	h := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "sha256:"))
+	h = strings.ReplaceAll(h, ":", "")
+	if b, err := hex.DecodeString(h); err != nil || len(b) != sha256.Size {
+		return "", fmt.Errorf("%q is not a SHA-256 fingerprint", s)
+	}
+	return "sha256:" + h, nil
+}
+
+// NormalizeURL makes "192.168.1.50" or "pve1.lan:8006" into https://host:8006, the API's usual address.
+func NormalizeURL(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("%q is not an address", s)
+	}
+	if u.Scheme != "https" {
+		return "", errors.New("the Proxmox API is only on https")
+	}
+	if u.Port() == "" {
+		u.Host = net.JoinHostPort(u.Hostname(), "8006")
+	}
+	u.Path = strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/api2/json")
+	return strings.TrimSuffix(u.String(), "/"), nil
+}
+
+func pinnedTransport(fp string) *http.Transport {
+	return &http.Transport{
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: true, // replaced by the fingerprint check below
+			MinVersion:         tls.VersionTLS12,
+			VerifyConnection: func(cs tls.ConnectionState) error {
+				if len(cs.PeerCertificates) == 0 {
+					return errors.New("the Proxmox host sent no certificate")
+				}
+				if fp == "" {
+					return nil // only for PeerFingerprint, which reads it without sending anything
+				}
+				if got := Fingerprint(cs.PeerCertificates[0].Raw); got != fp {
+					return fmt.Errorf("the Proxmox certificate changed (now %s): if its certificate was renewed, run hemb proxmox connect again; otherwise something else answers at that address", FormatFingerprint(got)[:23])
+				}
+				return nil
+			},
+		},
+		Proxy: nil, // Proxmox is on the home network: never through a proxy
+	}
+}
+
+// PeerFingerprint connects once and returns the certificate the host shows, so the person can compare it with the
+// one on the Proxmox web page before anything (the token) is sent.
+func PeerFingerprint(ctx context.Context, baseURL string) (string, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return "", err
+	}
+	d := tls.Dialer{Config: pinnedTransport("").TLSClientConfig}
+	conn, err := d.DialContext(ctx, "tcp", u.Host)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	cs := conn.(*tls.Conn).ConnectionState()
+	if len(cs.PeerCertificates) == 0 {
+		return "", errors.New("the Proxmox host sent no certificate")
+	}
+	return Fingerprint(cs.PeerCertificates[0].Raw), nil
+}
+
+func (c *Client) client() *http.Client {
+	if c.HTTP == nil {
+		c.HTTP = &http.Client{Transport: pinnedTransport(c.Fingerprint), Timeout: 20 * time.Second}
+	}
+	return c.HTTP
+}
+
+// APIError is an answer other than 2xx.
+type APIError struct {
+	Status int
+	Path   string
+	Msg    string
+}
+
+func (e *APIError) Error() string {
+	switch e.Status {
+	case http.StatusUnauthorized:
+		return "Proxmox refused the token (check the token ID and secret: hemb proxmox connect)"
+	case http.StatusForbidden:
+		return fmt.Sprintf("the token may not read %s (give hemb@pve the PVEAuditor role on /)", e.Path)
+	}
+	if e.Msg != "" {
+		return fmt.Sprintf("Proxmox %s: %d %s", e.Path, e.Status, e.Msg)
+	}
+	return fmt.Sprintf("Proxmox %s: %d", e.Path, e.Status)
+}
+
+// Get reads one API path (like "/nodes") and decodes its "data" into out.
+func (c *Client) Get(ctx context.Context, path string, out any) error {
+	if c.Fingerprint == "" {
+		return errors.New("no Proxmox certificate fingerprint: run hemb proxmox connect")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api2/json"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "PVEAPIToken="+c.TokenID+"="+c.Secret)
+	resp, err := c.client().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode/100 != 2 {
+		return &APIError{Status: resp.StatusCode, Path: path, Msg: strings.TrimSpace(resp.Status[min(len(resp.Status), 4):])}
+	}
+	var env struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return fmt.Errorf("Proxmox %s: %w", path, err)
+	}
+	if out == nil || len(env.Data) == 0 || string(env.Data) == "null" {
+		return nil
+	}
+	if err := json.Unmarshal(env.Data, out); err != nil {
+		return fmt.Errorf("Proxmox %s: %w", path, err)
+	}
+	return nil
+}
+
+// Num is a number Proxmox sends either as a JSON number or as a string ("1", "2.5"), which it does for some fields.
+type Num float64
+
+func (n *Num) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		*n = 0
+		return nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return fmt.Errorf("not a number: %s", b)
+	}
+	*n = Num(f)
+	return nil
+}

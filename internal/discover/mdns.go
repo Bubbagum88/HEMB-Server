@@ -1,39 +1,32 @@
 package discover
 
 import (
-	"encoding/binary"
 	"errors"
 	"net/netip"
+	"strconv"
 	"strings"
+
+	"github.com/miekg/dns"
 )
 
 // The mDNS side: one PTR question per service type, sent from an ordinary port to 224.0.0.251:5353. A query
 // from a port other than 5353 is a "legacy unicast" query (RFC 6762 section 6.7): every responder answers it
 // straight back to the asker, so HEMB needn't join the multicast group or share port 5353 with avahi or HA.
-
-const (
-	typeA   = 1
-	typePTR = 12
-	typeTXT = 16
-	typeSRV = 33
-)
+// The DNS messages themselves are packed and read by github.com/miekg/dns.
 
 // mdnsQuery builds a DNS query for service (like "_googlecast._tcp"), asking for its PTR records.
 func mdnsQuery(id uint16, service string) []byte {
-	b := make([]byte, 12, 64)
-	binary.BigEndian.PutUint16(b[0:], id)
-	binary.BigEndian.PutUint16(b[4:], 1) // one question
-	for _, label := range strings.Split(service+".local", ".") {
-		b = append(b, byte(len(label)))
-		b = append(b, label...)
+	m := dns.Msg{MsgHdr: dns.MsgHdr{Id: id}}
+	m.Question = []dns.Question{{Name: dns.Fqdn(service + ".local"), Qtype: dns.TypePTR, Qclass: dns.ClassINET}}
+	b, err := m.Pack()
+	if err != nil { // only a service name too long for DNS; the catalog's are short
+		return nil
 	}
-	b = append(b, 0)
-	b = binary.BigEndian.AppendUint16(b, typePTR)
-	b = binary.BigEndian.AppendUint16(b, 1) // class IN
 	return b
 }
 
-// record is one answer, additional or authority record, with the parts HEMB reads.
+// record is one answer, additional or authority record, with the parts HEMB reads. Names are plain text,
+// without the trailing dot and without the library's escapes ("Living Room", not "Living\ Room").
 type record struct {
 	Name   string
 	Type   uint16
@@ -43,116 +36,73 @@ type record struct {
 	Addr   netip.Addr        // A
 }
 
-var errShort = errors.New("short DNS message")
-
-// parseDNS reads every resource record in a DNS message.
+// parseDNS reads every resource record in a DNS response.
 func parseDNS(b []byte) ([]record, error) {
-	if len(b) < 12 {
-		return nil, errShort
+	var m dns.Msg
+	if err := m.Unpack(b); err != nil {
+		return nil, err
 	}
-	if b[2]&0x80 == 0 {
+	if !m.Response {
 		return nil, errors.New("not a response")
 	}
-	qd := int(binary.BigEndian.Uint16(b[4:]))
-	rrs := int(binary.BigEndian.Uint16(b[6:])) + int(binary.BigEndian.Uint16(b[8:])) + int(binary.BigEndian.Uint16(b[10:]))
-	off := 12
-	for i := 0; i < qd; i++ {
-		_, n, err := readName(b, off)
-		if err != nil {
-			return nil, err
-		}
-		off = n + 4
-	}
 	var out []record
-	for i := 0; i < rrs; i++ {
-		name, n, err := readName(b, off)
-		if err != nil {
-			return out, err
-		}
-		if n+10 > len(b) {
-			return out, errShort
-		}
-		typ := binary.BigEndian.Uint16(b[n:])
-		size := int(binary.BigEndian.Uint16(b[n+8:]))
-		data := n + 10
-		if data+size > len(b) {
-			return out, errShort
-		}
-		r := record{Name: name, Type: typ}
-		switch typ {
-		case typePTR:
-			r.Target, _, err = readName(b, data)
-		case typeSRV:
-			if size >= 7 {
-				r.Port = int(binary.BigEndian.Uint16(b[data+4:]))
-				r.Target, _, err = readName(b, data+6)
+	for _, sec := range [][]dns.RR{m.Answer, m.Ns, m.Extra} {
+		for _, rr := range sec {
+			h := rr.Header()
+			r := record{Name: plain(h.Name), Type: h.Rrtype}
+			switch x := rr.(type) {
+			case *dns.PTR:
+				r.Target = plain(x.Ptr)
+			case *dns.SRV:
+				r.Port, r.Target = int(x.Port), plain(x.Target)
+			case *dns.TXT:
+				r.TXT = map[string]string{}
+				for _, kv := range x.Txt {
+					k, v, _ := strings.Cut(unescape(kv), "=")
+					if k != "" {
+						r.TXT[strings.ToLower(k)] = v
+					}
+				}
+			case *dns.A:
+				if a, ok := netip.AddrFromSlice(x.A.To4()); ok {
+					r.Addr = a
+				}
 			}
-		case typeTXT:
-			r.TXT = parseTXT(b[data : data+size])
-		case typeA:
-			if size == 4 {
-				r.Addr = netip.AddrFrom4([4]byte(b[data : data+4]))
-			}
+			out = append(out, r)
 		}
-		if err != nil {
-			return out, err
-		}
-		out = append(out, r)
-		off = data + size
 	}
 	return out, nil
 }
 
-// readName reads a (possibly compressed) domain name at off; it returns the name and the offset after it.
-func readName(b []byte, off int) (string, int, error) {
-	var labels []string
-	end := -1
-	for jumps := 0; ; {
-		if off >= len(b) {
-			return "", 0, errShort
-		}
-		l := int(b[off])
-		switch {
-		case l == 0:
-			if end < 0 {
-				end = off + 1
-			}
-			return strings.Join(labels, "."), end, nil
-		case l&0xC0 == 0xC0:
-			if off+1 >= len(b) {
-				return "", 0, errShort
-			}
-			if end < 0 {
-				end = off + 2
-			}
-			if jumps++; jumps > 16 {
-				return "", 0, errors.New("DNS name loops")
-			}
-			off = int(binary.BigEndian.Uint16(b[off:]) & 0x3FFF)
-		default:
-			if off+1+l > len(b) {
-				return "", 0, errShort
-			}
-			labels = append(labels, string(b[off+1:off+1+l]))
-			off += 1 + l
-		}
-	}
+// plain turns a name as the library writes it ("Living\ Room._googlecast._tcp.local.") into plain text.
+func plain(name string) string {
+	return unescape(strings.TrimSuffix(name, "."))
 }
 
-func parseTXT(b []byte) map[string]string {
-	m := map[string]string{}
-	for len(b) > 0 {
-		l := int(b[0])
-		if 1+l > len(b) {
-			break
-		}
-		k, v, _ := strings.Cut(string(b[1:1+l]), "=")
-		if k != "" {
-			m[strings.ToLower(k)] = v
-		}
-		b = b[1+l:]
+// unescape undoes the library's presentation escapes: \X for a special character, \DDD for any other byte
+// (non-ASCII names, like "Küche", arrive as \DDD sequences of their UTF-8 bytes).
+func unescape(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
 	}
-	return m
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			b.WriteByte(c)
+			continue
+		}
+		if i+3 < len(s) && isDigits(s[i+1:i+4]) {
+			if n, _ := strconv.Atoi(s[i+1 : i+4]); n < 256 {
+				b.WriteByte(byte(n))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i+1])
+		i++
+	}
+	return b.String()
 }
 
 // mdnsAnswer is what one responder said about one service instance.
@@ -178,20 +128,29 @@ func readAnswers(recs []record, services []string) []mdnsAnswer {
 	seen := map[string]bool{}
 	for _, r := range recs {
 		svc, ok := want[strings.ToLower(r.Name)]
-		if r.Type != typePTR || !ok || seen[strings.ToLower(r.Target)] {
+		if r.Type != dns.TypePTR || !ok || seen[strings.ToLower(r.Target)] {
 			continue
 		}
 		seen[strings.ToLower(r.Target)] = true
 		a := mdnsAnswer{Service: svc, Instance: strings.TrimSuffix(r.Target, "."+r.Name)}
 		for _, x := range byName[strings.ToLower(r.Target)] {
 			switch x.Type {
-			case typeSRV:
+			case dns.TypeSRV:
 				a.Port = x.Port
-			case typeTXT:
+			case dns.TypeTXT:
 				a.TXT = x.TXT
 			}
 		}
 		out = append(out, a)
 	}
 	return out
+}
+
+func isDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
