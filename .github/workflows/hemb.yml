@@ -3,6 +3,12 @@ name: hemb
 # Tests HEMB (engine + catalog), builds it for every target, proves the builds start on old and ARM CPUs,
 # tries install.sh on those builds, and attaches the builds when a release is published on GitHub's Releases page
 # (tag v0.1.0, v0.2.0, ...) or a v* tag is pushed. Steps for a release: docs/releasing.md.
+#
+# Actions minutes are limited (2,000 a month on the free plan, used up on 2026-11-30), so the work is split:
+#   pull requests: test (format, vet, lint, race tests, shellcheck) and a cross-compile of every target, in one job
+#   main, tags, releases, manual runs: the same test job, then the full build matrix (Core 2 / ARM emulation),
+#     the install.sh test and, for tags, the release
+# Docs-only changes don't start it (paths below), and a newer push cancels the older run (concurrency).
 
 on:
   release:
@@ -40,9 +46,17 @@ jobs:
       - run: go test -race -count=1 ./...
       - name: Installer script
         run: shellcheck install.sh
+      - name: Every target compiles (pull requests; main and releases build them in the matrix below)
+        if: github.event_name == 'pull_request'
+        run: |
+          set -e
+          for t in linux/amd64 linux/arm64 linux/arm windows/amd64 darwin/arm64; do
+            echo "== $t"; CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/hemb
+          done
 
   build:
     needs: test
+    if: github.event_name != 'pull_request' # six jobs with CPU emulation: main, tags, releases and manual runs only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -84,6 +98,7 @@ jobs:
   install:
     # install.sh against this run's builds, as a release would serve them: fresh install, then an update
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

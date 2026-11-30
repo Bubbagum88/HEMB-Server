@@ -3,12 +3,23 @@ name: voice
 # The Echo's speech bridge (Parakeet speech-to-text, Kokoro text-to-speech, via sherpa-onnx), packed for voice/install.sh
 # and tested on an emulated Sandy Bridge CPU (the N5050's i3-2330M: AVX, no AVX2/FMA).
 
+# About 20 Actions minutes a run (CPU emulation), so: pull requests and main only, not every branch push, and a
+# newer push cancels the older run. The image is still published only from main.
 on:
   push:
+    branches: [main]
+    paths:
+      - "voice/**"
+      - ".github/workflows/voice.yml"
+  pull_request:
     paths:
       - "voice/**"
       - ".github/workflows/voice.yml"
   workflow_dispatch:
+
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   PYTHON_VERSION: "3.14"   # the laptop's Python (python3 --version); sherpa-onnx wheels are per version
@@ -20,6 +31,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 120 # a hung step would otherwise bill up to 6 hours
     steps:
       - uses: actions/checkout@v4
 
@@ -171,6 +183,7 @@ jobs:
   # transcribe and to speak, then published to ghcr.io/<owner>/echo-stt from main.
   image:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
