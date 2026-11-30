@@ -3,7 +3,7 @@
 version: "2"
 
 run:
-  go: "1.22" # the Go version in go.mod; keeps checks from suggesting newer APIs
+  go: "1.26" # the Go version in go.mod; keeps checks from suggesting newer APIs
 
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
