@@ -59,10 +59,11 @@ type Storage struct {
 
 // Bridge is a Linux bridge (or OVS bridge) guests can be connected to.
 type Bridge struct {
-	Name   string
-	Ports  string // the physical cards in it: nic0, enp5s0
-	CIDR   string
-	Active bool
+	Name    string
+	Ports   string // the physical cards in it: nic0, enp5s0
+	CIDR    string
+	Gateway string // the default gateway, when it is set on this bridge
+	Active  bool
 }
 
 // Guest is an LXC container or VM that already exists.
@@ -261,6 +262,7 @@ func readNode(ctx context.Context, c *Client, n *Node) error {
 		Ports  string `json:"bridge_ports"`
 		OVS    string `json:"ovs_ports"`
 		CIDR   string `json:"cidr"`
+		GW     string `json:"gateway"`
 		Active Num    `json:"active"`
 	}
 	if err := c.Get(ctx, base+"/network", &nets); err != nil {
@@ -274,7 +276,7 @@ func readNode(ctx context.Context, c *Client, n *Node) error {
 		if ports == "" {
 			ports = x.OVS
 		}
-		n.Bridges = append(n.Bridges, Bridge{Name: x.Iface, Ports: ports, CIDR: x.CIDR, Active: x.Active == 1})
+		n.Bridges = append(n.Bridges, Bridge{Name: x.Iface, Ports: ports, CIDR: x.CIDR, Gateway: x.GW, Active: x.Active == 1})
 	}
 	sort.Slice(n.Bridges, func(i, j int) bool { return n.Bridges[i].Name < n.Bridges[j].Name })
 	if len(errs) > 0 {

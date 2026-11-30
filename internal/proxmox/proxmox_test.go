@@ -66,10 +66,10 @@ func TestReadTwoNodeCluster(t *testing.T) {
 	if p1.Votes != 2 || p2.Votes != 1 || !p1.Local || p1.IP != "192.0.2.50" {
 		t.Errorf("votes/ip: %+v %+v", p1, p2)
 	}
-	if p1.CPU.Threads != 2 || !p1.CPU.HVM || p1.CPU.Flags["sse4_2"] || p2.CPU.Threads != 8 || !p2.CPU.Flags["aes"] {
+	if p1.CPU.Threads != 2 || !p1.CPU.HVM || p1.CPU.Flags["sse4_2"] || p2.CPU.Threads != 4 || p2.CPU.Flags["aes"] {
 		t.Errorf("cpu: %+v / %+v", p1.CPU.Threads, p2.CPU.Threads)
 	}
-	if p1.MemMB != 3920 || p1.FreeMB() != 2692 {
+	if p1.MemMB != 1996 || p1.FreeMB() != 460 {
 		t.Errorf("memory: %d MB, %d free", p1.MemMB, p1.FreeMB())
 	}
 	if len(p2.Storage) != 2 || !p2.Storage[1].Content["images"] || p2.Storage[1].FreeGB != 569 {
@@ -94,11 +94,11 @@ func TestRulesTwoNodeCluster(t *testing.T) {
 	if got := rules(r, Ask); got != "pve1:link-speed pve1:battery pve2:link-speed pve2:battery" {
 		t.Errorf("questions: %s", got)
 	}
-	if got := rules(r, Warn); got != ":two-nodes pve1:no-x86-v2" {
+	if got := rules(r, Warn); got != ":two-nodes pve1:no-x86-v2 pve1:low-ram" {
 		t.Errorf("warnings: %s", got)
 	}
 	n1, n2 := r.Nodes[0], r.Nodes[1]
-	if n1.CPUType != "kvm64" || n1.X86V2 || n2.CPUType != "x86-64-v2-AES" || !n2.X86V2 || !n2.VMs {
+	if n1.CPUType != "kvm64" || n1.X86V2 || n2.CPUType != "x86-64-v2" || !n2.X86V2 || !n2.VMs {
 		t.Errorf("node cpu: %+v %+v", n1, n2)
 	}
 	if strings.Join(n2.Disks, ",") != "local-lvm" || strings.Join(n2.Templates, ",") != "local" || strings.Join(n2.Bridges, ",") != "vmbr0" {
@@ -113,7 +113,7 @@ func TestRulesTwoNodeCluster(t *testing.T) {
 	if got := rules(r, Ask); got != "" {
 		t.Errorf("still asking: %s", got)
 	}
-	if got := rules(r, Warn); got != ":two-nodes pve1:no-x86-v2 pve2:slow-link pve2:no-battery" {
+	if got := rules(r, Warn); got != ":two-nodes pve1:no-x86-v2 pve1:low-ram pve2:slow-link pve2:no-battery" {
 		t.Errorf("warnings: %s", got)
 	}
 }

@@ -1,0 +1,706 @@
+package proxmox
+
+import (
+	"fmt"
+	"net/netip"
+	"sort"
+	"strings"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+)
+
+// App is one app to place, with its resource figures already worked out for its options (catalog Requires.For).
+type App struct {
+	ID       string
+	Name     string
+	Category string
+	Req      catalog.Requires
+	Guest    *catalog.Guest
+}
+
+// GuestPlan is one proposed guest: what goes in it, where, how big, and why. Everything except what the person
+// chose (Chosen) is derived from the facts on every plan, so moving it to another node re-derives the rest.
+type GuestPlan struct {
+	Name      string
+	Kind      string // lxc or vm
+	Node      string // empty: no node can take it (see Problems)
+	Apps      []string
+	Important bool
+	Devices   []string
+
+	Cores  int
+	RAMMB  int
+	SwapMB int
+	DiskGB int
+
+	// derived from the node
+	CPUType   string // VMs only
+	Storage   string // where its disk goes
+	Templates string // where its LXC template is kept
+	Bridge    string
+	Address   string // 192.168.1.56/24, or dhcp
+	Gateway   string
+	Features  []string // LXC features: Docker inside an unprivileged container needs nesting and keyctl
+
+	minCores int // the most cores an app here says it needs (catalog requires.cores); more is only nice to have
+
+	Why      []string  // reasons for the choices, in plain words
+	Problems []Finding // what is wrong (Block) or unwise (Warn) about it
+	Chosen   []string  // the fields the person set (from config), shown as "you chose"
+	Exists   *Guest    // a guest with this name already on the cluster
+}
+
+// Blocked: it can't be created as planned.
+func (g GuestPlan) Blocked() bool {
+	for _, p := range g.Problems {
+		if p.Level == Block {
+			return true
+		}
+	}
+	return g.Node == ""
+}
+
+// Plan is the proposal for the whole cluster.
+type Plan struct {
+	Guests   []GuestPlan
+	Skipped  []string  // guests the person said not to make
+	Findings []Finding // about the plan as a whole
+	Rules    Rules
+}
+
+// Input is what the planner works from.
+type Input struct {
+	Facts     Facts
+	Answers   map[string]config.ProxmoxNode
+	Grouping  string                         // purpose (default), one, each
+	Overrides map[string]config.ProxmoxGuest // the person's changes, by guest name
+	Apps      []App
+}
+
+// purposes group apps by what they're for when grouping is "purpose". Voice gets its own guest so speech stays
+// quick while a library scan runs; files and backups their own so a full media disk can't stop backups.
+var purposes = map[string]string{
+	"hub": "home", "home": "home", "device": "home",
+	"voice": "voice",
+	// automation is the catalog's media helpers (Sonarr, Radarr, Prowlarr...): they move files with the library
+	"media": "media", "tv": "media", "music": "media", "books": "media", "photos": "media", "downloads": "media", "automation": "media",
+	"files": "files", "backup": "files", "system": "files",
+}
+
+// bigData: guests of these purposes hold or move large files, so a slow network link hurts them.
+var bigData = map[string]bool{"media": true, "files": true}
+
+const (
+	guestBaseMB  = 384 // Debian plus Docker inside an LXC container
+	vmBaseMB     = 768 // a VM's own kernel and page cache
+	guestBaseGB  = 4   // the operating system and Docker images, before app state
+	minDiskGB    = 8
+	defaultSwap  = 512
+	ramRoundMB   = 256
+	scoreMain    = 30
+	scoreTest    = 40
+	scoreBattery = 30
+	scoreSlow    = 25
+	scoreQuorum  = 10
+)
+
+// MakePlan proposes guests for the apps.
+func MakePlan(in Input) Plan {
+	p := Plan{Rules: Apply(in.Facts, in.Answers)}
+	addPlan := func(l Level, rule, format string, a ...any) {
+		p.Findings = append(p.Findings, Finding{Level: l, Rule: rule, Text: fmt.Sprintf(format, a...)})
+	}
+	if len(in.Apps) == 0 {
+		addPlan(Info, "no-apps", "no apps chosen yet: pick them in the wizard or with hemb add <id>")
+		return p
+	}
+	grouping := in.Grouping
+	if grouping == "" {
+		grouping = "purpose"
+	}
+
+	// 1. which guest each app goes in
+	known := map[string]App{}
+	for _, a := range in.Apps {
+		known[a.ID] = a
+	}
+	pinned := map[string]string{}
+	for _, name := range sortedKeys(in.Overrides) {
+		for _, id := range in.Overrides[name].Apps {
+			if _, ok := known[id]; !ok {
+				addPlan(Warn, "unknown-app", "guest %s lists %s, which isn't one of the apps being planned", name, id)
+				continue
+			}
+			if prev, ok := pinned[id]; ok {
+				addPlan(Warn, "app-twice", "%s is listed in both %s and %s: it goes in %s", id, prev, name, prev)
+				continue
+			}
+			pinned[id] = name
+		}
+	}
+	groups := map[string][]App{}
+	purposeOf := map[string]string{}
+	for _, a := range in.Apps {
+		name := pinned[a.ID]
+		if name == "" {
+			switch {
+			case a.Guest != nil && (a.Guest.OwnGuest || a.Guest.Kind == "vm"), grouping == "each":
+				name = "hemb-" + a.ID
+			case grouping == "one":
+				name = "hemb"
+			default:
+				pp := purposes[a.Category]
+				if pp == "" {
+					pp = "apps"
+				}
+				name = "hemb-" + pp
+				purposeOf[name] = pp
+			}
+		}
+		groups[name] = append(groups[name], a)
+		if purposeOf[name] == "" {
+			purposeOf[name] = purposes[a.Category]
+		}
+	}
+
+	// 2. size each guest from its apps, then lay the person's choices over it
+	var guests []GuestPlan
+	for _, name := range sortedKeys(groups) {
+		o := in.Overrides[name]
+		if o.Skip {
+			p.Skipped = append(p.Skipped, name)
+			continue
+		}
+		g := sizeGuest(name, groups[name], bigData[purposeOf[name]])
+		applyChoices(&g, o, groups[name])
+		guests = append(guests, g)
+	}
+	for _, name := range sortedKeys(in.Overrides) {
+		if _, ok := groups[name]; !ok && !in.Overrides[name].Skip && len(in.Overrides[name].Apps) == 0 {
+			addPlan(Warn, "unused-choice", "your changes to %s are kept, but no apps go in it now", name)
+		}
+	}
+
+	// 3. place them: important ones first, then the biggest, so they get the best nodes
+	sort.SliceStable(guests, func(i, j int) bool {
+		if guests[i].Important != guests[j].Important {
+			return guests[i].Important
+		}
+		return guests[i].RAMMB > guests[j].RAMMB
+	})
+	budget := map[string]int{}
+	maxVotes := 0
+	for i, n := range in.Facts.Nodes {
+		budget[n.Name] = p.Rules.Nodes[i].BudgetMB
+		maxVotes = max(maxVotes, n.Votes)
+	}
+	used := usedAddresses(in.Overrides)
+	for i := range guests {
+		g := &guests[i]
+		x86v2 := false
+		for _, id := range g.Apps {
+			x86v2 = x86v2 || known[id].Req.X86V2
+		}
+		place(g, in, p.Rules, budget, maxVotes, x86v2, bigData[purposeOf[g.Name]])
+		if g.Node != "" {
+			budget[g.Node] -= g.RAMMB
+			derive(g, in, p.Rules, used)
+		}
+		notes(g, known)
+		for _, x := range in.Facts.Guests {
+			if x.Name == g.Name {
+				ex := x
+				g.Exists = &ex
+				if !hasTag(x, "hemb") {
+					g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "name-taken", Text: fmt.Sprintf("%s %d on %s is already called %s and wasn't made by HEMB: HEMB won't touch it, so give this guest another name or adopt that one", kindName(x.Kind), x.ID, x.Node, x.Name)})
+				}
+			}
+		}
+	}
+	sort.Slice(guests, func(i, j int) bool { return guests[i].Name < guests[j].Name })
+	p.Guests = guests
+	return p
+}
+
+func sizeGuest(name string, apps []App, big bool) GuestPlan {
+	g := GuestPlan{Name: name, Kind: "lxc", SwapMB: defaultSwap}
+	ram, extraPeak, diskMB, cores := 0, 0, 0, 2
+	heavy := false
+	var vmWhy string
+	for _, a := range apps {
+		g.Apps = append(g.Apps, a.ID)
+		ram += a.Req.RAMMB
+		extraPeak = max(extraPeak, a.Req.RAMPeakMB-a.Req.RAMMB)
+		diskMB += a.Req.DiskMB
+		cores = max(cores, a.Req.Cores)
+		g.minCores = max(g.minCores, a.Req.Cores)
+		heavy = heavy || a.Req.CPU == "heavy" || a.Req.CPU == "burst"
+		if a.Guest != nil {
+			g.Important = g.Important || a.Guest.Important
+			if a.Guest.Kind == "vm" {
+				g.Kind, vmWhy = "vm", a.Guest.Why
+			}
+			for _, d := range a.Guest.Devices {
+				if !contains(g.Devices, d) {
+					g.Devices = append(g.Devices, d)
+				}
+			}
+		}
+	}
+	sort.Strings(g.Apps)
+	base := guestBaseMB
+	if g.Kind == "vm" {
+		base = vmBaseMB
+	}
+	// room for the apps' usual use plus the biggest single peak (apps rarely all peak at once), less what swap
+	// can take of that peak for a moment
+	peak := max(extraPeak-g.SwapMB, 0)
+	g.RAMMB = roundUp(ram+peak+base, ramRoundMB)
+	if heavy {
+		cores = max(cores, 4)
+	}
+	g.Cores = cores
+	// app state grows: leave room for three times its starting size (more for media metadata, see grows)
+	g.DiskGB = max(minDiskGB, guestBaseGB+(diskMB*3+1023)/1024)
+	if g.Kind == "vm" {
+		g.Why = append(g.Why, "VM: "+vmWhy)
+	} else {
+		g.Why = append(g.Why, "LXC: no app here needs its own kernel, and a container needs the least RAM")
+	}
+	g.Why = append(g.Why, fmt.Sprintf("%d MB RAM: the apps' usual %d MB, their largest peak (+%d MB, %d MB of it in swap) and %d MB for the system", g.RAMMB, ram, extraPeak, extraPeak-peak, base))
+	if big {
+		g.Why = append(g.Why, "the media library itself stays on a share or a disk of its own, not in this guest's disk")
+	}
+	return g
+}
+
+func applyChoices(g *GuestPlan, o config.ProxmoxGuest, apps []App) {
+	set := func(field string) { g.Chosen = append(g.Chosen, field) }
+	if o.Kind != "" && o.Kind != g.Kind {
+		for _, a := range apps {
+			if o.Kind == "lxc" && a.Guest != nil && a.Guest.Kind == "vm" {
+				g.Problems = append(g.Problems, Finding{Level: Block, Rule: "needs-vm", Text: fmt.Sprintf("%s can't run in an LXC container: %s", a.ID, a.Guest.Why)})
+			}
+		}
+		g.Kind = o.Kind
+		g.Why[0] = strings.ToUpper(o.Kind) + ": you chose it"
+		set("kind")
+	}
+	if o.Cores > 0 {
+		g.Cores = o.Cores
+		g.minCores = o.Cores
+		set("cores")
+	}
+	if o.RAMMB > 0 {
+		if o.RAMMB < g.RAMMB {
+			g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "small-ram", Text: fmt.Sprintf("%d MB is less than its apps want (%d MB): expect them to be killed when they're busy", o.RAMMB, g.RAMMB)})
+		}
+		g.RAMMB = o.RAMMB
+		set("ram_mb")
+	}
+	if o.DiskGB > 0 {
+		g.DiskGB = o.DiskGB
+		set("disk_gb")
+	}
+	for _, f := range []struct {
+		v, name string
+	}{{o.Node, "node"}, {o.Storage, "storage"}, {o.Bridge, "bridge"}, {o.Address, "address"}} {
+		if f.v != "" {
+			set(f.name)
+		}
+	}
+	if len(o.Apps) > 0 {
+		set("apps")
+	}
+}
+
+// cannot says why a guest can't go on a node at all; empty when it can.
+func cannot(g *GuestPlan, n Node, nr NodeRules, budgetMB int, x86v2 bool) []string {
+	var why []string
+	if !nr.Usable {
+		why = append(why, "it can't be used now")
+		return why
+	}
+	if g.Kind == "vm" && !nr.VMs {
+		why = append(why, "it can't run VMs (no VT-x / AMD-V)")
+	}
+	if x86v2 && !nr.X86V2 {
+		why = append(why, "its processor is older than x86-64-v2, which an app here needs")
+	}
+	if g.RAMMB > budgetMB {
+		why = append(why, fmt.Sprintf("it has %d MB free, not %d", max(budgetMB, 0), g.RAMMB))
+	}
+	if g.minCores > n.CPU.Threads {
+		why = append(why, fmt.Sprintf("it has %d threads, not %d", n.CPU.Threads, g.minCores))
+	}
+	if len(nr.Disks) == 0 {
+		why = append(why, "it has no storage for guest disks")
+	} else if s := bestStorage(n, nr, g.DiskGB, ""); s == "" {
+		why = append(why, fmt.Sprintf("no storage there has %d GB free", g.DiskGB))
+	}
+	if len(nr.Bridges) == 0 {
+		why = append(why, "it has no network bridge")
+	}
+	if g.Kind == "lxc" && len(nr.Templates) == 0 {
+		why = append(why, "it has no storage for LXC templates")
+	}
+	return why
+}
+
+// score rates a node for a guest the hard checks allow; why are the reasons for it, worry what counts against.
+func score(g *GuestPlan, n Node, nr NodeRules, budgetMB, maxVotes int, big bool) (s int, why, worry []string) {
+	switch nr.Role {
+	case "main":
+		s += scoreMain
+		why = append(why, "you marked it main")
+	case "test":
+		if g.Important {
+			s -= scoreTest
+			worry = append(worry, "you marked it for testing")
+		} else {
+			s += 5
+			why = append(why, "a test node is fine for this")
+		}
+	}
+	if g.Important {
+		switch {
+		case nr.Battery != nil && !*nr.Battery:
+			s -= scoreBattery
+			worry = append(worry, "it stops on every power cut")
+		case nr.Battery != nil && *nr.Battery:
+			s += 10
+			why = append(why, "it keeps running through short power cuts")
+		}
+		if maxVotes > 1 && n.Votes == maxVotes {
+			s += scoreQuorum
+			why = append(why, "it holds the most quorum votes")
+		}
+	}
+	if big && nr.LinkMbps > 0 && nr.LinkMbps < slowLinkMbps {
+		s -= scoreSlow
+		worry = append(worry, fmt.Sprintf("its network is %d Mb/s", nr.LinkMbps))
+	}
+	s += min(n.CPU.Threads, 16)
+	if n.CPU.Threads >= 4 {
+		why = append(why, fmt.Sprintf("%d threads", n.CPU.Threads))
+	}
+	left := budgetMB - g.RAMMB
+	s += left / 256
+	why = append(why, fmt.Sprintf("%d MB RAM left after it", left))
+	return s, why, worry
+}
+
+func place(g *GuestPlan, in Input, r Rules, budget map[string]int, maxVotes int, x86v2, big bool) {
+	o := in.Overrides[g.Name]
+	if o.Node != "" {
+		i := nodeIndex(in.Facts, o.Node)
+		if i < 0 {
+			g.Problems = append(g.Problems, Finding{Level: Block, Rule: "unknown-node", Text: fmt.Sprintf("there is no node called %s", o.Node)})
+			return
+		}
+		g.Node = o.Node
+		for _, w := range cannot(g, in.Facts.Nodes[i], r.Nodes[i], budget[o.Node], x86v2) {
+			g.Problems = append(g.Problems, Finding{Level: Block, Node: o.Node, Rule: "node-cannot", Text: fmt.Sprintf("%s can't take it: %s", o.Node, w)})
+		}
+		_, _, worry := score(g, in.Facts.Nodes[i], r.Nodes[i], budget[o.Node], maxVotes, big)
+		for _, w := range worry {
+			g.Problems = append(g.Problems, Finding{Level: Warn, Node: o.Node, Rule: "node-unwise", Text: fmt.Sprintf("on %s: %s", o.Node, w)})
+		}
+		g.Why = append(g.Why, o.Node+": you chose it")
+		return
+	}
+	best, bestScore := -1, 0
+	var bestWhy, bestWorry, others []string
+	for i, n := range in.Facts.Nodes {
+		if no := cannot(g, n, r.Nodes[i], budget[n.Name], x86v2); len(no) > 0 {
+			others = append(others, fmt.Sprintf("not %s: %s", n.Name, strings.Join(no, "; ")))
+			continue
+		}
+		s, why, worry := score(g, n, r.Nodes[i], budget[n.Name], maxVotes, big)
+		if best < 0 || s > bestScore {
+			if best >= 0 {
+				others = append(others, fmt.Sprintf("not %s: scored lower", in.Facts.Nodes[best].Name))
+			}
+			best, bestScore, bestWhy, bestWorry = i, s, why, worry
+		} else {
+			reason := "scored lower"
+			if len(worry) > 0 {
+				reason = strings.Join(worry, "; ")
+			}
+			others = append(others, fmt.Sprintf("not %s: %s", n.Name, reason))
+		}
+	}
+	if best < 0 {
+		g.Problems = append(g.Problems, Finding{Level: Block, Rule: "no-node", Text: "no node can take it: " + strings.Join(others, ". ")})
+		return
+	}
+	g.Node = in.Facts.Nodes[best].Name
+	g.Why = append(g.Why, g.Node+": "+strings.Join(bestWhy, ", "))
+	g.Why = append(g.Why, others...)
+	for _, w := range bestWorry {
+		g.Problems = append(g.Problems, Finding{Level: Warn, Node: g.Node, Rule: "node-unwise", Text: fmt.Sprintf("on %s: %s (no better node had room)", g.Node, w)})
+	}
+}
+
+// derive fills in the settings that depend on the node the guest is on.
+func derive(g *GuestPlan, in Input, r Rules, used map[netip.Addr]bool) {
+	i := nodeIndex(in.Facts, g.Node)
+	n, nr := in.Facts.Nodes[i], r.Nodes[i]
+	o := in.Overrides[g.Name]
+	g.Cores = min(g.Cores, max(n.CPU.Threads, 1))
+
+	if g.Kind == "vm" {
+		g.CPUType = r.CPUType
+		g.Why = append(g.Why, "CPU type "+r.CPUType+": "+r.CPUWhy)
+	} else {
+		g.Features = []string{"nesting=1", "keyctl=1"}
+		if len(nr.Templates) > 0 {
+			g.Templates = nr.Templates[0]
+		}
+	}
+
+	if o.Storage != "" {
+		g.Storage = o.Storage
+		s, ok := storageOn(n, o.Storage)
+		switch {
+		case !ok:
+			g.Problems = append(g.Problems, Finding{Level: Block, Node: g.Node, Rule: "no-such-storage", Text: fmt.Sprintf("%s has no storage %s (it has %s)", g.Node, o.Storage, strings.Join(nr.Disks, ", "))})
+		case !s.Content["images"] && !s.Content["rootdir"]:
+			g.Problems = append(g.Problems, Finding{Level: Block, Node: g.Node, Rule: "storage-content", Text: fmt.Sprintf("storage %s doesn't hold guest disks (content images or rootdir)", o.Storage)})
+		case s.FreeGB < g.DiskGB:
+			g.Problems = append(g.Problems, Finding{Level: Block, Node: g.Node, Rule: "storage-full", Text: fmt.Sprintf("storage %s has %d GB free, not %d", o.Storage, s.FreeGB, g.DiskGB)})
+		}
+	} else {
+		g.Storage = bestStorage(n, nr, g.DiskGB, g.Kind)
+		if s, ok := storageOn(n, g.Storage); ok && s.Shared {
+			g.Why = append(g.Why, "disk on "+g.Storage+": shared, so moving the guest doesn't copy it")
+		}
+	}
+
+	var br Bridge
+	if o.Bridge != "" {
+		g.Bridge = o.Bridge
+		if !contains(nr.Bridges, o.Bridge) {
+			g.Problems = append(g.Problems, Finding{Level: Block, Node: g.Node, Rule: "no-such-bridge", Text: fmt.Sprintf("%s has no active bridge %s (it has %s)", g.Node, o.Bridge, strings.Join(nr.Bridges, ", "))})
+		}
+	} else if contains(nr.Bridges, "vmbr0") {
+		g.Bridge = "vmbr0"
+	} else if len(nr.Bridges) > 0 {
+		g.Bridge = nr.Bridges[0]
+	}
+	for _, b := range n.Bridges {
+		if b.Name == g.Bridge {
+			br = b
+		}
+	}
+	g.Gateway = br.Gateway
+
+	switch {
+	case o.Address != "":
+		g.Address = o.Address
+	default:
+		g.Address = "dhcp"
+		pool := in.Answers[g.Node].AddressPool
+		if pool == "" {
+			g.Why = append(g.Why, "address from DHCP: no address pool for "+g.Node+" (hemb proxmox node "+g.Node+" address_pool=...)")
+			break
+		}
+		bits := 24
+		if pfx, err := netip.ParsePrefix(br.CIDR); err == nil {
+			bits = pfx.Bits()
+		}
+		a, err := nextAddress(pool, used)
+		if err != nil {
+			g.Problems = append(g.Problems, Finding{Level: Warn, Node: g.Node, Rule: "address-pool", Text: fmt.Sprintf("%s's address pool: %v; the guest gets its address from DHCP", g.Node, err)})
+			break
+		}
+		used[a] = true
+		g.Address = netip.PrefixFrom(a, bits).String()
+		g.Why = append(g.Why, "address "+g.Address+": the next free one in "+g.Node+"'s pool (check nothing else uses it)")
+	}
+}
+
+// notes adds what the planner can't do yet but the person should know.
+func notes(g *GuestPlan, known map[string]App) {
+	for _, id := range g.Apps {
+		a := known[id]
+		switch a.Req.GPU {
+		case "required":
+			g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "gpu", Text: id + " needs graphics, and passing a GPU through to a guest isn't planned yet"})
+		case "recommended":
+			g.Problems = append(g.Problems, Finding{Level: Info, Rule: "gpu", Text: id + " works better with graphics; until GPU passthrough is planned it uses the processor"})
+		}
+	}
+	if contains(g.Devices, "usb") {
+		g.Problems = append(g.Problems, Finding{Level: Info, Rule: "usb", Text: "an app here may want a USB stick (Zigbee, Z-Wave): pass it through on " + g.Node + " once the guest exists"})
+	}
+}
+
+// bestStorage picks the storage for a guest's disk: shared first (moves don't copy the disk), then the most free.
+func bestStorage(n Node, nr NodeRules, needGB int, kind string) string {
+	best := ""
+	var bs Storage
+	for _, id := range nr.Disks {
+		s, _ := storageOn(n, id)
+		if s.FreeGB < needGB {
+			continue
+		}
+		if kind == "lxc" && !s.Content["rootdir"] || kind == "vm" && !s.Content["images"] {
+			continue
+		}
+		if best == "" || s.Shared && !bs.Shared || s.Shared == bs.Shared && s.FreeGB > bs.FreeGB {
+			best, bs = id, s
+		}
+	}
+	return best
+}
+
+func storageOn(n Node, id string) (Storage, bool) {
+	for _, s := range n.Storage {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return Storage{}, false
+}
+
+func nodeIndex(f Facts, name string) int {
+	for i, n := range f.Nodes {
+		if n.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// nextAddress returns the first address of the pool not in used. A pool is a range (a-b), a network (CIDR, its
+// network and broadcast addresses left out) or single addresses, separated by commas.
+func nextAddress(pool string, used map[netip.Addr]bool) (netip.Addr, error) {
+	for _, part := range strings.Split(pool, ",") {
+		part = strings.TrimSpace(part)
+		var from, to netip.Addr
+		var err error
+		switch {
+		case strings.Contains(part, "-"):
+			a, b, _ := strings.Cut(part, "-")
+			if from, err = netip.ParseAddr(strings.TrimSpace(a)); err != nil {
+				return netip.Addr{}, fmt.Errorf("%q is not an address", a)
+			}
+			if to, err = netip.ParseAddr(strings.TrimSpace(b)); err != nil {
+				return netip.Addr{}, fmt.Errorf("%q is not an address", b)
+			}
+		case strings.Contains(part, "/"):
+			pfx, perr := netip.ParsePrefix(part)
+			if perr != nil {
+				return netip.Addr{}, fmt.Errorf("%q is not a network", part)
+			}
+			pfx = pfx.Masked()
+			from = pfx.Addr().Next()
+			to = from
+			for x := from; pfx.Contains(x.Next()); x = x.Next() {
+				to = x // stops one short of the broadcast address
+			}
+		case part == "":
+			continue
+		default:
+			if from, err = netip.ParseAddr(part); err != nil {
+				return netip.Addr{}, fmt.Errorf("%q is not an address", part)
+			}
+			to = from
+		}
+		for x := from; x.IsValid() && x.Compare(to) <= 0; x = x.Next() {
+			if !used[x] {
+				return x, nil
+			}
+		}
+	}
+	return netip.Addr{}, fmt.Errorf("every address in %s is taken", pool)
+}
+
+func usedAddresses(o map[string]config.ProxmoxGuest) map[netip.Addr]bool {
+	used := map[netip.Addr]bool{}
+	for _, g := range o {
+		if p, err := netip.ParsePrefix(g.Address); err == nil {
+			used[p.Addr()] = true
+		}
+	}
+	return used
+}
+
+// Changes says what differs between two plans of the same guest, in words: what moving it to another node (or any
+// other change) does to the settings derived from the node.
+func Changes(before, after GuestPlan) []string {
+	var c []string
+	diff := func(what, a, b string) {
+		if a != b {
+			if a == "" {
+				a = "none"
+			}
+			if b == "" {
+				b = "none"
+			}
+			c = append(c, fmt.Sprintf("%s: %s -> %s", what, a, b))
+		}
+	}
+	diff("node", before.Node, after.Node)
+	diff("kind", before.Kind, after.Kind)
+	diff("CPU type", before.CPUType, after.CPUType)
+	diff("cores", fmt.Sprint(before.Cores), fmt.Sprint(after.Cores))
+	diff("RAM", fmt.Sprint(before.RAMMB, " MB"), fmt.Sprint(after.RAMMB, " MB"))
+	diff("disk", fmt.Sprint(before.DiskGB, " GB"), fmt.Sprint(after.DiskGB, " GB"))
+	diff("storage", before.Storage, after.Storage)
+	diff("template storage", before.Templates, after.Templates)
+	diff("bridge", before.Bridge, after.Bridge)
+	diff("address", before.Address, after.Address)
+	diff("apps", strings.Join(before.Apps, ", "), strings.Join(after.Apps, ", "))
+	known := map[string]bool{}
+	for _, p := range before.Problems {
+		known[p.Text] = true
+	}
+	for _, p := range after.Problems {
+		if !known[p.Text] && p.Level != Info {
+			c = append(c, "new: "+p.Text)
+		}
+	}
+	return c
+}
+
+// Guest returns the plan of one guest.
+func (p Plan) Guest(name string) (GuestPlan, bool) {
+	for _, g := range p.Guests {
+		if g.Name == name {
+			return g, true
+		}
+	}
+	return GuestPlan{}, false
+}
+
+func roundUp(v, to int) int { return (v + to - 1) / to * to }
+
+func sortedKeys[V any](m map[string]V) []string {
+	var k []string
+	for x := range m {
+		k = append(k, x)
+	}
+	sort.Strings(k)
+	return k
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+func hasTag(g Guest, tag string) bool { return contains(g.Tags, tag) }
+
+func kindName(k string) string {
+	if k == "lxc" {
+		return "CT"
+	}
+	return "VM"
+}

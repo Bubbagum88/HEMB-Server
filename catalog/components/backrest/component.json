@@ -15,6 +15,9 @@
     "gpu": "none",
     "source": "estimate (docs/container-practices.md section 5.2)"
   },
+  "guest": {
+    "important": true
+  },
   "profile": "background",
   "provides": [
     {

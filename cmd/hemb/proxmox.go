@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 )
@@ -19,6 +21,13 @@ const proxmoxUsage = `hemb proxmox connect <address> --token <user@realm!name> [
     connect to a Proxmox VE host or cluster with an API token (docs/proxmox.md). Shows the host's certificate to
     compare with Node > System > Certificates, then asks for the token's secret (kept beside the config)
 hemb proxmox facts                        what HEMB read from each node, and what the rules make of it
+hemb proxmox plan                         the guests HEMB proposes for the apps you chose: which apps share one,
+    LXC or VM, which node, size, storage, address, and why
+hemb proxmox set <guest> key=value ...    change a proposed guest; HEMB checks it and shows what that changes.
+    Keys: node, kind (lxc, vm), cores, ram_mb, disk_gb, storage, bridge, address (192.168.1.56/24 or dhcp),
+    apps (a list, or +id / -id to move one app in or out), skip (yes, no). An empty value goes back to HEMB's choice
+hemb proxmox grouping purpose|one|each    how apps share guests: by purpose (home, voice, media, files), all in
+    one, or one guest per app
 hemb proxmox node <node> key=value ...    what the API can't tell about a node. Keys: link_mbps (100, 1000...),
     battery (yes, no), power_on, role (main, spare, test), address_pool (192.168.1.52-192.168.1.63).
     An empty value removes it`
@@ -64,6 +73,27 @@ func cmdProxmox(cfgPath string, args []string) error {
 				return err
 			}
 		}
+		return cfg.Save(cfg.Path())
+	case "plan":
+		p, err := proxmoxPlan(cfg)
+		if err != nil {
+			return err
+		}
+		printPlan(os.Stdout, p)
+		return nil
+	case "set":
+		if len(pos) < 2 {
+			return errors.New("usage:\n" + proxmoxUsage)
+		}
+		return proxmoxSet(cfg, pos[0], pos[1:], os.Stdout)
+	case "grouping":
+		if len(pos) != 1 || !slices.Contains(config.ProxmoxGroupings, pos[0]) {
+			return errors.New("usage: hemb proxmox grouping purpose|one|each")
+		}
+		if cfg.Proxmox == nil {
+			cfg.Proxmox = &config.Proxmox{}
+		}
+		cfg.Proxmox.Grouping = pos[0]
 		return cfg.Save(cfg.Path())
 	case "help", "-h", "--help":
 		fmt.Println(proxmoxUsage)
@@ -226,6 +256,192 @@ func printProxmox(out io.Writer, f proxmox.Facts, r proxmox.Rules) {
 		fmt.Fprintln(out)
 	}
 	for _, x := range r.Findings {
+		fmt.Fprintln(out, mark[x.Level]+x.Text)
+	}
+}
+
+// planApps are the apps HEMB installs that the planner places: every component marked install.
+func planApps(cfg config.Config, cat *catalog.Catalog) ([]proxmox.App, error) {
+	var apps []proxmox.App
+	for _, inst := range cfg.Components {
+		if !inst.Install {
+			continue
+		}
+		c, ok := cat.Get(inst.ID)
+		if !ok {
+			return nil, fmt.Errorf("%s isn't in the catalog", inst.ID)
+		}
+		apps = append(apps, proxmox.App{ID: c.ID, Name: c.Name, Category: c.Category,
+			Req: c.Requires.For(c.Defaults(inst.Vars)), Guest: c.Guest})
+	}
+	return apps, nil
+}
+
+// planWith reads the facts and plans with the config as it is.
+func planWith(cfg config.Config, f proxmox.Facts, cat *catalog.Catalog) (proxmox.Plan, error) {
+	apps, err := planApps(cfg, cat)
+	if err != nil {
+		return proxmox.Plan{}, err
+	}
+	p := cfg.Proxmox
+	return proxmox.MakePlan(proxmox.Input{Facts: f, Answers: p.Nodes, Grouping: p.Grouping, Overrides: p.Guests, Apps: apps}), nil
+}
+
+func readFacts(cfg config.Config) (proxmox.Facts, error) {
+	c, err := proxmoxClient(cfg)
+	if err != nil {
+		return proxmox.Facts{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	return proxmox.Read(ctx, c)
+}
+
+func proxmoxPlan(cfg config.Config) (proxmox.Plan, error) {
+	f, err := readFacts(cfg)
+	if err != nil {
+		return proxmox.Plan{}, err
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		return proxmox.Plan{}, err
+	}
+	return planWith(cfg, f, cat)
+}
+
+// proxmoxSet changes a guest, then shows what the change does to it: a move to another node re-derives its CPU
+// type, storage, bridge and address there.
+func proxmoxSet(cfg config.Config, guest string, kvs []string, out io.Writer) error {
+	if cfg.Proxmox == nil || cfg.Proxmox.URL == "" {
+		return errors.New("not connected to Proxmox yet: hemb proxmox connect <address> --token hemb@pve!hemb")
+	}
+	f, err := readFacts(cfg)
+	if err != nil {
+		return err
+	}
+	cat, err := catalog.Load()
+	if err != nil {
+		return err
+	}
+	return setGuest(cfg, f, cat, guest, kvs, out)
+}
+
+func setGuest(cfg config.Config, f proxmox.Facts, cat *catalog.Catalog, guest string, kvs []string, out io.Writer) error {
+	before, err := planWith(cfg, f, cat)
+	if err != nil {
+		return err
+	}
+	for _, kv := range kvs {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			return fmt.Errorf("%q is not key=value", kv)
+		}
+		if err := cfg.Proxmox.SetProxmoxGuest(guest, k, v); err != nil {
+			return err
+		}
+	}
+	after, err := planWith(cfg, f, cat)
+	if err != nil {
+		return err
+	}
+	if err := cfg.Save(cfg.Path()); err != nil {
+		return err
+	}
+	a, inAfter := after.Guest(guest)
+	b, inBefore := before.Guest(guest)
+	switch {
+	case !inAfter && slices.Contains(after.Skipped, guest):
+		fmt.Fprintf(out, "%s won't be made.\n", guest)
+	case !inAfter:
+		fmt.Fprintf(out, "Saved, but no apps go in %s now.\n", guest)
+	case !inBefore:
+		fmt.Fprintf(out, "New guest %s:\n", guest)
+		printGuest(out, a)
+	default:
+		ch := proxmox.Changes(b, a)
+		if len(ch) == 0 {
+			fmt.Fprintf(out, "%s: nothing changes.\n", guest)
+		} else {
+			fmt.Fprintf(out, "%s:\n", guest)
+			for _, c := range ch {
+				fmt.Fprintln(out, "  "+c)
+			}
+		}
+		if a.Blocked() {
+			fmt.Fprintf(out, "%s can't be created like this; see hemb proxmox plan.\n", guest)
+		}
+	}
+	// other guests can move too (a node filled up, an app moved out of them)
+	for _, g := range after.Guests {
+		if g.Name == guest {
+			continue
+		}
+		if old, ok := before.Guest(g.Name); ok {
+			if ch := proxmox.Changes(old, g); len(ch) > 0 {
+				fmt.Fprintf(out, "%s also changes: %s\n", g.Name, strings.Join(ch, "; "))
+			}
+		}
+	}
+	return nil
+}
+
+func printPlan(out io.Writer, p proxmox.Plan) {
+	mark := map[proxmox.Level]string{proxmox.Info: "  ", proxmox.Warn: "! ", proxmox.Block: "x ", proxmox.Ask: "? "}
+	for _, x := range p.Rules.Findings {
+		if x.Level == proxmox.Ask || x.Level == proxmox.Block {
+			fmt.Fprintln(out, mark[x.Level]+x.Text)
+		}
+	}
+	for _, x := range p.Findings {
+		fmt.Fprintln(out, mark[x.Level]+x.Text)
+	}
+	for _, g := range p.Guests {
+		fmt.Fprintln(out)
+		printGuest(out, g)
+	}
+	for _, s := range p.Skipped {
+		fmt.Fprintf(out, "\nguest %s: skipped (you chose it; hemb proxmox set %s skip=no)\n", s, s)
+	}
+	if len(p.Guests) > 0 {
+		fmt.Fprintln(out, "\nChange anything with hemb proxmox set <guest> key=value (hemb proxmox help).")
+	}
+}
+
+func printGuest(out io.Writer, g proxmox.GuestPlan) {
+	node := g.Node
+	if node == "" {
+		node = "(no node)"
+	}
+	head := fmt.Sprintf("guest %s  %s on %s  %d cores  %d MB  %d GB", g.Name, strings.ToUpper(g.Kind), node, g.Cores, g.RAMMB, g.DiskGB)
+	if g.Storage != "" {
+		head += " on " + g.Storage
+	}
+	if g.Bridge != "" {
+		head += "  " + g.Bridge + " " + g.Address
+	}
+	if g.CPUType != "" {
+		head += "  cpu " + g.CPUType
+	}
+	if g.Blocked() {
+		head += "  CAN'T BE CREATED"
+	}
+	fmt.Fprintln(out, head)
+	fmt.Fprintln(out, "  apps:  "+strings.Join(g.Apps, ", "))
+	if len(g.Chosen) > 0 {
+		fmt.Fprintln(out, "  yours: "+strings.Join(g.Chosen, ", "))
+	}
+	if g.Exists != nil {
+		fmt.Fprintf(out, "  exists: %d on %s (%s): apply compares it instead of making a new one\n", g.Exists.ID, g.Exists.Node, g.Exists.Status)
+	}
+	for i, w := range g.Why {
+		label := "  why:   "
+		if i > 0 {
+			label = "         "
+		}
+		fmt.Fprintln(out, label+w)
+	}
+	mark := map[proxmox.Level]string{proxmox.Info: "  note: ", proxmox.Warn: "  ! ", proxmox.Block: "  x "}
+	for _, x := range g.Problems {
 		fmt.Fprintln(out, mark[x.Level]+x.Text)
 	}
 }

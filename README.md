@@ -49,7 +49,8 @@ sudo hemb agent    on another Linux machine: lets this HEMB install there after 
 hemb share add     mount a NAS folder for the apps (NFS or SMB, read-only if you like); apply writes a systemd
                    mount unit and has Docker wait for it at boot (docs/machines.md)
 hemb proxmox       a Proxmox VE host or cluster: connect with an API token, then facts reads each node (CPU,
-                   RAM, storage, bridges, quorum) and says what fits where (docs/proxmox.md; read-only for now)
+                   RAM, storage, bridges, quorum) and says what fits where; plan proposes guests for your apps (which node,
+                   LXC or VM, size, address, and why) and set changes them (docs/proxmox.md; creating them is next)
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```
