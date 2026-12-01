@@ -44,7 +44,7 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		}
 	}
 	sharesOK := applyShares(ctx, p.Cfg, r, emit) // this machine's NAS folders first: apps mustn't start on empty ones
-	down := map[string]string{} // paired machines found off in this apply
+	down := map[string]string{}                  // paired machines found off in this apply
 	for _, n := range p.Nodes {
 		switch {
 		case n.Instance.InstallsHere() && !sharesOK:
