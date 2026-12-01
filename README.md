@@ -238,3 +238,8 @@ Found a security problem? Please report it privately: see [SECURITY.md](SECURITY
 
 HEMB is a proof of concept with one maintainer. Issues (bugs, programs you'd like added, setups that didn't work)
 are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## License
+
+HEMB is free software under the [GNU General Public License v3.0](LICENSE): you may use, change and share it, and
+changed versions you distribute must be shared under the same license, with their source.
