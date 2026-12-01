@@ -84,6 +84,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/drives", s.authed(s.drives))
 	mux.HandleFunc("/v1/drives/mount", s.authed(s.mountDrive))
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.lxcMount))
+	mux.HandleFunc("/v1/smb", s.authed(s.smb))
+	mux.HandleFunc("/v1/smb/share", s.authed(s.smbShare))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.AllowRemote && !homeClient(r) {
 			http.Error(w, "hemb agent answers only the home network", http.StatusForbidden)

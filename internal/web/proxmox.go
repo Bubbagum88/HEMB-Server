@@ -45,6 +45,10 @@ type wizProxmox struct {
 	ShareUser     string `json:"share_user,omitempty"`
 	SharePass     string `json:"share_pass,omitempty"`
 	ShareLoginSet bool   `json:"share_login_set"`
+	// DriveSharePass is the password for the login of a drive shared from its node, only on the way in;
+	// DriveShareSet says one is saved.
+	DriveSharePass string `json:"drive_share_pass,omitempty"`
+	DriveShareSet  bool   `json:"drive_share_set"`
 }
 
 // mediaShare is the share the Storage step edits.
@@ -66,6 +70,11 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives}
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
+	}
+	for _, d := range p.Drives {
+		if _, ok := cfg.Secret(d.ShareSecret(), "password"); ok && d.Share != "" {
+			w.DriveShareSet = true
+		}
 	}
 	return w
 }

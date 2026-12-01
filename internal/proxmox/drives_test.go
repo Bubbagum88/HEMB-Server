@@ -28,6 +28,13 @@ func (f *fakeNodeAgent) LXCMount(_ context.Context, r agent.LXCMountRequest) (st
 	return "passed in", nil
 }
 
+func (f *fakeNodeAgent) SMB(context.Context) (agent.SMBState, error) { return agent.SMBState{}, nil }
+func (f *fakeNodeAgent) ShareFolder(_ context.Context, r agent.SMBShareRequest) (string, error) {
+	b, _ := json.Marshal(r)
+	f.calls = append(f.calls, "share "+string(b))
+	return "shared", nil
+}
+
 func clusterFake(t *testing.T) *writeFake {
 	b, err := os.ReadFile("testdata/two-node.json")
 	if err != nil {
@@ -97,8 +104,23 @@ func TestMakerDrives(t *testing.T) {
 	if err != nil || len(manual) != 1 || !strings.Contains(manual[0], "hemb-home: it is on pve2") {
 		t.Errorf("%v %v", manual, err)
 	}
-	if got := strings.Join(ag.calls, "\n"); strings.Contains(got, "mount {") || !strings.Contains(got, `"source":"/mnt/usb"`) {
+	if got := strings.Join(ag.calls, "\n"); strings.Contains(got, "mount {") || !strings.Contains(got, `"source":"/mnt/usb"`) || strings.Contains(got, "share {") {
 		t.Errorf("calls:\n%s", got)
+	}
+
+	// shared on the network from the node: the password comes from beside the config, the node's address is the share's
+	ag.calls = nil
+	card.Share, card.ShareUser = "media", "family"
+	cfg.Proxmox.Drives = []config.ProxmoxDrive{card}
+	if err := cfg.SetSecret(card.ShareSecret(), "password", "pw-5678"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mk.Drives(context.Background(), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	want := `share {"name":"media","path":"/mnt/usb","user":"family","password":"pw-5678","gid":101000,"addr":"192.0.2.50","note":"MEDIA"}`
+	if got := strings.Join(ag.calls, "\n"); !strings.Contains(got, want) {
+		t.Errorf("no %s in\n%s", want, got)
 	}
 }
 

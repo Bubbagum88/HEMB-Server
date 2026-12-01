@@ -232,6 +232,12 @@ function stepBlocked() {
   if (step === AT.Passwords && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
   if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && !S.pmDrive.uuid) return "Pick a drive, or another place for the library";
   if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && !S.pmDrive.confirm) return "Tick the box to let HEMB use the drive";
+  if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && S.pmDrive.share_on && !pmExistingShare(S.pmDrive)) {
+    const d = S.pmDrive, u = (d.share_user || "").trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$/.test((d.share || "").trim())) return "Give the network share a name: letters, digits, - and _";
+    if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(u)) return "Choose a login name for the share: lowercase letters, digits, - and _";
+    if (!d.share_pass && !S.proxmox.drive_share_set && !((pmNodeOf(d.node).smb || {}).users || []).includes(u)) return "Choose a password for the share's login";
+  }
   if (step === AT.Storage && S.proxmox.use && S.pmLib === "share" && !/^\/\/[^/\s]+\/\S+$/.test(S.pmShare.source.trim())) return "Write the shared folder like //192.168.1.231/usb";
   if (step === AT.Storage && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
   if (step === AT["Smart home"] && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
@@ -397,7 +403,7 @@ function vNodeDrives() {
   if (S.pmDriveError) out += note("bad", esc(S.pmDriveError));
   if (!list.length) out += '<div class="muted">HEMB lists each node\'s drives without changing anything.</div>';
   if (list.some((nd) => !nd.agent)) {
-    out += '<div class="muted">Proxmox\'s API can\'t see what is on a drive, or mount one without formatting it, so HEMB needs its small agent on the node. Nothing else is installed there, and no apps run on the node.</div>';
+    out += '<div class="muted">Proxmox\'s API can\'t see what is on a drive, or mount one without formatting it, so HEMB needs its small agent on the node. No apps run on the node; the only other thing HEMB may add there is Samba, if you choose to share the drive on your network.</div>';
     const missing = list.filter((nd) => !nd.agent).map((nd) => nd.node);
     if (S.pmNodeCmd) out += "<div>Run this once in Proxmox's web page, in any node's Shell. It lets HEMB in to the nodes one time (they share root's keys); HEMB takes the key out right after.</div>" +
       '<code class="secret" style="font-size:13px;word-break:break-all">' + esc(S.pmNodeCmd) + "</code>" +
@@ -424,9 +430,38 @@ function vNodeDrives() {
       '<label class="check"><input type="checkbox" data-toggle="pmdrive-ok"' + (d.confirm ? " checked" : "") + ">" +
       (d.mounted ? "Use it where it is mounted on " + esc(d.node) + " (" + esc(d.mounted) + ")" : "Mount it on " + esc(d.node) + " for the apps (it stays mounted after a restart)") +
       ". HEMB never formats it.</label>" +
-      note("info", "Only containers on " + esc(d.node) + " can use a drive plugged into it. On the Guests step, put the media apps' container on " + esc(d.node) + ".");
+      note("info", "Only containers on " + esc(d.node) + " can use a drive plugged into it. On the Guests step, put the media apps' container on " + esc(d.node) + ".") +
+      vDriveShare(d);
   }
   return out + "</div>";
+}
+
+// The node's Samba shares, and the one that already shares this drive's folder (made by hand: kept as it is).
+function pmNodeOf(node) { return (S.pmDrives || []).find((x) => x.node === node) || {}; }
+function pmExistingShare(d) {
+  const smb = pmNodeOf(d.node).smb, at = d.mounted || "/mnt/hemb/" + pmDriveName(d);
+  return smb ? (smb.shares || []).find((x) => !x.hemb && x.path.replace(/\/+$/, "") === at) : null;
+}
+function pmDriveName(d) { // as config.ProxmoxDrive.Name
+  let n = (d.label || "").toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^[-._]+|[-._]+$/g, "");
+  return (n || (d.uuid || "").toLowerCase()).slice(0, 40);
+}
+
+// Sharing the drive on the home network from its node (Samba): one login the person sets, the node's network only.
+function vDriveShare(d) {
+  const addr = pmNodeOf(d.node).addr || d.node, ex = pmExistingShare(d);
+  if (ex) return note("ok", "It is already shared on your network as <code>\\\\" + esc(addr) + "\\" + esc(ex.name) + "</code>" + (ex.valid_users ? " (login " + esc(ex.valid_users) + ")" : "") + ". HEMB keeps that share as it is.");
+  let out = '<label class="check"><input type="checkbox" data-toggle="pmdrive-share"' + (d.share_on ? " checked" : "") + ">Also share it on your home network from " + esc(d.node) +
+    ", so computers and phones at home can open it</label>";
+  if (!d.share_on) return out;
+  const known = ((pmNodeOf(d.node).smb || {}).users || []).includes((d.share_user || "").trim());
+  out += '<div class="fields"><label class="f">Share name<input type="text" data-field="pmDrive.share" value="' + esc(d.share || "") + '" autocomplete="off"></label>' +
+    '<label class="f">Login name<input type="text" data-field="pmDrive.share_user" value="' + esc(d.share_user || "") + '" autocomplete="off" placeholder="for example family"></label>' +
+    '<label class="f">Password<input type="password" data-field="pmDrive.share_pass" value="' + esc(d.share_pass || "") + '" autocomplete="new-password" placeholder="' +
+    (known ? "This login exists: it keeps its password" : S.proxmox.drive_share_set ? "Saved: leave empty to keep it" : "Choose one") + '"></label></div>' +
+    '<div class="muted">It will be <code>\\\\' + esc(addr) + "\\" + esc(d.share || "media") + "</code>. Only your home network can reach it, not the internet.</div>" +
+    note("warn", "Anyone at home with this login can open everything on the drive" + (d.read_only ? "" : ", and change or delete it") + ". Keep personal files you don't want shared off it.");
+  return out;
 }
 
 function vStorage() {
@@ -738,12 +773,20 @@ function pmBody() { // the Proxmox answers as the server reads them
   const pm = S.proxmox;
   const m = S.pmShare, old = (pm.shares || []).find((x) => x.media) || {};
   const dr = S.pmDrive;
-  const drives = (pm.drives || []).filter((x) => !x.media).concat(S.pmLib === "drive" && dr.uuid ? [{ node: dr.node, uuid: dr.uuid, label: dr.label, fstype: dr.fstype,
-    mounted: dr.mounted || undefined, at: "/mnt/media", media: true, read_only: dr.read_only }] : []);
+  const drives = (pm.drives || []).filter((x) => !x.media).concat(S.pmLib === "drive" && dr.uuid ? [Object.assign({ node: dr.node, uuid: dr.uuid, label: dr.label, fstype: dr.fstype,
+    mounted: dr.mounted || undefined, at: "/mnt/media", media: true, read_only: dr.read_only }, pmDriveShareFields(dr))] : []);
   const shares = (pm.shares || []).filter((x) => !x.media).concat(S.pmLib === "share" && m.on ? [Object.assign({}, old, {
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
   return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests,
-    shares, drives, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "" };
+    shares, drives, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
+    drive_share_pass: S.pmLib === "drive" && dr.share_on && !pmExistingShare(dr) ? dr.share_pass || "" : "" };
+}
+
+// The drive's network share as the config keeps it: the one already there, the one asked for, or none.
+function pmDriveShareFields(dr) {
+  const ex = pmExistingShare(dr);
+  if (ex) return { share: ex.name, share_user: (ex.valid_users || "").split(/[ ,]+/)[0] || undefined };
+  return dr.share_on ? { share: (dr.share || "").trim(), share_user: (dr.share_user || "").trim() } : {};
 }
 
 async function pmConnect() {
@@ -810,7 +853,8 @@ function reviewRows() {
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
     ["Server type", preset, AT.Purpose],
     ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
-    ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers there" : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
+    ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers there" +
+      (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
       S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
     ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", AT["Smart home"]],
@@ -1077,6 +1121,7 @@ document.addEventListener("change", (ev) => {
   if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
   if (d.toggle === "pmdrive-ro") { S.pmDrive.read_only = ev.target.checked; return render(); }
   if (d.toggle === "pmdrive-ok") { S.pmDrive.confirm = ev.target.checked; return render(); }
+  if (d.toggle === "pmdrive-share") { S.pmDrive.share_on = ev.target.checked; if (!S.pmDrive.share) S.pmDrive.share = "media"; return render(); }
   if (d.toggle === "pmshare-ro") { S.pmShare.read_only = ev.target.checked; return render(); }
   if (d.pmsmb) { S.pmShare.smb_version = ev.target.value; return render(); }
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
@@ -1128,7 +1173,8 @@ document.addEventListener("input", (ev) => {
   S.proxmox.nodes = S.proxmox.nodes || {}; S.proxmox.guests = S.proxmox.guests || {};
   const ms = (S.proxmox.shares || []).find((x) => x.media);
   const md = (S.proxmox.drives || []).find((x) => x.media);
-  S.pmDrive = md ? { node: md.node, uuid: md.uuid, label: md.label || "", fstype: md.fstype || "", mounted: md.mounted || "", read_only: !!md.read_only, confirm: true } : {};
+  S.pmDrive = md ? { node: md.node, uuid: md.uuid, label: md.label || "", fstype: md.fstype || "", mounted: md.mounted || "", read_only: !!md.read_only, confirm: true,
+    share_on: !!md.share, share: md.share || "", share_user: md.share_user || "", share_pass: "" } : {};
   S.pmLib = md ? "drive" : ms ? "share" : "none";
   S.pmShare = { on: !!ms, source: ms ? ms.source : "", user: "", pass: "", smb_version: ms ? ms.smb_version || "" : "", read_only: ms ? !!ms.read_only : false };
   S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";

@@ -573,6 +573,13 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 				return cfg, err
 			}
 		}
+		for _, d := range pm.Drives {
+			if d.Share != "" && pm.DriveSharePass != "" {
+				if err := cfg.SetSecret(d.ShareSecret(), "password", pm.DriveSharePass); err != nil {
+					return cfg, err
+				}
+			}
+		}
 	}
 
 	old := map[string]config.Instance{}

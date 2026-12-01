@@ -142,6 +142,9 @@ type pmNodeDrives struct {
 	Agent  bool          `json:"agent"`
 	Error  string        `json:"error,omitempty"`
 	Drives []agent.Drive `json:"drives"`
+	// SMB is Samba on the node (its shares, so one made by hand is kept), and Addr the node's address.
+	SMB  *agent.SMBState `json:"smb,omitempty"`
+	Addr string          `json:"addr,omitempty"`
 }
 
 // agentFor is the client for a paired machine; tests replace it.
@@ -174,7 +177,10 @@ func (s *Server) handleNodeDrives(w http.ResponseWriter, r *http.Request) {
 			} else if d, err := ag.Drives(ctx); err != nil {
 				nd.Error = err.Error()
 			} else {
-				nd.Drives = d
+				nd.Drives, nd.Addr = d, h
+				if st, err := ag.SMB(ctx); err == nil {
+					nd.SMB = &st
+				}
 			}
 			cancel()
 		}

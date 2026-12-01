@@ -22,6 +22,8 @@ type NodeAgent interface {
 	Drives(ctx context.Context) ([]agent.Drive, error)
 	MountDrive(ctx context.Context, req agent.MountRequest) (string, error)
 	LXCMount(ctx context.Context, req agent.LXCMountRequest) (string, error)
+	SMB(ctx context.Context) (agent.SMBState, error)
+	ShareFolder(ctx context.Context, req agent.SMBShareRequest) (string, error)
 }
 
 // NodeHost is the paired machine that is HEMB's agent on that node ("" when there is none).
@@ -120,12 +122,13 @@ func (mk Maker) PairNode(ctx context.Context, cfg *config.Config, n Node, state 
 		_ = os.Remove(priv)
 		_ = os.Remove(pub)
 	}
-	mk.log(n.Name, "HEMB's agent runs on "+n.Name+" ("+n.IP+"): it looks after the node's drives, and nothing else is installed there")
+	mk.log(n.Name, "HEMB's agent runs on "+n.Name+" ("+n.IP+"): it looks after the node's drives; no apps run there")
 	return n.IP, nil
 }
 
-// Drives mounts the chosen drives on their nodes and passes them into the guests HEMB made on those nodes. A guest
-// on another node can't get a node's drive (it would see an empty folder): that comes back as a step for the person.
+// Drives mounts the chosen drives on their nodes, passes them into the guests HEMB made on those nodes, and shares
+// them on the network from their node when asked (Samba, one login, the node's own network only). A guest on
+// another node can't get a node's drive (it would see an empty folder): that comes back as a step for the person.
 func (mk Maker) Drives(ctx context.Context, cfg *config.Config) (manual []string, err error) {
 	if cfg.Proxmox == nil || len(cfg.Proxmox.Drives) == 0 {
 		return nil, nil
@@ -189,6 +192,15 @@ func (mk Maker) Drives(ctx context.Context, cfg *config.Config) (manual []string
 				cfg.Machines[h] = m
 				mk.log(g.Name, "its apps' media library is "+d.At)
 			}
+		}
+		if d.Share != "" {
+			pass, _ := cfg.Secret(d.ShareSecret(), "password")
+			msg, err := ag.ShareFolder(ctx, agent.SMBShareRequest{Name: d.Share, Path: d.NodePath(), User: d.ShareUser, Password: pass,
+				GID: IDMapBase + pgid, ReadOnly: d.ReadOnly, Addr: NodeHost(*cfg, d.Node), Note: d.Label})
+			if err != nil {
+				return manual, fmt.Errorf("sharing %s on the network from %s: %w", d.Label, d.Node, err)
+			}
+			mk.log(d.Node, msg)
 		}
 	}
 	return manual, nil
