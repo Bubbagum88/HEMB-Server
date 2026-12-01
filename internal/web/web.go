@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -127,6 +128,11 @@ func (s *Server) noteRestart(ctx context.Context, cfg config.Config, rep ops.Rep
 	jobRunning := s.apply.Running
 	s.apply.mu.Unlock()
 	if s.Runner != nil && !jobRunning {
+		lock, err := changelock.Acquire(s.lockPath(), "starting containers after a restart")
+		if changelock.IsBusy(err) {
+			return // a terminal job is changing things: it starts them, and this boot's summary waits for the next check
+		}
+		defer lock.Release()
 		if started := ops.StartNeverStarted(ctx, rep, s.Runner); len(started) > 0 {
 			events.Add("done", "after the restart, started "+strings.Join(started, ", ")+": they were made but never started (the power went during their first start)")
 		}
