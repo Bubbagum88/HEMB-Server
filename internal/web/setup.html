@@ -46,6 +46,9 @@
   .card.small { min-height:88px; padding:14px; gap:4px }
   .card[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring) }
   .card .n { font-weight:600; font-size:16px } .card .w { font-size:14px; color:var(--soft) }
+  .vrow { display:flex; gap:10px; align-items:stretch } .vrow .card { flex:1 1 auto; min-height:0 }
+  .play { flex:0 0 52px; border-radius:10px; border:2px solid var(--line); background:#fff; color:var(--accent); font-size:18px }
+  .play[aria-pressed="true"] { border-color:var(--accent) }
   .card .fit { margin-top:auto; font-size:13px; font-weight:600; color:var(--ok) } .card .fit.tight { color:var(--warn) }
   .meter { display:flex; flex-direction:column; gap:8px; padding:16px; background:#F8FAFB; border:1px solid var(--line); border-radius:10px }
   .meter .row { display:flex; justify-content:space-between; font-size:14px } .meter .row span:first-child { font-weight:600 }
@@ -547,7 +550,7 @@ const VOICE_CLOUD = [
 const voiceBody = () => {
   const v = S.voice;
   if (v.want === "no") return { want: "no" };
-  return { want: v.want, devices: v.devices, echo: v.devices.includes("echo") ? v.echo : "", link: v.link, ha_cloud: v.ha_cloud, language: v.language.trim(), profile: v.profile };
+  return { want: v.want, devices: v.devices, echo: v.devices.includes("echo") ? v.echo : "", link: v.link, ha_cloud: v.ha_cloud, language: v.language.trim(), profile: v.profile, voice: v.voice };
 };
 
 let voiceTimer = null;
@@ -595,7 +598,32 @@ function voiceRecBox() {
     "<div>" + engines + " · Agent: " + esc(p.agent || "") + (r.cloud_helper ? " · plus a cloud helper for open questions" : "") + "</div>" +
     '<div class="muted">' + esc(p.expect || "") + "</div>" +
     (r.notes || []).map((n) => note("info", esc(n))).join("") + (r.problem ? note("bad", esc(r.problem)) : "") +
-    '<label class="f">Change<select data-vprofile="1">' + choices + "</select></label></div>";
+    '<label class="f">Change<select data-vprofile="1">' + choices + "</select></label></div>" + voicePickBox(r);
+}
+
+// The voice picker: the starter voices the voice engine offers in the person's language, each with a sample
+// from the engine's own project. The browser plays the sample; HEMB doesn't fetch it.
+const voiceAudio = new Audio();
+let voicePlaying = "";
+voiceAudio.addEventListener("ended", () => { voicePlaying = ""; if (step === AT.Voice) render(); });
+function playVoice(id) {
+  const sv = ((S.voiceRec || {}).voices || []).find((x) => x.id === id);
+  if (!sv || !sv.sample) return;
+  if (voicePlaying === id) { voiceAudio.pause(); voicePlaying = ""; S.voicePlayErr = ""; return render(); }
+  voiceAudio.src = sv.sample; voicePlaying = id; S.voicePlayErr = "";
+  voiceAudio.play().catch(() => { voicePlaying = ""; S.voicePlayErr = "The sample didn't play. Samples come from the internet, so this browser needs to be online."; if (step === AT.Voice) render(); });
+  render();
+}
+function voicePickBox(r) {
+  const list = r.voices || [];
+  if (!list.length || !r.tts) return "";
+  const rows = list.map((sv) => '<div class="vrow"><button type="button" class="card small" data-vvoice="' + esc(sv.id) + '" aria-pressed="' + (r.voice === sv.id) + '">' +
+    '<span class="n">' + esc(sv.name) + '</span><span class="w">' + esc(sv.about) + "</span></button>" +
+    (sv.sample ? '<button type="button" class="play" data-vplay="' + esc(sv.id) + '" aria-pressed="' + (voicePlaying === sv.id) + '" aria-label="' + (voicePlaying === sv.id ? "Stop" : "Play") + " a sample of " + esc(sv.name) + '">' + (voicePlaying === sv.id ? "■" : "▶") + "</button>" : "") + "</div>").join("");
+  return '<div class="box"><div class="label">Pick a voice</div>' +
+    '<div class="muted">A few ' + esc(r.tts.engine.replace(/ \(.*\)$/, "")) + " voices to start with. Press ▶ to hear one (samples play from the voice project's website). You can change it any time, and Home Assistant can pick a different voice for each assistant.</div>" +
+    '<div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(260px, 1fr))">' + rows + "</div>" +
+    (S.voicePlayErr ? note("warn", esc(S.voicePlayErr)) : "") + "</div>";
 }
 
 function vVoice() {
@@ -622,7 +650,8 @@ function voiceWhatHappens(r) {
   if (!S.ha.enabled) return "saved; set up once Home Assistant is linked";
   if (r.profile && r.profile.cloud) return "you pick Home Assistant Cloud in Home Assistant's voice settings";
   if (r.problem || !r.stt || !r.tts) return "saved; no engine fits this machine yet";
-  return "installs " + r.stt.engine + " and " + r.tts.engine + ", then makes the assistant \"HEMB voice\" in Home Assistant";
+  const sv = (r.voices || []).find((x) => x.id === r.voice);
+  return "installs " + r.stt.engine + " and " + r.tts.engine + (sv ? " (voice: " + sv.name + ")" : "") + ", then makes the assistant \"HEMB voice\" in Home Assistant";
 }
 
 function voiceSummary() {
@@ -1025,6 +1054,8 @@ document.addEventListener("click", async (ev) => {
   if (d.vwant) { S.voice.want = d.vwant; refreshVoice(); return render(); }
   if (d.vecho) { S.voice.echo = d.vecho; return render(); }
   if (d.vcloud) { S.voice.ha_cloud = d.vcloud; refreshVoice(); return render(); }
+  if (d.vvoice) { S.voice.voice = d.vvoice; if (S.voiceRec) S.voiceRec.voice = d.vvoice; refreshVoice(); return render(); }
+  if (d.vplay) return playVoice(d.vplay);
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
   if (d.pmlib) { S.pmLib = d.pmlib; S.pmShare.on = d.pmlib === "share"; if (d.pmlib === "drive" && !S.pmDrives && S.pmFacts) pmLookDrives(); return render(); }
@@ -1164,6 +1195,7 @@ document.addEventListener("input", (ev) => {
       want: (a.voice && a.voice.want) || "no", devices: (a.voice && a.voice.devices) || [], echo: (a.voice && a.voice.echo) || "",
       link: (a.voice && a.voice.link) || [], ha_cloud: (a.voice && a.voice.ha_cloud) || "", // never assumed: the person answers
       language: (a.voice && a.voice.language) || navigator.language || "en", profile: (a.voice && a.voice.profile) || "",
+      voice: (a.voice && a.voice.voice) || "",
     },
     proxmox: Object.assign({ use: false, url: "", token_id: "", fingerprint: "", secret: "", secret_set: false, grouping: "" }, a.proxmox || {}),
 

@@ -5,6 +5,8 @@ package voice
 
 import (
 	"fmt"
+	"maps"
+	"strings"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
@@ -14,16 +16,20 @@ import (
 // Recommendation is what the wizard shows: the profile, why, the engines it uses, and what else the person
 // may pick instead.
 type Recommendation struct {
-	Profile     catalog.VoiceProfile `json:"profile"`
-	Suggested   string               `json:"suggested"`         // the profile HEMB would pick from the hardware
-	Chosen      bool                 `json:"chosen"`            // the person picked Profile themselves
-	Why         []string             `json:"why"`               // why Suggested fits, in plain words
-	STT         *catalog.VoiceEngine `json:"stt,omitempty"`     // nil for the cloud profile
-	TTS         *catalog.VoiceEngine `json:"tts,omitempty"`     // nil for the cloud profile
-	CloudHelper bool                 `json:"cloud_helper"`      // also set up a second pipeline with a cloud agent for open questions
-	Offered     []string             `json:"offered"`           // profile ids the person may choose
-	Notes       []string             `json:"notes,omitempty"`   // engines skipped and why, things to fix
-	Problem     string               `json:"problem,omitempty"` // no engine fits: the voice step can't go ahead as chosen
+	Profile   catalog.VoiceProfile `json:"profile"`
+	Suggested string               `json:"suggested"`     // the profile HEMB would pick from the hardware
+	Chosen    bool                 `json:"chosen"`        // the person picked Profile themselves
+	Why       []string             `json:"why"`           // why Suggested fits, in plain words
+	STT       *catalog.VoiceEngine `json:"stt,omitempty"` // nil for the cloud profile
+	TTS       *catalog.VoiceEngine `json:"tts,omitempty"` // nil for the cloud profile
+	// Voices: the starter voices the TTS engine offers in the person's language, for the wizard's voice picker
+	// (empty: no picker; the engine's default voice is used). Voice is the one that will be used.
+	Voices      []catalog.StarterVoice `json:"voices,omitempty"`
+	Voice       string                 `json:"voice,omitempty"`
+	CloudHelper bool                   `json:"cloud_helper"`      // also set up a second pipeline with a cloud agent for open questions
+	Offered     []string               `json:"offered"`           // profile ids the person may choose
+	Notes       []string               `json:"notes,omitempty"`   // engines skipped and why, things to fix
+	Problem     string                 `json:"problem,omitempty"` // no engine fits: the voice step can't go ahead as chosen
 }
 
 // HardwareProfile is the profile the machine's hardware suggests, with the reasons.
@@ -99,11 +105,42 @@ func Recommend(cat *catalog.Catalog, sys sysinfo.Info, v *config.Voice) Recommen
 	if note != "" {
 		r.Notes = append(r.Notes, note)
 	}
+	if r.TTS != nil {
+		r.pickVoice(cat, v, lang)
+	}
 	if r.STT == nil || r.TTS == nil {
 		r.Problem = fmt.Sprintf("No engine in the %s profile works on this machine for language %s: pick another profile.", p.Name, lang)
 	}
 	r.CloudHelper = p.FallbackAgent && v != nil && v.Want == "cloud-ok"
 	return r
+}
+
+// pickVoice lists the voice engine's starter voices for the language and uses the person's pick when it is
+// one of them. The engine's vars are copied before the voice is set: they belong to the catalog.
+func (r *Recommendation) pickVoice(cat *catalog.Catalog, v *config.Voice, lang string) {
+	r.Voices = cat.Voice.VoicesFor(r.TTS.Component, lang)
+	r.Voice = r.TTS.Vars["voice"]
+	use := func(id string) {
+		vars := maps.Clone(r.TTS.Vars)
+		if vars == nil {
+			vars = map[string]string{}
+		}
+		vars["voice"] = id
+		r.TTS.Vars, r.Voice = vars, id
+	}
+	if v != nil && v.Voice != "" && v.Voice != r.Voice {
+		for _, sv := range r.Voices {
+			if sv.ID == v.Voice {
+				use(sv.ID)
+				return
+			}
+		}
+		r.Notes = append(r.Notes, fmt.Sprintf("The voice %s isn't offered by %s for language %s, so another is used.", v.Voice, r.TTS.Engine, lang))
+	}
+	// The engine's default voice speaks English: in another language, start with that language's first voice.
+	if base, _, _ := strings.Cut(r.Voice, "_"); len(r.Voices) > 0 && base != v.BaseLang() {
+		use(r.Voices[0].ID)
+	}
 }
 
 // pick is the first engine that is installable now, runs on this machine and speaks lang. The note says what

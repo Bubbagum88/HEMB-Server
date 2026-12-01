@@ -87,5 +87,32 @@
       "agent": "Home Assistant Cloud",
       "fallback_agent": false
     }
+  ],
+  "voices": [
+    {
+      "component": "wyoming-piper",
+      "sample": "https://rhasspy.github.io/piper-samples/samples/{family}/{lang}/{name}/{quality}/speaker_0.mp3",
+      "note": "A starter set of medium-quality Piper voices: the same speed as the default, so every one of them runs on old x86 machines. Piper has many more; any of them can still be set with hemb options wyoming-piper, or picked per assistant in Home Assistant.",
+      "list": [
+        {"id": "en_US-hfc_female-medium", "name": "HFC female", "about": "American English, woman (HEMB's default)"},
+        {"id": "en_US-amy-medium", "name": "Amy", "about": "American English, woman"},
+        {"id": "en_US-lessac-medium", "name": "Lessac", "about": "American English, woman, clear and even"},
+        {"id": "en_US-hfc_male-medium", "name": "HFC male", "about": "American English, man"},
+        {"id": "en_US-ryan-medium", "name": "Ryan", "about": "American English, man"},
+        {"id": "en_US-joe-medium", "name": "Joe", "about": "American English, man"},
+        {"id": "en_GB-alan-medium", "name": "Alan", "about": "British English, man"},
+        {"id": "en_GB-jenny_dioco-medium", "name": "Jenny", "about": "British English, woman"},
+        {"id": "en_GB-northern_english_male-medium", "name": "Northern English male", "about": "British English, man, northern accent"},
+        {"id": "de_DE-thorsten-medium", "name": "Thorsten", "about": "German, man"},
+        {"id": "de_DE-kerstin-medium", "name": "Kerstin", "about": "German, woman"},
+        {"id": "fr_FR-siwis-medium", "name": "Siwis", "about": "French, woman"},
+        {"id": "fr_FR-tom-medium", "name": "Tom", "about": "French, man"},
+        {"id": "es_ES-davefx-medium", "name": "Davefx", "about": "Spanish (Spain), man"},
+        {"id": "es_MX-ald-medium", "name": "Ald", "about": "Spanish (Mexico), man"},
+        {"id": "it_IT-paola-medium", "name": "Paola", "about": "Italian, woman"},
+        {"id": "nl_NL-pim-medium", "name": "Pim", "about": "Dutch, man"},
+        {"id": "nl_BE-nathalie-medium", "name": "Nathalie", "about": "Dutch (Belgium), woman"}
+      ]
+    }
   ]
 }

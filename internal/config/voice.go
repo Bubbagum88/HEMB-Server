@@ -24,6 +24,9 @@ type Voice struct {
 	HACloud  string `json:"ha_cloud,omitempty"`
 	Language string `json:"language,omitempty"` // like "en" or "en-US"; empty: English
 	Profile  string `json:"profile,omitempty"`  // the engine profile the person chose; empty: HEMB's recommendation
+	// Voice is the voice the person picked from the starter list (catalog voice/profiles.json "voices"), like
+	// en_US-lessac-medium; empty: the engine's default. It is used only while the profile's voice engine offers it.
+	Voice string `json:"voice,omitempty"`
 	// Adopted: the person's own Assist pipeline, which HEMB keeps instead of making "HEMB voice" (hemb voice adopt).
 	Adopted *AdoptedPipeline `json:"adopted,omitempty"`
 }
@@ -36,6 +39,7 @@ var (
 	VoiceHACloud = []string{"yes", "no", "unsure"}
 
 	langCode = regexp.MustCompile(`^[a-z]{2,3}([-_][A-Za-z]{2,4})?$`)
+	voiceID  = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,80}$`)
 )
 
 // Lang is the language code to pick engines by: the answer, or "en".
@@ -89,6 +93,9 @@ func (v *Voice) validate() []string {
 	}
 	if v.Language != "" && !langCode.MatchString(v.Language) {
 		errs = append(errs, "voice.language must be a language code like en or en-US (got "+v.Language+")")
+	}
+	if v.Voice != "" && !voiceID.MatchString(v.Voice) {
+		errs = append(errs, "voice.voice must be a voice name like en_US-lessac-medium (got "+v.Voice+")")
 	}
 	if a := v.Adopted; a != nil && (a.Name == "" || a.Agent == "") {
 		errs = append(errs, "voice.adopted needs the pipeline's name and its agent (run hemb voice adopt again)")

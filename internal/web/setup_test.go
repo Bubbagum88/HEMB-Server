@@ -621,6 +621,30 @@ func TestVoiceEnginesInstalled(t *testing.T) {
 	if hass.Use["stt"] != "wyoming-whisper" || hass.Use["tts"] != "wyoming-piper" {
 		t.Fatalf("Home Assistant uses %v", hass.Use)
 	}
+	// German: Piper starts with a German voice, not its English default
+	if p.Vars["voice"] != "de_DE-thorsten-medium" {
+		t.Errorf("Piper voice %q, want the first German starter voice", p.Vars["voice"])
+	}
+
+	// a voice picked on the Voice step is the one Piper is installed with
+	picked := strings.Replace(body, `"language":"de-DE"`, `"language":"de-DE","voice":"de_DE-kerstin-medium"`, 1)
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, picked); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, _ = config.Load(s.ConfigPath)
+	for _, in := range cfg.Components {
+		if in.ID == "wyoming-piper" && in.Vars["voice"] != "de_DE-kerstin-medium" {
+			t.Errorf("picked voice not installed: %v", in.Vars)
+		}
+	}
+	if cfg.Voice.Voice != "de_DE-kerstin-medium" {
+		t.Errorf("picked voice not saved: %+v", cfg.Voice)
+	}
+	// a voice name HEMB can't use is refused
+	bad := strings.Replace(body, `"language":"de-DE"`, `"language":"de-DE","voice":"x\" ; rm"`, 1)
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, bad); w.Code == http.StatusOK {
+		t.Errorf("bad voice name saved")
+	}
 
 	// voice off: the engines leave HEMB's list (nothing is deleted), like an unticked app
 	body = strings.Replace(body, `"want":"local"`, `"want":"no"`, 1)

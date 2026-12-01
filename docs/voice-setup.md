@@ -190,6 +190,11 @@ New wizard step, **Voice**, after Smart home (it needs Home Assistant linked; it
 4. **What language?** Prefilled from the system.
 5. **Recommendation.** "Your server is a *Mini PC* profile: Whisper small, Piper voice *hfc_female*, wake word on the
    speaker." Change link opens the table options.
+   **Pick a voice** (built): a short starter list of the voice engine's voices in the person's language
+   (`voices` in `catalog/voice/profiles.json`: medium Piper voices, which all run on old x86), each with a ▶ button
+   that plays the Piper project's own sample in the browser (HEMB doesn't fetch it, and it needs internet). The pick
+   is saved as `voice.voice` and Piper is installed with it; in a language other than English, the first voice of that
+   language replaces Piper's English default. Kokoro voices join the list when the `kokoro` component exists.
 6. **Review** shows each device's level (Automatic / Guided / Instructions) and the steps the person still has to do.
 
 Then `hemb apply` (steps 1 to 3 are built; 4 to 6 are still to do):
