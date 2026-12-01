@@ -158,6 +158,25 @@ func TestWizardProxmox(t *testing.T) {
 		t.Errorf("unknown platform: %d", w.Code)
 	}
 
+	// the Storage step's shared library: saved for the guests, its login beside the config
+	share := `,"shares":[{"source":"//192.0.2.231/usb","at":"/mnt/media","media":true,"smb_version":"2.0"}],"share_user":"isaac","share_pass":"share-pw-1"`
+	withShare := strings.Replace(body, pm("", ""), pm("", share), 1)
+	if w := post("/api/setup/save", withShare); w.Code != http.StatusOK {
+		t.Fatalf("save with a share: %d %s", w.Code, w.Body.String())
+	}
+	raw, _ = os.ReadFile(s.ConfigPath)
+	if strings.Contains(string(raw), "share-pw-1") || !strings.Contains(string(raw), `"smb_version": "2.0"`) {
+		t.Errorf("hemb.json with a share: %s", raw)
+	}
+	cfg, _ = config.Load(s.ConfigPath)
+	if u, _ := cfg.Secret(cfg.Proxmox.Shares[0].SecretName(), "username"); u != "isaac" {
+		t.Errorf("share login not kept: %q", u)
+	}
+	info = decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))
+	if a := info["answers"].(map[string]any)["proxmox"].(map[string]any); a["share_login_set"] != true || a["share_pass"] != nil {
+		t.Errorf("share answers given back: %v", a)
+	}
+
 	// use without a confirmed certificate is refused
 	if w := post("/api/setup/save", strings.Replace(body, fp, "", 1)); w.Code != http.StatusBadRequest {
 		t.Errorf("no fingerprint: %d", w.Code)

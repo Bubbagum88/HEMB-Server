@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,8 @@ type writeFake struct {
 	mu    sync.Mutex
 	get   map[string]string
 	posts []string // "path form"
+	// errs answers "METHOD path" with an error: "403 message" or "500 message"
+	errs map[string]string
 }
 
 func (w *writeFake) start(t *testing.T) *Client {
@@ -34,6 +37,13 @@ func (w *writeFake) start(t *testing.T) *Client {
 		p := strings.TrimPrefix(r.URL.RequestURI(), "/api2/json")
 		w.mu.Lock()
 		defer w.mu.Unlock()
+		if e, ok := w.errs[r.Method+" "+p]; ok {
+			code, msg, _ := strings.Cut(e, " ")
+			c, _ := strconv.Atoi(code)
+			rw.WriteHeader(c)
+			_, _ = rw.Write([]byte(`{"data":null,"message":"` + msg + `"}`))
+			return
+		}
 		if r.Method != http.MethodGet {
 			_ = r.ParseForm()
 			w.posts = append(w.posts, r.Method+" "+p+" "+r.PostForm.Encode())

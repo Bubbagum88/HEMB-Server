@@ -240,6 +240,40 @@ line, nothing else. If it isn't paired, HEMB says how to pair it from its Consol
 `hemb remove` of a guest HEMB created stops and deletes it only after asking, and backups (if configured) run first
 (later).
 
+## Shares: a NAS or a router's USB drive for the guests
+
+HEMB's guests are unprivileged containers, and those can't mount SMB or NFS themselves (the kernel only lets the
+node mount them). So a share for the apps in guests goes through Proxmox:
+
+1. **Storage on every node**: HEMB adds the share as Proxmox storage (`POST /storage`, type `cifs` or `nfs`, ID
+   from the folder: `/mnt/media` -> `hemb-media`). Every node mounts it at `/mnt/pve/<storage>`, so a guest that
+   moves to another node still finds it. It is added with `content=backup` and `create-subdirs=0` (Proxmox wants
+   a content type; nothing is written there unless someone sends backups to it). A storage with that ID that
+   points somewhere else is an error, never changed.
+2. **File owner**: an unprivileged container's user 1000 is the node's user 101000. SMB storage is mounted with
+   `uid=101000,gid=101000` (the apps' PUID/PGID + 100000), so inside the guests the library belongs to the user
+   the apps run as. NFS keeps the owners the NAS has: give the folder to 101000 there, or squash to it.
+3. **Into the guests**: each guest HEMB made (or only those listed in `guests`) gets
+   `mpN: /mnt/pve/<storage>,mp=/mnt/media` (`ro=1` for a read-only share), then restarts once so it sees it.
+   Proxmox lets only `root@pam` pass a node's folder into a container. With HEMB's usual token that step comes
+   back as a "needs you" with the exact command for the node's Shell (`pct set <id> -mp0 ... && pct reboot <id>`);
+   `hemb proxmox apply` checks it the next time.
+4. **media: true**: those guests' `media_dir` is the share, so the apps there use it as their library.
+
+Set it in the wizard's Storage step (with the cluster: "Keep the library on a shared folder") or with
+`hemb share add //192.168.1.231/usb /mnt/media --proxmox --media [--smb-version 2.0] [--guests hemb-media]`,
+`hemb share login /mnt/media --proxmox` (the login is kept beside the config and given to Proxmox, which keeps it
+in `/etc/pve/priv/storage/`), then `hemb proxmox apply` or the wizard's Install. In `hemb.json`:
+
+```json
+"proxmox": { "shares": [ { "source": "//192.168.1.231/usb", "at": "/mnt/media", "media": true, "smb_version": "2.0" } ] }
+```
+
+To confirm on a real cluster: `create-subdirs` (Proxmox VE 8.0 and later); that a token's bind-mount refusal is
+403 "Only root can pass arbitrary filesystem paths"; that a guest started at boot before the node has mounted the
+storage sees an empty folder until it restarts (if so, HEMB's check should catch it). A router's USB sharing often
+speaks only SMB 2.0, or SMB 1 (which Proxmox doesn't offer: turn on SMB 2 in the router).
+
 ## What stays the same
 
 - HEMB is never in the data path: it calls the Proxmox API to create and check guests, then apps talk to each other.
@@ -256,7 +290,8 @@ line, nothing else. If it isn't paired, HEMB says how to pair it from its Consol
    `hemb proxmox plan|set`; re-derive on node change.
 4. (done) Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
 5. (done) Wizard: what HEMB runs on, connect, node answers, review and change the plan, Install into guests.
-6. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
+6. (done) Shares for guests: Proxmox storage on every node, passed into the guests (above).
+7. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
 
 ## Trying it on a real cluster
 

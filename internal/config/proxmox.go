@@ -3,6 +3,9 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"path"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +28,73 @@ type Proxmox struct {
 	// Guests are the person's changes to the proposed guests, by guest name. Only what they chose is kept;
 	// everything else is worked out again on every plan, from the node the guest is on.
 	Guests map[string]ProxmoxGuest `json:"guests,omitempty"`
+	// Shares are NAS folders (a router's USB stick, a NAS) for the apps in HEMB's guests. Unprivileged containers
+	// can't mount SMB or NFS themselves, so Proxmox mounts each one as storage on every node and HEMB passes that
+	// folder into the guests (docs/proxmox.md, "Shares").
+	Shares []ProxmoxShare `json:"shares,omitempty"`
+}
+
+// ProxmoxShare is one share for guests: where it is (Source, like //192.168.1.231/usb), where the apps see it in
+// each guest (At), and which guests get it.
+type ProxmoxShare struct {
+	Share
+	// Storage is its Proxmox storage ID; every node mounts it at /mnt/pve/<storage>. Empty: made from At
+	// (/mnt/media -> hemb-media).
+	Storage string `json:"storage,omitempty"`
+	// SMBVersion is the SMB protocol version for Proxmox (2.0, 2.1, 3, 3.0, 3.11); empty lets it pick. Old routers'
+	// USB sharing may only speak 2.0, or even 1.0 (which Proxmox doesn't offer: turn on SMB 2 in the router).
+	SMBVersion string `json:"smb_version,omitempty"`
+	// Guests get it; empty means every guest HEMB made.
+	Guests []string `json:"guests,omitempty"`
+	// Media: it is the apps' media library, so those guests' media_dir is At.
+	Media bool `json:"media,omitempty"`
+}
+
+var storageID = regexp.MustCompile(`^[a-z][a-z0-9_.-]{1,30}$`)
+
+// StorageID is Storage, or the ID made from At.
+func (s ProxmoxShare) StorageID() string {
+	if s.Storage != "" {
+		return s.Storage
+	}
+	id := "hemb" + strings.ReplaceAll(path.Clean(s.At), "/", "-")
+	id = strings.ReplaceAll(id, "-mnt-", "-")
+	if len(id) > 31 {
+		id = id[:31]
+	}
+	return strings.ToLower(id)
+}
+
+// SecretName is where its SMB login is kept beside the config.
+func (s ProxmoxShare) SecretName() string { return ShareSecretName("proxmox", s.Share) }
+
+// ForGuest says whether the guest gets this share.
+func (s ProxmoxShare) ForGuest(name string) bool {
+	return len(s.Guests) == 0 || slices.Contains(s.Guests, name)
+}
+
+func (p *Proxmox) validateShares() []string {
+	if p == nil {
+		return nil
+	}
+	var plain []Share
+	var errs []string
+	ids := map[string]bool{}
+	for _, s := range p.Shares {
+		plain = append(plain, s.Share)
+		id := s.StorageID()
+		switch {
+		case !storageID.MatchString(id):
+			errs = append(errs, "proxmox share "+s.Source+": storage must be a Proxmox storage ID like hemb-media (lower case, 2 to 31 letters, digits, - _ .)")
+		case ids[id]:
+			errs = append(errs, "proxmox share "+s.Source+": storage "+id+" is used by two shares")
+		}
+		ids[id] = true
+		if s.SMBVersion != "" && !slices.Contains([]string{"2.0", "2.1", "3", "3.0", "3.11", "default"}, s.SMBVersion) {
+			errs = append(errs, "proxmox share "+s.Source+": smb_version is 2.0, 2.1, 3, 3.0 or 3.11")
+		}
+	}
+	return append(errs, validateShares("proxmox: ", plain)...)
 }
 
 // ProxmoxGuest is what the person changed about one guest in the plan. Zero values mean "let the planner decide".

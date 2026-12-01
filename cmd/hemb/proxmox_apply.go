@@ -75,7 +75,10 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 	}
 	if len(todo) == 0 {
 		fmt.Fprintln(out, "Nothing to make.")
-		return nil
+		if dry {
+			return nil
+		}
+		return ga.shares(&cfg)
 	}
 	var blocked []string
 	for _, g := range todo {
@@ -140,9 +143,38 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 			return err
 		}
 	}
+	if err := ga.shares(&cfg); err != nil {
+		return err
+	}
 	if len(failed) > 0 {
 		return fmt.Errorf("%s not finished: fix what it says and run hemb proxmox apply again (each step checks first)", strings.Join(failed, ", "))
 	}
 	fmt.Fprintln(out, "Next: sudo hemb apply installs the apps in their guests.")
+	return nil
+}
+
+// shares sets up the NAS folders for the guests (hemb share add --proxmox): storage on every node, then the folder
+// in each guest HEMB made.
+func (ga guestApply) shares(cfg *config.Config) error {
+	if cfg.Proxmox == nil || len(cfg.Proxmox.Shares) == 0 {
+		return nil
+	}
+	out := ga.out
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	mk := proxmox.Maker{Client: ga.client, Log: func(guest, msg string) { fmt.Fprintf(out, "%s: %s\n", guest, msg) }}
+	manual, err := mk.Shares(ctx, cfg)
+	if serr := cfg.Save(cfg.Path()); serr != nil && err == nil {
+		err = serr
+	}
+	for _, m := range manual {
+		fmt.Fprintf(out, "needs you  %s\n", m)
+	}
+	if err != nil {
+		return fmt.Errorf("shares: %w", err)
+	}
+	if len(manual) > 0 {
+		fmt.Fprintln(out, "Then run hemb proxmox apply again: it checks that each guest has its folder.")
+	}
 	return nil
 }

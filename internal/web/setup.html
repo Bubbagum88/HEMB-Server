@@ -230,6 +230,7 @@ function presetFit(p) {
 
 function stepBlocked() {
   if (step === AT.Passwords && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
+  if (step === AT.Storage && S.proxmox.use && S.pmShare.on && !/^\/\/[^/\s]+\/\S+$/.test(S.pmShare.source.trim())) return "Write the shared folder like //192.168.1.231/usb";
   if (step === AT.Storage && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
   if (step === AT["Smart home"] && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
   if (step === AT.Voice && S.voice.want !== "no" && !S.voice.ha_cloud) return "Answer the Home Assistant Cloud question to continue";
@@ -359,7 +360,28 @@ function vApps() {
     (S.showMore ? '<div class="apps">' + more.map(appRow).join("") + "</div>" : "") + "</div>";
 }
 
+// With the cluster, the apps' settings stay on each container's own disk; the library can be a shared folder
+// (a NAS, a router's USB drive) that Proxmox mounts on every node and HEMB passes into the containers.
+function vStorageCluster() {
+  const m = S.pmShare;
+  let out = '<div class="step"><div><h1>Storage</h1><p class="lead">The apps keep their settings on their container\'s own disk. Your movies, music, photos and books can live on a shared folder: a NAS, or a USB drive in your router.</p></div>' +
+    '<div class="box"><label class="check"><input type="checkbox" data-toggle="pmshare"' + (m.on ? " checked" : "") + '>Keep the library on a shared folder</label>';
+  if (m.on) {
+    out += '<div class="fields"><label class="f">Shared folder<input type="text" data-field="pmShare.source" value="' + esc(m.source) + '" placeholder="//192.168.1.231/usb" spellcheck="false"><span class="h">Windows sharing (SMB). On a router, its USB sharing page shows the name.</span></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="test-pmshare">' + (S.pmShareTest && S.pmShareTest.busy ? "Testing…" : "Test connection") + "</button></div></div>" +
+      (S.pmShareTest && !S.pmShareTest.busy ? note(S.pmShareTest.ok ? "ok" : "bad", esc(S.pmShareTest.detail)) : "") +
+      '<div class="fields"><label class="f">User name<input type="text" data-field="pmShare.user" value="' + esc(m.user) + '" autocomplete="off" placeholder="' + (S.proxmox.share_login_set ? "Saved: leave empty to keep it" : "Empty if it needs no login") + '"></label>' +
+      '<label class="f">Password<input type="password" data-field="pmShare.pass" value="' + esc(m.pass) + '" autocomplete="new-password"></label>' +
+      '<label class="f">SMB version<select data-pmsmb="1">' + pmOpt("", m.smb_version, "Let Proxmox pick") + ["2.0", "2.1", "3.0", "3.11"].map((v) => pmOpt(v, m.smb_version, v)).join("") +
+      '</select><span class="h">Older routers may only speak 2.0.</span></label></div>' +
+      '<label class="check"><input type="checkbox" data-toggle="pmshare-ro"' + (m.read_only ? " checked" : "") + '>Read-only: the apps can\'t change or delete what\'s there</label>' +
+      note("info", "Proxmox adds it as storage on every node, and HEMB passes it into the containers at <code>/mnt/media</code> as the apps' library. Files the apps write there belong to the apps' user. Passing a folder into a container may need one command as root on the node; if so, Install shows it.");
+  }
+  return out + "</div>" + note("info", "Backups never go on the same drive as the library: you'll pick where next.") + "</div>";
+}
+
 function vStorage() {
+  if (S.proxmox.use) return vStorageCluster();
   const d = info.drive;
   return '<div class="step"><div><h1>Storage</h1><p class="lead">Where your movies, music and photos live on this machine.</p></div>' +
     '<div class="drive"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#18202B" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 14h18M7 17h.01M11 17h.01"></path></svg>' +
@@ -651,7 +673,11 @@ function vGuests() {
 
 function pmBody() { // the Proxmox answers as the server reads them
   const pm = S.proxmox;
-  return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests };
+  const m = S.pmShare, old = (pm.shares || []).find((x) => x.media) || {};
+  const shares = (pm.shares || []).filter((x) => !x.media).concat(m.on ? [Object.assign({}, old, {
+    source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
+  return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests,
+    shares, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "" };
 }
 
 async function pmConnect() {
@@ -711,7 +737,8 @@ function reviewRows() {
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
     ["Server type", preset, AT.Purpose],
     ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
-    ["Storage", S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
+    ["Storage", S.proxmox.use ? (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
+      S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
     ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", AT["Smart home"]],
     ["Voice", voiceSummary(), AT.Voice],
@@ -901,6 +928,12 @@ document.addEventListener("click", async (ev) => {
     }
     case "pm-trust": S.proxmox.url = S.pmCheck.url; S.proxmox.fingerprint = S.pmCheck.fingerprint; S.pmFacts = null; S.pmPlan = null; return render();
     case "pm-connect": return pmConnect();
+    case "test-pmshare": {
+      S.pmShareTest = { busy: true }; render();
+      try { const r = await api("api/setup/test", { kind: "share", to: S.pmShare.source.trim() }); S.pmShareTest = { ok: r.ok, detail: r.ok ? r.host + " answers" : r.detail }; }
+      catch (e) { S.pmShareTest = { ok: false, detail: e.message }; }
+      return render();
+    }
     case "pm-skip": S.proxmox.guests[d.guest] = { skip: true }; return pmReplan();
     case "pm-reset": delete S.proxmox.guests[d.guest]; return pmReplan();
     case "drives": S.drives = (await api("api/setup/drives")).drives; return render();
@@ -945,6 +978,9 @@ document.addEventListener("change", (ev) => {
   if (d.vprofile) { S.voice.profile = ev.target.value === (S.voiceRec || {}).suggested ? "" : ev.target.value; refreshVoice(); return; }
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
   if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
+  if (d.toggle === "pmshare") { S.pmShare.on = ev.target.checked; return render(); }
+  if (d.toggle === "pmshare-ro") { S.pmShare.read_only = ev.target.checked; return render(); }
+  if (d.pmsmb) { S.pmShare.smb_version = ev.target.value; return render(); }
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
   if (d.pmnode) { pmSetNode(d.pmnode, d.pmkey, ev.target.value.trim()); return pmReplan(); }
   if (d.pmguest) { pmSetGuest(d.pmguest, d.pmkey, ev.target.value.trim()); return pmReplan(); }
@@ -960,6 +996,7 @@ document.addEventListener("input", (ev) => {
     if (d.field === "voice.language") refreshVoice();
     if (d.field.startsWith("ha.")) { S.haTest = null; if (d.field === "ha.url") S.haFind = null; }
     if (d.field === "proxmox.url" && S.pmCheck) S.pmCheck = null;
+    if (d.field === "pmShare.source") S.pmShareTest = null;
     // only the footer depends on typing; re-render it without losing the caret
     const b = stepBlocked();
     const msg = document.querySelector("footer .msg"), next = document.querySelector('[data-action="next"]');
@@ -991,6 +1028,8 @@ document.addEventListener("input", (ev) => {
   };
   // an install already running (page reopened): show it
   S.proxmox.nodes = S.proxmox.nodes || {}; S.proxmox.guests = S.proxmox.guests || {};
+  const ms = (S.proxmox.shares || []).find((x) => x.media);
+  S.pmShare = { on: !!ms, source: ms ? ms.source : "", user: "", pass: "", smb_version: ms ? ms.smb_version || "" : "", read_only: ms ? !!ms.read_only : false };
   S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";
   if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it
   if (!a.proxmox && S.platform === "proxmox" && !info.configured) S.proxmox.use = true;
