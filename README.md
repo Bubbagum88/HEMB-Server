@@ -71,6 +71,10 @@ starts `hemb setup`. Running it again updates HEMB and keeps the settings. While
 link needs a GitHub token: see [docs/releasing.md](docs/releasing.md#installing-from-a-private-repository). Windows
 and Mac: download `hemb-windows-amd64.exe` or `hemb-macos-arm64` from the Releases page.
 
+Installing by hand, step by step with every command (a Debian or Ubuntu box, a Raspberry Pi, a VM, a Proxmox VE
+container, building from source before a release exists, starting at boot, updating):
+[docs/install-by-hand.md](docs/install-by-hand.md).
+
 ## The web page
 
 `hemb serve` opens on a **setup wizard** the first time (what the machine is, a starting point, apps with their
