@@ -2,7 +2,9 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"strings"
 
@@ -27,10 +29,14 @@ var agentInstaller = func(cfg config.Config, host string) (interface {
 // installRemote installs an app on another machine through that machine's agent. The agent runs the same install
 // steps there; the app's secrets are made here first (this config stays the one place they live) and any key the
 // program makes during setup comes back to be kept here too, so the links HEMB makes from this machine can use it.
-func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine.Node, emit func(StepResult)) {
+func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine.Node, emit func(StepResult), down map[string]string) {
 	host := n.Instance.Host
 	m, _ := p.Cfg.MachineFor(host)
 	where := "on " + m.Label(host)
+	if why, ok := down[strings.ToLower(host)]; ok { // found off earlier in this apply: don't wait for it again
+		emit(StepResult{n.Component.ID, where, waitsFor(m, host, why)})
+		return
+	}
 	if !r.DryRun {
 		for _, msg := range ensureSecrets(p.Cfg, n.Component) {
 			emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
@@ -46,6 +52,11 @@ func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engi
 	saved, err := c.Install(ctx, req, func(st agent.Step) {
 		emit(StepResult{st.Component, where + ": " + st.Label, st.Outcome})
 	})
+	if err != nil && unreachable(err) && !r.DryRun {
+		down[strings.ToLower(host)] = err.Error()
+		emit(StepResult{n.Component.ID, where, waitsFor(m, host, err.Error())})
+		return
+	}
 	if err != nil {
 		emit(StepResult{n.Component.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
 		return
@@ -165,4 +176,22 @@ func InstallOne(ctx context.Context, p *engine.Plan, r *verbs.Runner, id string,
 		installNode(ctx, p, r, n, emit)
 	}
 	return secretsOf(p.Cfg, n.Component), nil
+}
+
+// unreachable: the machine didn't answer at all (off, no network, its agent not running), as opposed to an
+// answer that refused or failed the install.
+func unreachable(err error) bool {
+	var op *net.OpError
+	var ne net.Error
+	return errors.As(err, &op) || (errors.As(err, &ne) && ne.Timeout())
+}
+
+// waitsFor is the step for an app whose machine is off: it waits, it hasn't failed. Running apply again (or the
+// dashboard's Finish it) installs it once the machine is back.
+func waitsFor(m config.Machine, host, why string) verbs.Outcome {
+	text := m.Label(host) + " doesn't answer, so its apps wait. When it's back, run apply again (or press Finish it on the dashboard)."
+	if m.PowerOn != "" {
+		text = m.Label(host) + " doesn't answer, so its apps wait. To turn it on: " + m.PowerOn + ". Then run apply again."
+	}
+	return verbs.Outcome{Status: verbs.Manual, Detail: "waits: " + why, Text: text}
 }

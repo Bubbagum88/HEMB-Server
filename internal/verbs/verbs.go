@@ -210,8 +210,12 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		} else {
 			_ = os.Remove(envPath)
 		}
-		if out, err := r.Exec(ctx, "docker", args...); err != nil {
-			return Outcome{Status: Failed, Detail: "docker compose: " + lastLine(string(out))}
+		if out, tries, err := r.composeUp(ctx, args); err != nil {
+			d := "docker compose: " + lastLine(string(out))
+			if tries > 1 {
+				d += fmt.Sprintf(" (tried %d times)", tries)
+			}
+			return Outcome{Status: Failed, Detail: d}
 		}
 		return Outcome{Status: Done, Detail: "running (" + strings.Join(files, " + ") + ")" + logsNote}
 
@@ -569,4 +573,38 @@ func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Out
 		return Outcome{Status: Done, Detail: fmt.Sprintf("already shared with Assist: %d %s entities", len(ids), kinds)}
 	}
 	return Outcome{Status: Done, Detail: "shared with Assist: " + strings.Join(changed, ", ")}
+}
+
+// ComposeRetry is how long to wait before each new try of a docker compose up that failed on the way (the network
+// blinked during an image pull, the registry was busy, DNS wasn't up yet after a power cut). Tests make it short.
+var ComposeRetry = []time.Duration{15 * time.Second, 45 * time.Second}
+
+// passing: the words Docker uses when a pull or a start failed for a reason that may be gone a minute later.
+var passing = []string{"TLS handshake timeout", "i/o timeout", "connection reset by peer", "connection refused",
+	"toomanyrequests", "net/http: request canceled", "unexpected EOF", "Temporary failure in name resolution",
+	"no such host", "502 Bad Gateway", "503 Service Unavailable", "504 Gateway", "context deadline exceeded"}
+
+// composeUp runs docker compose up, trying again when it failed for a passing reason. Running it again is safe:
+// Compose keeps what is already up and makes the rest.
+func (r *Runner) composeUp(ctx context.Context, args []string) (out []byte, tries int, err error) {
+	for tries = 1; ; tries++ {
+		out, err = r.Exec(ctx, "docker", args...)
+		if err == nil || tries > len(ComposeRetry) || !isPassing(string(out)) {
+			return out, tries, err
+		}
+		select {
+		case <-ctx.Done():
+			return out, tries, err
+		case <-time.After(ComposeRetry[tries-1]):
+		}
+	}
+}
+
+func isPassing(out string) bool {
+	for _, p := range passing {
+		if strings.Contains(out, p) {
+			return true
+		}
+	}
+	return false
 }

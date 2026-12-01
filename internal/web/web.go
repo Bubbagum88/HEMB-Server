@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -89,7 +90,7 @@ func (s *Server) check(ctx context.Context) {
 		return
 	}
 	rep := ops.Check(ctx, p, s.Runner)
-	s.noteRestart(p.Cfg, rep)
+	s.noteRestart(ctx, p.Cfg, rep)
 	s.mu.Lock()
 	prev := s.report
 	s.report, s.plan = &rep, p
@@ -114,13 +115,27 @@ func (s *Server) check(ctx context.Context) {
 
 // noteRestart writes down when this machine started again (a power cut or a reboot) and, once the apps have had
 // time to start, whether everything came back by itself.
-func (s *Server) noteRestart(cfg config.Config, rep ops.Report) {
+func (s *Server) noteRestart(ctx context.Context, cfg config.Config, rep ops.Report) {
 	rec, restarted, pending := ops.NoteBoot(cfg)
 	if restarted {
 		events.Add("info", "this machine started again (after a power cut or a restart): checking that everything comes back")
 	}
 	if !pending || (rep.Recovery != nil && rep.Recovery.Settling) {
 		return
+	}
+	// containers the power cut caught before their first start: nothing else would ever start them
+	s.apply.mu.Lock()
+	jobRunning := s.apply.Running
+	s.apply.mu.Unlock()
+	if s.Runner != nil && !jobRunning {
+		lock, err := changelock.Acquire(s.lockPath(), "starting containers after a restart")
+		if changelock.IsBusy(err) {
+			return // a terminal job is changing things: it starts them, and this boot's summary waits for the next check
+		}
+		defer lock.Release()
+		if started := ops.StartNeverStarted(ctx, rep, s.Runner); len(started) > 0 {
+			events.Add("done", "after the restart, started "+strings.Join(started, ", ")+": they were made but never started (the power went during their first start)")
+		}
 	}
 	if notBack := ops.NotBack(rep); len(notBack) > 0 {
 		events.Add("broken", "after the restart, still not back: "+strings.Join(notBack, ", "))
