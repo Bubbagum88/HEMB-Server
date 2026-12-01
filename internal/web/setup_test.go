@@ -663,3 +663,29 @@ func TestSetupTurnsOffWhatDoesNotFit(t *testing.T) {
 		t.Errorf("machine learning chosen on a Core 2 should block: %+v", a)
 	}
 }
+
+// "Not yet: I'll install it later" on the Smart home step: saved, nothing checked, given back to the page.
+func TestWizardHALater(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	body := `{"situation":"fresh","apps":["jellyfin"],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","ha":{"enabled":false,"later":true,"url":""}}`
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil || !cfg.HA.Later {
+		t.Fatalf("%+v %v", cfg.HA, err)
+	}
+	info := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))
+	if a := info["answers"].(map[string]any)["ha"].(map[string]any); a["later"] != true || a["enabled"] != false {
+		t.Errorf("answers: %v", a)
+	}
+	// linking it later clears the mark
+	body = strings.Replace(body, `"enabled":false,"later":true,"url":""`, `"enabled":true,"later":false,"url":"http://192.0.2.53:8123"`, 1)
+	if w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, body); w.Code != http.StatusOK {
+		t.Fatalf("save linked: %d %s", w.Code, w.Body.String())
+	}
+	if cfg, _ := config.Load(s.ConfigPath); cfg.HA.Later || cfg.HA.URL != "http://192.0.2.53:8123" {
+		t.Errorf("linked: %+v", cfg.HA)
+	}
+}

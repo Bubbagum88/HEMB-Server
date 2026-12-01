@@ -43,7 +43,9 @@ type GuestPlan struct {
 	Gateway   string
 	Features  []string // LXC features: Docker inside an unprivileged container needs nesting and keyctl
 
-	minCores int // the most cores an app here says it needs (catalog requires.cores); more is only nice to have
+	minCores  int // the most cores an app here says it needs (catalog requires.cores); more is only nice to have
+	minRAMMB  int // its apps' everyday use and the system, without room for peaks: the least it can run with
+	wantRAMMB int // the size it would like, when it got less (the node had no more free)
 
 	Why      []string  // reasons for the choices, in plain words
 	Problems []Finding // what is wrong (Block) or unwise (Warn) about it
@@ -196,15 +198,43 @@ func MakePlan(in Input) Plan {
 		maxVotes = max(maxVotes, n.Votes)
 	}
 	used := usedAddresses(in.Overrides)
+	x86v2Of := func(g *GuestPlan) bool {
+		for _, id := range g.Apps {
+			if known[id].Req.X86V2 {
+				return true
+			}
+		}
+		return false
+	}
+	// a guest that fits nowhere at the size it would like, but would at its apps' everyday size, is placed at that
+	// size in its turn, and gets as much more as is left once the others are placed (never an unplaceable plan
+	// when a smaller one works)
+	var later []*GuestPlan
 	for i := range guests {
 		g := &guests[i]
-		x86v2 := false
-		for _, id := range g.Apps {
-			x86v2 = x86v2 || known[id].Req.X86V2
+		if in.Overrides[g.Name].Node == "" && in.Overrides[g.Name].RAMMB == 0 && g.minRAMMB < g.RAMMB &&
+			!fitsAt(g, g.RAMMB, in, p.Rules, budget, x86v2Of(g)) && fitsAt(g, g.minRAMMB, in, p.Rules, budget, x86v2Of(g)) {
+			g.wantRAMMB, g.RAMMB = g.RAMMB, g.minRAMMB
+			later = append(later, g)
 		}
-		place(g, in, p.Rules, budget, maxVotes, x86v2, bigData[purposeOf[g.Name]])
+		place(g, in, p.Rules, budget, maxVotes, x86v2Of(g), bigData[purposeOf[g.Name]])
 		if g.Node != "" {
 			budget[g.Node] -= g.RAMMB
+		}
+	}
+	for _, g := range later {
+		if g.Node == "" {
+			continue
+		}
+		extra := min(max(budget[g.Node], 0)/ramRoundMB*ramRoundMB, g.wantRAMMB-g.RAMMB)
+		g.RAMMB += extra
+		budget[g.Node] -= extra
+		g.Why = append(g.Why, fmt.Sprintf("%d MB RAM, not %d: that is what %s has free beside the other guests", g.RAMMB, g.wantRAMMB, g.Node))
+		g.Problems = append(g.Problems, Finding{Level: Warn, Node: g.Node, Rule: "shrunk", Text: fmt.Sprintf("it gets %d MB instead of the %d MB it would like, because that's what %s has free. Its apps fit for everyday use, but may be stopped when they peak (a transcode, a library scan). More memory in %s, or fewer apps on it, fixes this", g.RAMMB, g.wantRAMMB, g.Node, g.Node)})
+	}
+	for i := range guests {
+		g := &guests[i]
+		if g.Node != "" {
 			derive(g, in, p.Rules, used)
 		}
 		notes(g, known)
@@ -257,6 +287,7 @@ func sizeGuest(name string, apps []App, big bool) GuestPlan {
 	// can take of that peak for a moment
 	peak := max(extraPeak-g.SwapMB, 0)
 	g.RAMMB = roundUp(ram+peak+base, ramRoundMB)
+	g.minRAMMB = roundUp(ram+base, ramRoundMB)
 	if heavy {
 		cores = max(cores, 4)
 	}
@@ -313,6 +344,18 @@ func applyChoices(g *GuestPlan, o config.ProxmoxGuest, apps []App) {
 	if len(o.Apps) > 0 {
 		set("apps")
 	}
+}
+
+// fitsAt says whether some node could take the guest at that much RAM.
+func fitsAt(g *GuestPlan, ramMB int, in Input, r Rules, budget map[string]int, x86v2 bool) bool {
+	t := *g
+	t.RAMMB = ramMB
+	for i, n := range in.Facts.Nodes {
+		if len(cannot(&t, n, r.Nodes[i], budget[n.Name], x86v2)) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // cannot says why a guest can't go on a node at all; empty when it can.

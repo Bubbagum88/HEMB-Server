@@ -430,11 +430,16 @@ function vNodeDrives() {
       '<label class="check"><input type="checkbox" data-toggle="pmdrive-ok"' + (d.confirm ? " checked" : "") + ">" +
       (d.mounted ? "Use it where it is mounted on " + esc(d.node) + " (" + esc(d.mounted) + ")" : "Mount it on " + esc(d.node) + " for the apps (it stays mounted after a restart)") +
       ". HEMB never formats it.</label>" +
-      note("info", "Only containers on " + esc(d.node) + " can use a drive plugged into it. On the Guests step, put the media apps' container on " + esc(d.node) + ".") +
-      vDriveShare(d);
+      vDriveShare(d) +
+      (pmDriveShared(d) ? (pmOtherNodes(d).length ? note("info", "Containers on " + esc(pmOtherNodes(d).join(" and ")) + " get the drive through the network share, so the media apps can go on any node.") : "") :
+        note("info", "Only containers on " + esc(d.node) + " can use a drive plugged into it, unless you share it on your network below. Otherwise, on the Guests step, put the media apps' container on " + esc(d.node) + "."));
   }
   return out + "</div>";
 }
+
+// The drive is shared on the network (made by hand, or asked for here): containers on other nodes get it through that.
+function pmDriveShared(d) { return !!pmDriveShareFields(d).share; }
+function pmOtherNodes(d) { return ((S.pmFacts || {}).nodes || []).map((n) => n.name).filter((n) => n !== d.node); }
 
 // The node's Samba shares, and the one that already shares this drive's folder (made by hand: kept as it is).
 function pmNodeOf(node) { return (S.pmDrives || []).find((x) => x.node === node) || {}; }
@@ -450,7 +455,13 @@ function pmDriveName(d) { // as config.ProxmoxDrive.Name
 // Sharing the drive on the home network from its node (Samba): one login the person sets, the node's network only.
 function vDriveShare(d) {
   const addr = pmNodeOf(d.node).addr || d.node, ex = pmExistingShare(d);
-  if (ex) return note("ok", "It is already shared on your network as <code>\\\\" + esc(addr) + "\\" + esc(ex.name) + "</code>" + (ex.valid_users ? " (login " + esc(ex.valid_users) + ")" : "") + ". HEMB keeps that share as it is.");
+  if (ex) {
+    const user = (ex.valid_users || "").split(/[ ,]+/)[0];
+    return note("ok", "It is already shared on your network as <code>\\\\" + esc(addr) + "\\" + esc(ex.name) + "</code>" + (ex.valid_users ? " (login " + esc(ex.valid_users) + ")" : "") + ". HEMB keeps that share as it is.") +
+      (pmOtherNodes(d).length && user ? '<label class="f">Password of the login ' + esc(user) + '<input type="password" data-field="pmDrive.share_pass" value="' + esc(d.share_pass || "") + '" autocomplete="new-password" placeholder="' +
+        (S.proxmox.drive_share_set ? "Saved: leave empty to keep it" : "So containers on " + esc(pmOtherNodes(d).join(" and ")) + " can use the share") + '">' +
+        '<span class="h">HEMB doesn\'t change it; Proxmox uses it to mount the share on ' + esc(pmOtherNodes(d).join(" and ")) + ". HEMB keeps it only on this machine.</span></label>" : "");
+  }
   let out = '<label class="check"><input type="checkbox" data-toggle="pmdrive-share"' + (d.share_on ? " checked" : "") + ">Also share it on your home network from " + esc(d.node) +
     ", so computers and phones at home can open it</label>";
   if (!d.share_on) return out;
@@ -503,13 +514,20 @@ function vBackups() {
     '<div class="muted">The schedule above is what the Backrest step suggests; you confirm it there.</div>') + "</div>";
 }
 
+const HA_MODES = [
+  ["link", "Link the one I have", "Home Assistant already runs on your network"],
+  ["later", "Not yet: I'll install it later", "Nothing to check now; link it when it runs"],
+  ["none", "No Home Assistant", "The apps work without it"]];
+function haMode() { return S.ha.enabled ? "link" : S.ha.later ? "later" : "none"; }
+
 function vSmart() {
   const h = S.ha;
   const t = S.haTest;
   return '<div class="step"><div><h1>Smart home</h1><p class="lead">Link Home Assistant so HEMB can connect your apps to it (for example system sensors from Glances) and check those links.</p></div>' +
-    '<label class="check"><input type="checkbox" data-toggle="ha"' + (h.enabled ? " checked" : "") + ">Link to Home Assistant</label>" +
+    '<div class="cards">' + HA_MODES.map(([id, n, w]) => '<button type="button" class="card small" data-hamode="' + id + '" aria-pressed="' + (haMode() === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>" +
+    (h.later && !h.enabled ? note("info", "HEMB keeps your voice and smart home answers and connects everything once Home Assistant is running: come back to this step and pick \"Link the one I have\".") : "") +
     (!h.enabled ? "" :
-    '<div class="box"><div class="fields"><label class="f">Home Assistant address<input type="text" data-field="ha.url" value="' + esc(h.url) + '" spellcheck="false"></label>' +
+    '<div class="box"><div class="fields"><label class="f">Home Assistant address<input type="text" data-field="ha.url" value="' + esc(h.url) + '" spellcheck="false" placeholder="http://homeassistant.local:8123"></label>' +
     '<div style="align-self:end"><button type="button" class="btn" data-action="find-ha">Find my Home Assistant</button></div></div>' +
     (S.haFind ? (S.haFind.busy ? '<div class="muted">Looking…</div>' : S.haFind.ok ? note("ok", "Found it at " + esc(S.haFind.host)) : note("bad", esc(S.haFind.detail))) : "") +
     '<label class="f">Long-lived access token<input type="password" data-field="ha.token" value="' + esc(h.token) + '" autocomplete="off" placeholder="' + (info.ha_token_set ? "Saved on this machine: leave empty to keep it" : "Paste the token") + '">' +
@@ -743,7 +761,7 @@ function vGuests() {
   const pm = S.proxmox, p = S.pmPlan;
   let out = '<div class="step"><div><h1>Guests on the cluster</h1><p class="lead">HEMB groups the apps into containers and picks a node for each from what Proxmox reports and your answers. Change anything; the plan is checked again at once.</p></div>' +
     (S.pmError ? note("bad", esc(S.pmError)) : "") +
-    (S.pmLib === "drive" && S.pmDrive.uuid && p && p.guests.some((g) => g.node !== S.pmDrive.node) ? note("info", "The library drive is plugged into " + esc(S.pmDrive.node) + ": only containers there get it. Put the media apps' container on " + esc(S.pmDrive.node) + ".") : "") +
+    (S.pmLib === "drive" && S.pmDrive.uuid && !pmDriveShared(S.pmDrive) && p && p.guests.some((g) => g.node !== S.pmDrive.node) ? note("info", "The library drive is plugged into " + esc(S.pmDrive.node) + ": only containers there get it. Put the media apps' container on " + esc(S.pmDrive.node) + ".") : "") +
     (S.pmFacts && !S.pmFacts.can_create ? note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then go back to Where and press Read it again.") : "");
   out += '<div class="box"><div class="row"><div class="label" style="flex:1">The plan</div>' +
     '<label class="row">Group apps<select data-pmgrouping="1">' + pmOpt("", pm.grouping, "by purpose") + pmOpt("one", pm.grouping, "all in one guest") + pmOpt("each", pm.grouping, "one guest per app") + "</select></label></div>" +
@@ -779,7 +797,7 @@ function pmBody() { // the Proxmox answers as the server reads them
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
   return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests,
     shares, drives, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
-    drive_share_pass: S.pmLib === "drive" && dr.share_on && !pmExistingShare(dr) ? dr.share_pass || "" : "" };
+    drive_share_pass: S.pmLib === "drive" && (dr.share_on || pmExistingShare(dr)) ? dr.share_pass || "" : "" };
 }
 
 // The drive's network share as the config keeps it: the one already there, the one asked for, or none.
@@ -853,11 +871,11 @@ function reviewRows() {
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
     ["Server type", preset, AT.Purpose],
     ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
-    ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers there" +
+    ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers " + (pmDriveShared(S.pmDrive) && pmOtherNodes(S.pmDrive).length ? "on every node (on " + pmOtherNodes(S.pmDrive).join(" and ") + " through the share)" : "there") +
       (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
       S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
-    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", AT["Smart home"]],
+    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : S.ha.later ? "Home Assistant later: link it on this step once it runs" : "No Home Assistant", AT["Smart home"]],
     ["Voice", voiceSummary(), AT.Voice],
     ["Passwords", (b.enabled ? (info.backup_password_set ? "Backup password already saved" : S.pwSaved ? "Backup password saved" : "Backup password NOT saved yet") : "No backup password") +
       (missing.length ? " · still needed: " + missing.join(", ") : ""), AT.Passwords],
@@ -976,7 +994,7 @@ async function save() {
   const body = {
     situation: S.situation, platform: S.platform, platform_detail: S.platform_detail.trim(), apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
     backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include },
-    ha: { enabled: S.ha.enabled, url: S.ha.url.trim(), token: S.ha.token.trim() },
+    ha: { enabled: S.ha.enabled, later: !S.ha.enabled && !!S.ha.later, url: S.ha.url.trim(), token: S.ha.token.trim() },
     backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
     secrets: S.secrets,
     voice: voiceBody(),
@@ -1027,6 +1045,7 @@ document.addEventListener("click", async (ev) => {
   if (d.vcloud) { S.voice.ha_cloud = d.vcloud; refreshVoice(); return render(); }
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
+  if (d.hamode) { S.ha.enabled = d.hamode === "link"; S.ha.later = d.hamode === "later"; S.haFind = null; S.haTest = null; return render(); }
   if (d.pmlib) { S.pmLib = d.pmlib; S.pmShare.on = d.pmlib === "share"; if (d.pmlib === "drive" && !S.pmDrives && S.pmFacts) pmLookDrives(); return render(); }
   if (d.pmdrive) {
     const [node, uuid] = d.pmdrive.split("|");
@@ -1087,7 +1106,9 @@ document.addEventListener("click", async (ev) => {
     }
     case "find-ha": {
       S.haFind = { busy: true }; render();
-      try { const r = await api("api/setup/test", { kind: "ha", to: S.ha.url }); S.haFind = { ok: r.ok, host: r.host + ":" + r.port, detail: r.ok ? "" : "Nothing answered at " + S.ha.url + ": " + r.detail + ". Check the address in Home Assistant under Settings, System, Network." }; }
+      const to = S.ha.url.trim() || "http://homeassistant.local:8123";
+      try { const r = await api("api/setup/test", { kind: "ha", to }); S.haFind = { ok: r.ok, host: r.host + ":" + r.port, detail: r.ok ? "" : "Nothing answered at " + to + ": " + r.detail + ". If Home Assistant isn't installed yet, pick \"Not yet\" above; otherwise check its address in Home Assistant under Settings, System, Network." };
+        if (r.ok && !S.ha.url.trim()) S.ha.url = to; }
       catch (e) { S.haFind = { ok: false, detail: e.message }; }
       return render();
     }
@@ -1159,7 +1180,7 @@ document.addEventListener("input", (ev) => {
     situation: a.situation || "fresh", preset: match ? match.id : "custom", apps,
     data_dir: a.data_dir, media_dir: a.media_dir,
     backups: { enabled: a.backups.enabled, target: a.backups.target || "share", location: a.backups.location || "", include: a.backups.include || [] },
-    ha: { enabled: !!a.ha.enabled, url: a.ha.url || "http://homeassistant.local:8123", token: "" },
+    ha: { enabled: !!a.ha.enabled, later: !a.ha.enabled && (!!a.ha.later || !info.configured), url: a.ha.url || "", token: "" },
     voice: {
       want: (a.voice && a.voice.want) || "no", devices: (a.voice && a.voice.devices) || [], echo: (a.voice && a.voice.echo) || "",
       link: (a.voice && a.voice.link) || [], ha_cloud: (a.voice && a.voice.ha_cloud) || "", // never assumed: the person answers

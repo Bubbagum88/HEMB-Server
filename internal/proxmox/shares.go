@@ -46,6 +46,9 @@ func StorageForm(s config.ProxmoxShare, puid, pgid int, user, pass string) url.V
 		f.Set("server", s.Server())
 		f.Set("export", "/"+export)
 	}
+	if len(s.Nodes) > 0 {
+		f.Set("nodes", strings.Join(s.Nodes, ","))
+	}
 	if s.ReadOnly {
 		opts = append(opts, "ro")
 	}
@@ -163,6 +166,15 @@ func (mk Maker) Shares(ctx context.Context, cfg *config.Config) (manual []string
 	if cfg.Proxmox == nil || len(cfg.Proxmox.Shares) == 0 {
 		return nil, nil
 	}
+	return mk.sharesFor(ctx, cfg, cfg.Proxmox.Shares, func(s config.ProxmoxShare) (string, string) {
+		user, _ := cfg.Secret(s.SecretName(), "username")
+		pass, _ := cfg.Secret(s.SecretName(), "password")
+		return user, pass
+	})
+}
+
+// sharesFor sets up these shares (login gives each one's SMB login).
+func (mk Maker) sharesFor(ctx context.Context, cfg *config.Config, shares []config.ProxmoxShare, login func(config.ProxmoxShare) (string, string)) (manual []string, err error) {
 	puid, pgid := cfg.PUID, cfg.PGID
 	if puid == 0 {
 		puid = 1000
@@ -170,9 +182,8 @@ func (mk Maker) Shares(ctx context.Context, cfg *config.Config) (manual []string
 	if pgid == 0 {
 		pgid = 1000
 	}
-	for _, s := range cfg.Proxmox.Shares {
-		user, _ := cfg.Secret(s.SecretName(), "username")
-		pass, _ := cfg.Secret(s.SecretName(), "password")
+	for _, s := range shares {
+		user, pass := login(s)
 		made, err := mk.Client.EnsureStorage(ctx, s, puid, pgid, user, pass)
 		if err != nil {
 			return manual, err
@@ -205,7 +216,7 @@ func (mk Maker) Shares(ctx context.Context, cfg *config.Config) (manual []string
 			continue // not made yet, or gone: nothing to pass in
 		}
 		restart := false
-		for _, s := range cfg.Proxmox.Shares {
+		for _, s := range shares {
 			if !s.ForGuest(g.Name) {
 				continue
 			}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
@@ -149,7 +150,10 @@ func (mk Maker) Drives(ctx context.Context, cfg *config.Config) (manual []string
 		hosts = append(hosts, h)
 	}
 	sort.Strings(hosts)
+	var via []config.ProxmoxShare // drives shared from their node, for guests on the other nodes
+	login := map[string][2]string{}
 	for _, d := range cfg.Proxmox.Drives {
+		var away []string // guests on other nodes that get it
 		ag, err := mk.nodeAgent(*cfg, d.Node)
 		if err != nil {
 			manual = append(manual, d.Node+": "+err.Error())
@@ -176,6 +180,9 @@ func (mk Maker) Drives(ctx context.Context, cfg *config.Config) (manual []string
 			switch {
 			case g == nil:
 				continue
+			case g.Node != d.Node && d.Share != "":
+				away = append(away, g.Name) // through the network share, below
+				continue
 			case g.Node != d.Node:
 				if len(d.Guests) > 0 { // asked for by name: say why it can't be done
 					manual = append(manual, fmt.Sprintf("%s: it is on %s and the drive %s is plugged into %s; move the guest to %s (the Guests step) to give it the drive", g.Name, g.Node, d.Label, d.Node, d.Node))
@@ -201,6 +208,31 @@ func (mk Maker) Drives(ctx context.Context, cfg *config.Config) (manual []string
 				return manual, fmt.Errorf("sharing %s on the network from %s: %w", d.Label, d.Node, err)
 			}
 			mk.log(d.Node, msg)
+		}
+		if len(away) == 0 {
+			continue
+		}
+		pass, _ := cfg.Secret(d.ShareSecret(), "password")
+		if pass == "" {
+			manual = append(manual, fmt.Sprintf("%s: on another node than %s, so they get it through its network share \\\\%s\\%s; give HEMB the password of the login %s on the Storage step", strings.Join(away, ", "), d.Label, NodeHost(*cfg, d.Node), d.Share, d.ShareUser))
+			continue
+		}
+		var others []string
+		for _, n := range f.Nodes {
+			if n.Name != d.Node {
+				others = append(others, n.Name)
+			}
+		}
+		v := d.ViaShare(NodeHost(*cfg, d.Node), others, away)
+		via = append(via, v)
+		login[v.StorageID()] = [2]string{d.ShareUser, pass}
+		mk.log(d.Node, fmt.Sprintf("%s gets %s through the network share (Proxmox mounts it on %s)", strings.Join(away, ", "), d.Label, strings.Join(others, ", ")))
+	}
+	if len(via) > 0 {
+		m, err := mk.sharesFor(ctx, cfg, via, func(s config.ProxmoxShare) (string, string) { l := login[s.StorageID()]; return l[0], l[1] })
+		manual = append(manual, m...)
+		if err != nil {
+			return manual, err
 		}
 	}
 	return manual, nil

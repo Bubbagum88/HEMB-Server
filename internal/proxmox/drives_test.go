@@ -112,11 +112,29 @@ func TestMakerDrives(t *testing.T) {
 	ag.calls = nil
 	card.Share, card.ShareUser = "media", "family"
 	cfg.Proxmox.Drives = []config.ProxmoxDrive{card}
+	// hemb-home is on pve2: without the login's password it can't get the drive through the share, and says so
+	if manual, err := mk.Drives(context.Background(), &cfg); err != nil || len(manual) != 1 || !strings.Contains(manual[0], "hemb-home: on another node") || !strings.Contains(manual[0], "password of the login family") {
+		t.Fatalf("%v %v", manual, err)
+	}
+	ag.calls = nil
 	if err := cfg.SetSecret(card.ShareSecret(), "password", "pw-5678"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mk.Drives(context.Background(), &cfg); err != nil {
-		t.Fatal(err)
+	w.errs = map[string]string{"GET /storage/hemb-pve1-media": "404 storage 'hemb-pve1-media' does not exist"}
+	w.get["/nodes/pve2/lxc/202/config"] = `{}`
+	if manual, err := mk.Drives(context.Background(), &cfg); err != nil || len(manual) != 0 {
+		t.Fatalf("%v %v", manual, err)
+	}
+	// with it, Proxmox mounts the share on the other node only, and hemb-home gets it there like any share
+	posts := strings.Join(w.posts, "\n")
+	for _, want := range []string{"POST /storage ", "nodes=pve2", "server=192.0.2.50", "share=media", "storage=hemb-pve1-media", "username=family",
+		"PUT /nodes/pve2/lxc/202/config mp0=%2Fmnt%2Fpve%2Fhemb-pve1-media%2Cmp%3D%2Fmnt%2Fmedia"} {
+		if !strings.Contains(posts, want) {
+			t.Errorf("no %s in\n%s", want, posts)
+		}
+	}
+	if cfg.Machines["192.0.2.62"].MediaDir != "/mnt/media" {
+		t.Errorf("hemb-home's media_dir: %+v", cfg.Machines["192.0.2.62"])
 	}
 	want := `share {"name":"media","path":"/mnt/usb","user":"family","password":"pw-5678","gid":101000,"addr":"192.0.2.50","note":"MEDIA"}`
 	if got := strings.Join(ag.calls, "\n"); !strings.Contains(got, want) {
