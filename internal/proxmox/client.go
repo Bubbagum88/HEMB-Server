@@ -148,9 +148,40 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("Proxmox %s: %d", e.Path, e.Status)
 }
 
-// Get reads one API path (like "/nodes") and decodes its "data" into out.
+// RetryWait is the first wait before a read is tried again (doubled each time); tests make it short.
+var RetryWait = time.Second
+
+// Get reads one API path (like "/nodes") and decodes its "data" into out. A read that fails on the way (the
+// network blinked, the node's proxy restarted, a 5xx) is tried up to three times with growing waits: reading
+// changes nothing, so trying again is safe. Writes are never repeated here; their callers check first.
 func (c *Client) Get(ctx context.Context, path string, out any) error {
-	return c.do(ctx, http.MethodGet, path, nil, out)
+	wait := RetryWait
+	for try := 1; ; try++ {
+		err := c.do(ctx, http.MethodGet, path, nil, out)
+		if err == nil || try == 3 || !transient(err) || ctx.Err() != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// transient: worth trying again: the connection broke, a gateway answered for a node it couldn't reach (502 to
+// 504), or Proxmox's own proxy lost the node behind it (595, 596). Proxmox answers 500 for plain refusals ("does
+// not exist"), so those, 4xx and answers HEMB can't read aren't tried again.
+func transient(err error) bool {
+	var ae *APIError
+	if errors.As(err, &ae) {
+		return ae.Status == 502 || ae.Status == 503 || ae.Status == 504 || ae.Status == 595 || ae.Status == 596
+	}
+	// the connection itself: refused, reset, timed out, cut off. A certificate that isn't the pinned one is not.
+	var op *net.OpError
+	var ne net.Error
+	return errors.As(err, &op) || (errors.As(err, &ne) && ne.Timeout()) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
 }
 
 // Post sends a form to one API path (creating a guest, starting it) and decodes its "data" (often a task ID) into out.

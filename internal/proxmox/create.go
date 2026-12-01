@@ -228,6 +228,7 @@ type LXCConfig struct {
 	OnBoot   bool
 	Tags     []string
 	Net0     string
+	Lock     string // "create", "backup"...: Proxmox is still working on it
 }
 
 func (c *Client) LXCConfig(ctx context.Context, node string, id int) (LXCConfig, error) {
@@ -238,12 +239,13 @@ func (c *Client) LXCConfig(ctx context.Context, node string, id int) (LXCConfig,
 		OnBoot Num    `json:"onboot"`
 		Tags   string `json:"tags"`
 		Net0   string `json:"net0"`
+		Lock   string `json:"lock"`
 	}
 	if err := c.Get(ctx, fmt.Sprintf("/nodes/%s/lxc/%d/config", url.PathEscape(node), id), &raw); err != nil {
 		return LXCConfig{}, err
 	}
 	return LXCConfig{Cores: int(raw.Cores), MemoryMB: int(raw.Memory), SwapMB: int(raw.Swap), OnBoot: raw.OnBoot == 1,
-		Net0: raw.Net0, Tags: strings.FieldsFunc(raw.Tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })}, nil
+		Net0: raw.Net0, Lock: raw.Lock, Tags: strings.FieldsFunc(raw.Tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })}, nil
 }
 
 // Differences says how an existing container differs from its plan. Only these are compared: what a person can
@@ -271,4 +273,62 @@ func (c *Client) UpdateLXC(ctx context.Context, node string, id int, g GuestPlan
 // SetLXCMemory changes a container's memory (Proxmox applies it while the container runs).
 func (c *Client) SetLXCMemory(ctx context.Context, node string, id, mb int) error {
 	return c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/lxc/%d/config", url.PathEscape(node), id), url.Values{"memory": {strconv.Itoa(mb)}}, nil)
+}
+
+// AddressWait is how long a new container gets to report its address (DHCP), and LockWait how long HEMB waits for
+// Proxmox to finish a task it is still running on a container (a create that went on while HEMB was down).
+var (
+	AddressWait = 5 * time.Minute
+	LockWait    = 10 * time.Minute
+)
+
+// LXCRunning reads whether a container runs.
+func (c *Client) LXCRunning(ctx context.Context, node string, id int) (bool, error) {
+	var st struct {
+		Status string `json:"status"`
+	}
+	if err := c.Get(ctx, fmt.Sprintf("/nodes/%s/lxc/%d/status/current", url.PathEscape(node), id), &st); err != nil {
+		return false, err
+	}
+	return st.Status == "running", nil
+}
+
+// WaitUnlocked waits until Proxmox has no task running on the container: a create that carried on in Proxmox
+// while HEMB was down (Proxmox runs it by itself) finishes or fails there first.
+func (c *Client) WaitUnlocked(ctx context.Context, node string, id int) error {
+	deadline := time.Now().Add(LockWait)
+	for {
+		lc, err := c.LXCConfig(ctx, node, id)
+		if err != nil {
+			return err
+		}
+		if lc.Lock == "" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("CT %d is still locked (%s) by a Proxmox task: see the node's Tasks in Proxmox's web page", id, lc.Lock)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(PollEvery):
+		}
+	}
+}
+
+// StopLXC stops a container at once (no clean shutdown: used only to undo one that holds nothing yet).
+func (c *Client) StopLXC(ctx context.Context, node string, id int) error {
+	return c.postTask(ctx, node, fmt.Sprintf("/nodes/%s/lxc/%d/status/stop", url.PathEscape(node), id), url.Values{})
+}
+
+// DeleteLXC destroys a stopped container and its disks.
+func (c *Client) DeleteLXC(ctx context.Context, node string, id int) error {
+	var upid string
+	if err := c.do(ctx, "DELETE", fmt.Sprintf("/nodes/%s/lxc/%d?purge=1&destroy-unreferenced-disks=1", url.PathEscape(node), id), nil, &upid); err != nil {
+		return err
+	}
+	if upid == "" {
+		return nil
+	}
+	return c.WaitTask(ctx, node, upid)
 }
