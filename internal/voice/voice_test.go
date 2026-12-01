@@ -121,3 +121,44 @@ func TestCloudHelper(t *testing.T) {
 		t.Error("small profile with cloud ok should offer the cloud helper")
 	}
 }
+
+func TestRecommendVoice(t *testing.T) {
+	cat := load(t)
+	sys := machine("amd64", 2, 8000, "sse4_2", "popcnt", "ssse3", "cx16")
+	def, _ := cat.Voice.Profile("old-x86")
+	defVars := def.TTS[0].Vars["voice"]
+	// No pick: the engine's default voice, and the English starter voices to choose from.
+	r := Recommend(cat, sys, &config.Voice{Want: "local", Language: "en-US"})
+	if r.Voice != "en_US-hfc_female-medium" || len(r.Voices) < 4 || r.Voices[0].Lang != "en_US" {
+		t.Fatalf("no pick: voice %q, voices %+v", r.Voice, r.Voices)
+	}
+	// A listed pick is used, and the catalog's own vars stay as they were.
+	r = Recommend(cat, sys, &config.Voice{Want: "local", Language: "en-GB", Voice: "en_GB-alan-medium"})
+	if r.Voice != "en_GB-alan-medium" || r.TTS.Vars["voice"] != "en_GB-alan-medium" || r.Voices[0].Lang != "en_GB" {
+		t.Fatalf("pick: %+v", r)
+	}
+	if p, _ := cat.Voice.Profile("old-x86"); p.TTS[0].Vars["voice"] != defVars {
+		t.Fatal("picking a voice changed the catalog's profile")
+	}
+	// A pick for another language (the language was changed after picking) falls back to that language's
+	// first voice, and says so; the English default isn't used for German.
+	r = Recommend(cat, sys, &config.Voice{Want: "local", Language: "de", Voice: "en_GB-alan-medium"})
+	if r.Voice != "de_DE-thorsten-medium" || r.TTS.Vars["voice"] != r.Voice || !strings.Contains(strings.Join(r.Notes, " "), "isn't offered") {
+		t.Fatalf("pick in another language: %+v", r)
+	}
+	for _, v := range r.Voices {
+		if !strings.HasPrefix(v.ID, "de_") {
+			t.Errorf("German list has %s", v.ID)
+		}
+	}
+	// A language with no starter voices keeps the engine's default and offers no picker.
+	r = Recommend(cat, sys, &config.Voice{Want: "local", Language: "pl"})
+	if len(r.Voices) != 0 || r.Voice != defVars {
+		t.Fatalf("Polish: %+v", r)
+	}
+	// The cloud profile has no voice engine, so no picker.
+	r = Recommend(cat, machine("amd64", 4, 16000, modern...), &config.Voice{Want: "cloud-ok", HACloud: "yes", Profile: "cloud", Voice: "en_US-amy-medium"})
+	if len(r.Voices) != 0 || r.Voice != "" {
+		t.Fatalf("cloud: %+v", r)
+	}
+}
