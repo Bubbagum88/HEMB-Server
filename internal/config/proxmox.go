@@ -32,6 +32,54 @@ type Proxmox struct {
 	// can't mount SMB or NFS themselves, so Proxmox mounts each one as storage on every node and HEMB passes that
 	// folder into the guests (docs/proxmox.md, "Shares").
 	Shares []ProxmoxShare `json:"shares,omitempty"`
+	// Drives are drives plugged into a node (a USB stick, a memory card, an old disk) for the apps in the guests on
+	// that node. HEMB's agent on the node mounts them; it never formats one (docs/proxmox.md, "Drives on a node").
+	Drives []ProxmoxDrive `json:"drives,omitempty"`
+}
+
+// ProxmoxDrive is one drive on a node, by its filesystem ID so it is found again whatever device name it gets.
+type ProxmoxDrive struct {
+	Node   string `json:"node"`
+	UUID   string `json:"uuid"`
+	Label  string `json:"label,omitempty"`  // what it is called, to show people
+	FSType string `json:"fstype,omitempty"` // as found: exfat, ext4...
+	// Mounted is where it was already mounted on the node (by hand or by Proxmox) when it was chosen: HEMB uses it
+	// there and writes no mount of its own. Empty: HEMB mounts it at /mnt/hemb/<Name()>.
+	Mounted string `json:"mounted,omitempty"`
+	At      string `json:"at"` // where the apps see it in each guest: /mnt/media
+	// ReadOnly: the apps can't change or delete what's on it.
+	ReadOnly bool `json:"read_only,omitempty"`
+	// Guests get it (only guests on the same node can); empty means every guest HEMB made on that node.
+	Guests []string `json:"guests,omitempty"`
+	// Media: it is the apps' media library, so those guests' media_dir is At.
+	Media bool `json:"media,omitempty"`
+}
+
+var driveName = regexp.MustCompile(`[^a-z0-9_.-]+`)
+
+// Name is the drive's folder name on the node: its label, or its filesystem ID.
+func (d ProxmoxDrive) Name() string {
+	n := strings.Trim(driveName.ReplaceAllString(strings.ToLower(d.Label), "-"), "-._")
+	if n == "" {
+		n = strings.ToLower(d.UUID)
+	}
+	if len(n) > 40 {
+		n = n[:40]
+	}
+	return n
+}
+
+// NodePath is where the drive is mounted on its node.
+func (d ProxmoxDrive) NodePath() string {
+	if d.Mounted != "" {
+		return d.Mounted
+	}
+	return "/mnt/hemb/" + d.Name()
+}
+
+// ForGuest says whether the guest gets this drive.
+func (d ProxmoxDrive) ForGuest(name string) bool {
+	return len(d.Guests) == 0 || slices.Contains(d.Guests, name)
 }
 
 // ProxmoxShare is one share for guests: where it is (Source, like //192.168.1.231/usb), where the apps see it in
@@ -94,7 +142,26 @@ func (p *Proxmox) validateShares() []string {
 			errs = append(errs, "proxmox share "+s.Source+": smb_version is 2.0, 2.1, 3, 3.0 or 3.11")
 		}
 	}
-	return append(errs, validateShares("proxmox: ", plain)...)
+	errs = append(errs, validateShares("proxmox: ", plain)...)
+	at := map[string]bool{}
+	for _, s := range p.Shares {
+		at[path.Clean(s.At)] = true
+	}
+	for _, d := range p.Drives {
+		bad := func(f string) { errs = append(errs, "proxmox drive "+d.Label+" ("+d.UUID+") on "+d.Node+": "+f) }
+		switch {
+		case d.Node == "" || d.UUID == "":
+			bad("node and uuid are needed")
+		case !strings.HasPrefix(d.At, "/mnt/") && !strings.HasPrefix(d.At, "/srv/"):
+			bad("at must be a folder under /mnt or /srv, like /mnt/media")
+		case at[path.Clean(d.At)]:
+			bad(d.At + " is used twice")
+		case d.Mounted != "" && !strings.HasPrefix(d.Mounted, "/mnt/") && !strings.HasPrefix(d.Mounted, "/media/"):
+			bad("mounted must be under /mnt or /media")
+		}
+		at[path.Clean(d.At)] = true
+	}
+	return errs
 }
 
 // ProxmoxGuest is what the person changed about one guest in the plan. Zero values mean "let the planner decide".

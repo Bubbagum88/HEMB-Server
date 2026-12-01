@@ -153,10 +153,10 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 	return nil
 }
 
-// shares sets up the NAS folders for the guests (hemb share add --proxmox): storage on every node, then the folder
-// in each guest HEMB made.
+// shares sets up the NAS folders and node drives for the guests (hemb share add --proxmox, the wizard's Storage
+// step): storage on every node or the drive on its node, then the folder in each guest HEMB made.
 func (ga guestApply) shares(cfg *config.Config) error {
-	if cfg.Proxmox == nil || len(cfg.Proxmox.Shares) == 0 {
+	if cfg.Proxmox == nil || len(cfg.Proxmox.Shares)+len(cfg.Proxmox.Drives) == 0 {
 		return nil
 	}
 	out := ga.out
@@ -164,6 +164,11 @@ func (ga guestApply) shares(cfg *config.Config) error {
 	defer cancel()
 	mk := proxmox.Maker{Client: ga.client, Log: func(guest, msg string) { fmt.Fprintf(out, "%s: %s\n", guest, msg) }}
 	manual, err := mk.Shares(ctx, cfg)
+	if err == nil {
+		var more []string
+		more, err = mk.Drives(ctx, cfg)
+		manual = append(manual, more...)
+	}
 	if serr := cfg.Save(cfg.Path()); serr != nil && err == nil {
 		err = serr
 	}

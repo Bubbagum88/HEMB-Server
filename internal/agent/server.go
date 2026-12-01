@@ -36,6 +36,8 @@ type Server struct {
 	Install     Installer
 	// AllowRemote answers clients outside the home network too (off: loopback, private and link-local only).
 	AllowRemote bool
+	// System runs the drive and container commands (drives.go); zero: this machine.
+	System System
 
 	mu      sync.Mutex
 	tries   int
@@ -79,6 +81,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/pair", s.pair)
 	mux.HandleFunc("/v1/facts", s.authed(s.facts))
 	mux.HandleFunc("/v1/install", s.authed(s.installApp))
+	mux.HandleFunc("/v1/drives", s.authed(s.drives))
+	mux.HandleFunc("/v1/drives/mount", s.authed(s.mountDrive))
+	mux.HandleFunc("/v1/lxc/mount", s.authed(s.lxcMount))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.AllowRemote && !homeClient(r) {
 			http.Error(w, "hemb agent answers only the home network", http.StatusForbidden)

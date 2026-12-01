@@ -39,6 +39,8 @@ type wizProxmox struct {
 	Guests      map[string]config.ProxmoxGuest `json:"guests,omitempty"`
 	// Shares are the NAS folders for the guests; the Storage step edits the media library's (media: true).
 	Shares []config.ProxmoxShare `json:"shares,omitempty"`
+	// Drives are drives on the nodes for the guests (the Storage step).
+	Drives []config.ProxmoxDrive `json:"drives,omitempty"`
 	// ShareUser and SharePass are the media share's SMB login, only on the way in; ShareLoginSet says one is saved.
 	ShareUser     string `json:"share_user,omitempty"`
 	SharePass     string `json:"share_pass,omitempty"`
@@ -61,7 +63,7 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		return nil
 	}
 	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
-		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests, Shares: p.Shares}
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives}
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
 	}
@@ -71,7 +73,7 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 // toConfig is what Install saves.
 func (w *wizProxmox) toConfig() *config.Proxmox {
 	return &config.Proxmox{URL: w.URL, TokenID: w.TokenID, Fingerprint: w.Fingerprint, InGuests: w.Use,
-		Nodes: w.Nodes, Grouping: w.Grouping, Guests: w.Guests, Shares: w.Shares}
+		Nodes: w.Nodes, Grouping: w.Grouping, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives}
 }
 
 // pmClient is the client for these answers; the secret is the one typed now or the one saved before.
@@ -202,7 +204,9 @@ func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, factsJSON(f, proxmox.Apply(f, req.Nodes), req.Nodes))
+	fj := factsJSON(f, proxmox.Apply(f, req.Nodes), req.Nodes)
+	fj["self"] = s.selfGuest(f)
+	writeJSON(w, fj)
 }
 
 // pmGuest is one planned guest as the page shows it.
@@ -384,6 +388,11 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 	}
 	// shares: storage on every node, then the folder in each guest (unprivileged containers can't mount them)
 	manual, err := mk.Shares(ctx, &cfg)
+	if err == nil {
+		var more []string
+		more, err = mk.Drives(ctx, &cfg)
+		manual = append(manual, more...)
+	}
 	if err == nil {
 		err = cfg.Save(s.ConfigPath)
 	}

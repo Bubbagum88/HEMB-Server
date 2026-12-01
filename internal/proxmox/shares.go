@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 )
 
@@ -212,7 +213,19 @@ func (mk Maker) Shares(ctx context.Context, cfg *config.Config) (manual []string
 			var nr *NeedsRoot
 			switch {
 			case errors.As(err, &nr):
-				manual = append(manual, g.Name+": "+nr.Error())
+				// HEMB's agent on the node runs as root: it can do what the token may not
+				ag, aerr := mk.nodeAgent(*cfg, g.Node)
+				if aerr != nil {
+					manual = append(manual, g.Name+": "+nr.Error())
+					err = nr
+					break
+				}
+				msg, merr := ag.LXCMount(ctx, agent.LXCMountRequest{ID: g.ID, Source: HostPath(s), MP: s.At, ReadOnly: s.ReadOnly})
+				if merr != nil {
+					return manual, fmt.Errorf("%s: %w", g.Name, merr)
+				}
+				mk.log(g.Name, msg) // the agent restarted it if it runs
+				err = nil
 			case err != nil:
 				return manual, fmt.Errorf("%s: %w", g.Name, err)
 			case added:

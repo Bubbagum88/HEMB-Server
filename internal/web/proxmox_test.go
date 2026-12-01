@@ -23,6 +23,12 @@ const pmSecret = "00000000-0000-0000-0000-000000000000" // placeholder, not a re
 // fakeProxmox serves the planner's two-node fixture (a token that may only read) over TLS, like Proxmox.
 func fakeProxmox(t *testing.T) (url, fingerprint string) {
 	t.Helper()
+	return fakeProxmoxWith(t, nil, nil)
+}
+
+// fakeProxmoxWith also answers extra paths and records every write ("METHOD path form") in writes.
+func fakeProxmoxWith(t *testing.T, extra map[string]string, writes *[]string) (url, fingerprint string) {
+	t.Helper()
 	b, err := os.ReadFile("../proxmox/testdata/two-node.json")
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +42,18 @@ func fakeProxmox(t *testing.T) (url, fingerprint string) {
 			http.Error(w, "authentication failure", http.StatusUnauthorized)
 			return
 		}
-		d, ok := data[strings.TrimPrefix(r.URL.RequestURI(), "/api2/json")]
+		p := strings.TrimPrefix(r.URL.RequestURI(), "/api2/json")
+		if r.Method != http.MethodGet && writes != nil {
+			_ = r.ParseForm()
+			*writes = append(*writes, r.Method+" "+p+" "+r.PostForm.Encode())
+			_, _ = w.Write([]byte(`{"data":null}`))
+			return
+		}
+		if e, ok := extra[p]; ok {
+			_, _ = w.Write([]byte(`{"data":` + e + `}`))
+			return
+		}
+		d, ok := data[p]
 		if !ok {
 			http.Error(w, "no such path", http.StatusNotImplemented)
 			return

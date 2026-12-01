@@ -274,6 +274,51 @@ To confirm on a real cluster: `create-subdirs` (Proxmox VE 8.0 and later); that 
 storage sees an empty folder until it restarts (if so, HEMB's check should catch it). A router's USB sharing often
 speaks only SMB 2.0, or SMB 1 (which Proxmox doesn't offer: turn on SMB 2 in the router).
 
+## Drives on a node
+
+A USB stick, memory card or old disk plugged into a node can be the library for the apps in the guests on that
+node. Proxmox's API can list disks, but it can't mount one that already has files (its disk tools format), and it
+lets only `root@pam` pass a node's folder into a container. So HEMB puts its small agent on the node too: the same
+`hemb agent` as in the guests, with nothing else installed (no Docker; apps never run on the node).
+
+1. **Let HEMB in once** (wizard, Storage step, "A drive plugged into a node"): HEMB shows one line to run in the
+   node's Shell in Proxmox's web page. It adds a one-time key to root's `authorized_keys`, which Proxmox shares
+   across the cluster. HEMB signs in once over SSH, copies itself in, starts `hemb-agent`, pairs with it, and takes
+   the key out again (rewriting the shared file in place, never replacing its link). The node becomes a paired
+   `machines` entry with `proxmox_node`.
+2. **List** (`GET /v1/drives` on the agent): `lsblk`, read-only. Left alone, with the reason shown: the system's
+   disk, LVM, ZFS, RAID and swap members, drives mounted outside `/mnt` or `/media`, and drives with no filesystem
+   HEMB can read. **HEMB never formats a drive.**
+3. **Choose**: the person picks the drive, reads that everything on it becomes visible to the apps (move personal
+   files off, or choose read-only), and ticks the box to let HEMB mount it. Saved as `proxmox.drives`:
+   `{"node": "pve1", "uuid": "6A3F-1B2C", "label": "MEDIA", "fstype": "exfat", "at": "/mnt/media", "media": true}`.
+4. **Mount** (Install, `POST /v1/drives/mount`): a systemd mount unit by filesystem ID at `/mnt/hemb/<label>`,
+   `nofail` with a 15 s device timeout, so the node starts without it. exFAT, FAT and NTFS have no file owners, so
+   they are mounted with `uid=101000,gid=101000,umask=0002` (the apps' user in an unprivileged container). ext4,
+   XFS and btrfs keep their owners. `pve-guests.service` *wants* the mount and starts after it (never requires it:
+   a missing drive must not stop every guest). A drive already mounted under `/mnt` or `/media` (by hand) is used
+   where it is, and HEMB writes no mount of its own.
+5. **Into the guests** (`POST /v1/lxc/mount`): the agent checks that something is mounted there, then
+   `pct set <id> -mpN <folder>,mp=/mnt/media` and `pct reboot` when the guest runs. Only guests **on the same node**
+   can get a node's drive; the Guests step says to put the media guest there. With `media: true` those guests'
+   `media_dir` is `/mnt/media`.
+
+The agent on a node also does step 3 of "Shares" (passing `/mnt/pve/<storage>` into a guest), so with it
+there are no `pct` commands for the person to run.
+
+### HEMB's own container
+
+When HEMB runs in a container on the cluster (found by its host name), the Where step shows its memory and
+offers to set it to 512 MB: once the apps run in their own guests, HEMB needs little, and the rest of the
+node's memory is better spent on them. Only that container's `memory` is changed, and only when the person
+presses the button.
+
+### Next
+
+A network share of a node's drive (so the family can add files from a computer) belongs in a guest, not on the
+node: a Samba app in the files guest with the drive passed in, its login set by the person on the page. That is
+the next step.
+
 ## What stays the same
 
 - HEMB is never in the data path: it calls the Proxmox API to create and check guests, then apps talk to each other.
@@ -291,6 +336,8 @@ speaks only SMB 2.0, or SMB 1 (which Proxmox doesn't offer: turn on SMB 2 in the
 4. (done) Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
 5. (done) Wizard: what HEMB runs on, connect, node answers, review and change the plan, Install into guests.
 6. (done) Shares for guests: Proxmox storage on every node, passed into the guests (above).
+   (done) Drives on a node, HEMB's agent on the nodes, right-sizing HEMB's own container. Next: a network share
+   of a node's drive (a Samba app in a guest).
 7. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
 
 ## Trying it on a real cluster

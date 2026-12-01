@@ -267,3 +267,8 @@ func (c *Client) UpdateLXC(ctx context.Context, node string, id int, g GuestPlan
 	return c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/lxc/%d/config", url.PathEscape(node), id),
 		url.Values{"cores": {strconv.Itoa(g.Cores)}, "memory": {strconv.Itoa(g.RAMMB)}, "onboot": {"1"}}, nil)
 }
+
+// SetLXCMemory changes a container's memory (Proxmox applies it while the container runs).
+func (c *Client) SetLXCMemory(ctx context.Context, node string, id, mb int) error {
+	return c.do(ctx, "PUT", fmt.Sprintf("/nodes/%s/lxc/%d/config", url.PathEscape(node), id), url.Values{"memory": {strconv.Itoa(mb)}}, nil)
+}
