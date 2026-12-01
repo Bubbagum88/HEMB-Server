@@ -271,24 +271,12 @@ HEMB's page runs as a system service, so it starts by itself after a restart or 
 root to install apps from the page. Paste this whole block:
 
 ```bash
-cat > /etc/systemd/system/hemb.service <<'EOF'
-[Unit]
-Description=HEMB dashboard and timed checks
-Wants=network-online.target
-After=network-online.target docker.service
-
-[Service]
-ExecStart=/usr/local/bin/hemb serve
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOF
-systemctl daemon-reload
-systemctl enable --now hemb
+hemb service install
 systemctl status hemb --no-pager
 ```
+
+(`hemb service install` writes `/etc/systemd/system/hemb.service`, the unit shown in
+[power-cut-recovery.md](power-cut-recovery.md), and enables and starts it.)
 
 `status` should say **active (running)**. HEMB keeps its settings in `/etc/hemb/` (`hemb.json`, and secrets in
 `/etc/hemb/secrets/`, readable by root only) and its logs in `/var/lib/hemb/`.

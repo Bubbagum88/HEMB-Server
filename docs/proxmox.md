@@ -243,6 +243,33 @@ line, nothing else. If it isn't paired, HEMB says how to pair it from its Consol
 `hemb remove` of a guest HEMB created stops and deletes it only after asking, and backups (if configured) run first
 (later).
 
+### When making a guest is cut off
+
+HEMB's machine may lose power, crash or be restarted while it makes a guest (pve2 has no battery; HEMB itself may
+run in a container on a node). Proxmox carries on with a create it was sent, so the container can exist with no
+agent in it. To finish it next time:
+
+- Before the create request, HEMB writes `state/proxmox-guests/<guest>.json` (node, container ID, phase) and keeps
+  the guest's one-time SSH key in `state/`. Both go only after the agent is paired, the config is saved and the
+  key is out of the guest's `authorized_keys` (if that fails, it's tried again on the next run).
+- The next `hemb proxmox apply`, or the web page's install (or its **Finish it**), finds the container by name.
+  When the record names it, HEMB waits for any Proxmox task still on it, starts it if it's stopped, and goes on:
+  address, agent, pairing. Nothing is made twice.
+- A container with no record (made by hand, or by a HEMB before records) or whose key is lost is never touched;
+  the message says how to pair it by hand, or `hemb proxmox undo <guest>` (`--force` without a record) to remove
+  it and make it again. Undo only removes a container tagged `hemb` that isn't paired, so a guest holding apps is
+  never removed by HEMB.
+- A guest made before on a node that is **offline** now waits, with its apps; the other guests go on.
+- Reads from the API are tried three times with growing waits when the connection breaks or Proxmox's proxy
+  loses the node (502 to 504, 595, 596); a refusal is answered at once, and writes are never repeated (each
+  step checks first instead). Waiting for a new container's address stops after 5 minutes.
+- Docker's install in the guest first finishes packages a cut left half set up (`dpkg --configure -a`) and waits
+  for the package lock.
+
+The power-cut test (`internal/proxmox/fault_test.go`) cuts a guest's making at all 24 writes, API calls and SSH
+commands, and fails each call once; every time, the next run ends with one container, paired, its apps moved and
+no key left.
+
 ## Shares: a NAS or a router's USB drive for the guests
 
 HEMB's guests are unprivileged containers, and those can't mount SMB or NFS themselves (the kernel only lets the

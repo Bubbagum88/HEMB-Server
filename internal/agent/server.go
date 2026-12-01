@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
 )
 
 // Installer runs HEMB's install steps for one app on this machine (ops.InstallOne, set by the hemb command), and
@@ -38,6 +40,9 @@ type Server struct {
 	AllowRemote bool
 	// System runs the drive and container commands (drives.go); zero: this machine.
 	System System
+	// LockPath is the change lock shared with this machine's own hemb commands (changelock.For); empty: one in
+	// the agent's state folder.
+	LockPath string
 
 	mu      sync.Mutex
 	tries   int
@@ -82,10 +87,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/facts", s.authed(s.facts))
 	mux.HandleFunc("/v1/install", s.authed(s.installApp))
 	mux.HandleFunc("/v1/drives", s.authed(s.drives))
-	mux.HandleFunc("/v1/drives/mount", s.authed(s.mountDrive))
-	mux.HandleFunc("/v1/lxc/mount", s.authed(s.lxcMount))
+	mux.HandleFunc("/v1/drives/mount", s.authed(s.changing("mounting a drive", s.mountDrive)))
+	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
 	mux.HandleFunc("/v1/smb", s.authed(s.smb))
-	mux.HandleFunc("/v1/smb/share", s.authed(s.smbShare))
+	mux.HandleFunc("/v1/smb/share", s.authed(s.changing("sharing a folder", s.smbShare)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.AllowRemote && !homeClient(r) {
 			http.Error(w, "hemb agent answers only the home network", http.StatusForbidden)
@@ -204,14 +209,23 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
 		return
 	}
+	var change *changelock.Lock
 	locked := true
 	unlock := func() {
 		if locked {
 			locked = false
+			change.Release()
 			s.install.Unlock()
 		}
 	}
 	defer unlock()
+	if !req.DryRun {
+		var err error
+		if change, err = s.lock("installing " + req.ID); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+	}
 	cfg, err := s.merge(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -288,6 +302,35 @@ func (s *Server) merge(req InstallRequest) (config.Config, error) {
 		}
 	}
 	return cfg, cfg.Save(s.ConfigPath())
+}
+
+// lock takes this machine's change lock, so an install for another HEMB and a hemb apply typed on this machine
+// never run at the same time. A lock file that can't be made doesn't stop the change.
+func (s *Server) lock(what string) (*changelock.Lock, error) {
+	path := s.LockPath
+	if path == "" {
+		path = filepath.Join(paths.State(s.ConfigPath()), "hemb.lock")
+	}
+	l, err := changelock.Acquire(path, "the agent "+what+" for another HEMB")
+	if err != nil && !changelock.IsBusy(err) {
+		return nil, nil
+	}
+	return l, err
+}
+
+// changing holds the change lock while a POST handler changes this machine.
+func (s *Server) changing(what string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			l, err := s.lock(what)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
+			defer l.Release()
+		}
+		h(w, r)
+	}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

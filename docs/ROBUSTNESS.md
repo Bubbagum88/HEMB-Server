@@ -141,7 +141,7 @@ Each is one small PR with its own tests. Sizes: S = under a day, M = a few days.
 | # | PR | Size | Why first |
 |---|---|---|---|
 | R1 | **Atomic, fsynced writes + crash guard** (PR #63, open) | S | data loss on power cut |
-| R2 | **One lock for changes**: `flock` on `<state>/hemb.lock` taken by apply, remove, prune and every config save, in CLI and web. The web page shows "a terminal apply is running" instead of starting a second one. Windows: no-op (installs are Linux-only). | S | two applies at once |
+| R2 | **One lock for changes** (done: `internal/changelock`, see part 6): `flock` on `<state>/hemb.lock` taken by apply, remove, prune and every config save, in CLI and web. The web page shows "a terminal apply is running" instead of starting a second one. Windows: no-op (installs are Linux-only). | S | two applies at once |
 | R3 | **`hemb service install`**: systemd unit for `hemb serve` (`After=docker.service network-online.target`, `Restart=on-failure`), plus the S3 boot check "HEMB's service is enabled". Cap `events.jsonl` (rotate at 1 MB, keep 3). | M | nothing comes back after a power cut |
 | R4 | **Supported Go + govulncheck**: build with Go stable, keep `go 1.22` as the floor (vet's stdversion enforces it), add `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` to CI. **Needs isaac's OK.** | S | releases built without security fixes |
 | R5 | **Config version + migrations**: `"version": 1` in `hemb.json`; Load reads unknown fields from a newer version with a warning instead of refusing; a `migrate` step per version with a test for each. | S | rollback after a bad release |
@@ -178,3 +178,33 @@ test, an idempotency test (apply twice), and a line in the R6 real-world job whe
 - Anything that reads bytes from another machine gets a fuzz target with its seeds.
 - A bug fixed means a test that would have caught it, in the same PR.
 - Run `go test -race -count=1 ./...` locally before pushing, as CI does.
+
+## 6. Failure recovery in every setup (2026-12-01)
+
+After the first live Proxmox install (HEMB in a container on one node, making guests on two), isaac asked that HEMB
+handle failures in **every** kind of setup (one machine, Docker, Proxmox, several machines, a NAS): bad restarts,
+stopped processes, failed installs, the power going off mid-install, pauses, a node going offline, half-made
+containers. The goal: every install and setup is resumable and idempotent, half-done state is found and either
+finished or undone, and a test harness proves it by interrupting each step.
+
+Found in the code at `74ed97f`:
+
+- The web page's job (`internal/web/setup.go`, `startJob`) keeps its steps in memory only. After a restart or a power
+  cut the dashboard doesn't know a job was half done, and there is nothing to resume.
+- Nothing kept a terminal `hemb apply`, the web page and an agent apart (R2), and a dashboard edit during the web
+  page's own cluster install could be overwritten when that install saved the config it loaded at the start.
+- No service brings `hemb serve` back after a power cut (R3). The agents in guests do get one (`bootstrap.go`).
+- `proxmox.Maker.Make` deletes the one-time SSH key when it returns, so a crash between creating the container and
+  pairing leaves "CT exists but its agent isn't paired", fixed only by hand. Waiting for the container's address
+  is bounded only by the job's two hours, and a node that's offline fails the whole run.
+
+PRs, in merge order (each adds its cases to the harness from F2):
+
+| # | PR | What |
+|---|---|---|
+| F1 | **One lock for changes** (R2) | `internal/changelock`: `flock` on `/run/lock/hemb.lock` for HEMB running as root on Linux (shared by the web page, terminal commands and the agent, whatever config they read), else `<state>/hemb.lock`. Changing commands take it without waiting and say who holds it; `--dry-run` and read-only commands don't. The web page holds it for a job's whole run and briefly for config edits (409 with the holder when busy); the agent for installs, mounts and shares. The kernel lets go when a process dies (crash, `kill -9`, power cut), so it can't stick. |
+| F2 | **Fault-injection harness** | Fake Docker runner, fake agent and fake Proxmox that fail or "lose power" at a chosen step; each test interrupts there, reloads only what's on disk, resumes, and asserts the end state equals an uninterrupted run (no duplicate containers or guests, no regenerated secrets). One machine, a paired machine, Proxmox. |
+| F3 | **Step journal + Resume** | Each job writes its steps to `<state>/jobs/` as they happen (`atomicfile`). On start, an unfinished job whose process is gone is shown as interrupted (power cut when the boot ID changed, otherwise HEMB restarted), with Resume and Dismiss on the dashboard and `hemb resume` in a terminal. |
+| F4 | **Service units** (R3) | `hemb service install` (start at boot after Docker and the network), and a cap on `events.jsonl`. |
+| F5 | **Resumable Proxmox guests** | The one-time key and the container ID are recorded before anything else, so a half-made guest is finished from where it stopped; an empty guest HEMB made can be undone (only one tagged `hemb` and named in the journal). Timeouts on every wait, retries with backoff for short failures, and an offline node's guests wait while the others go on. |
+| F6 | **Half-done Docker, NAS and paired machines** | Containers created but never started, a paired machine that's offline, image pulls that failed: retried with backoff and shown with Retry on the dashboard. |

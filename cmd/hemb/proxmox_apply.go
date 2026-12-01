@@ -71,6 +71,10 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 			fmt.Fprintf(out, "%s: already made and paired (%s)\n", g.Name, done)
 			continue
 		}
+		if why, waits := proxmox.WaitsForNode(f, g); waits {
+			fmt.Fprintf(out, "%s: %s\n", g.Name, why)
+			continue
+		}
 		todo = append(todo, g)
 	}
 	if len(todo) == 0 {

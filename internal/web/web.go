@@ -50,6 +50,9 @@ type Server struct {
 	// clients outside the home network.
 	Key         string
 	AllowRemote bool
+	// LockPath is the change lock shared with terminal commands and agents (changelock.For); empty: one in the
+	// config's state folder.
+	LockPath string
 
 	mu     sync.Mutex
 	report *ops.Report

@@ -124,6 +124,15 @@ func installNode(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine
 	}
 	// Its folders first, owned by the media user, so Docker doesn't make them as root (and before any
 	// template step writes a file into one).
+	if !r.DryRun && len(n.Component.Install) > 0 {
+		// the ledger first, then the folders: a power cut in between must not lose which folders are HEMB's
+		if plan, err := verbs.FoldersToMake(n.Component, vars); err == nil && len(plan) > 0 {
+			if err := recordInstalled(p.Cfg, n.Component.ID, r.StackDir, plan); err != nil {
+				emit(StepResult{n.Component.ID, "folders", verbs.Outcome{Status: verbs.Failed, Detail: "couldn't write the install ledger: " + err.Error()}})
+				return
+			}
+		}
+	}
 	fo, made := r.Folders(ctx, n.Component, vars)
 	if !r.DryRun && len(n.Component.Install) > 0 {
 		if err := recordInstalled(p.Cfg, n.Component.ID, r.StackDir, made); err != nil && fo.Status == verbs.Done {

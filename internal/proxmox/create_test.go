@@ -64,7 +64,7 @@ func (w *writeFake) start(t *testing.T) *Client {
 	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	PollEvery = time.Millisecond
+	PollEvery, RetryWait = time.Millisecond, time.Millisecond
 	return &Client{BaseURL: srv.URL, TokenID: testToken, Secret: testSecret, Fingerprint: Fingerprint(srv.Certificate().Raw)}
 }
 
@@ -168,5 +168,48 @@ func TestOneTimeKey(t *testing.T) {
 	}
 	if got := strings.Fields(string(out)); len(got) < 2 || got[1] != strings.Fields(k.Public)[1] {
 		t.Errorf("ssh-keygen derived %s, want %s", out, k.Public)
+	}
+}
+
+// TestReadsAreRetried: a read that fails on the way is tried again; a refusal isn't, and nothing is posted twice.
+func TestReadsAreRetried(t *testing.T) {
+	var gets, posts int
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+			rw.WriteHeader(596)
+			return
+		}
+		gets++
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/flaky") && gets < 3:
+			rw.WriteHeader(596) // pveproxy lost the node behind it
+		case strings.HasSuffix(r.URL.Path, "/flaky"):
+			_, _ = rw.Write([]byte(`{"data":7}`))
+		default:
+			rw.WriteHeader(500)
+			_, _ = rw.Write([]byte(`{"data":null,"message":"storage 'x' does not exist"}`))
+		}
+	}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	defer srv.Close()
+	PollEvery, RetryWait = time.Millisecond, time.Millisecond
+	c := &Client{BaseURL: srv.URL, Fingerprint: Fingerprint(srv.Certificate().Raw)}
+	var n Num
+	if err := c.Get(context.Background(), "/flaky", &n); err != nil || n != 7 || gets != 3 {
+		t.Fatalf("flaky read: %v %v after %d tries", err, n, gets)
+	}
+	gets = 0
+	if err := c.Get(context.Background(), "/storage/x", nil); err == nil || gets != 1 {
+		t.Fatalf("a refusal is answered at once: %v after %d tries", err, gets)
+	}
+	if err := c.Post(context.Background(), "/nodes/pve1/lxc", url.Values{}, nil); err == nil || posts != 1 {
+		t.Fatalf("a write is never repeated: %v, %d posts", err, posts)
+	}
+	wrong := &Client{BaseURL: srv.URL, Fingerprint: strings.Repeat("00:", 31) + "00"}
+	gets = 0
+	if err := wrong.Get(context.Background(), "/flaky", nil); err == nil || gets != 0 {
+		t.Fatalf("a certificate that isn't the pinned one: %v, %d answered", err, gets)
 	}
 }

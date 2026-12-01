@@ -98,7 +98,7 @@ sudo hemb check               # all ✓ again (HA may need a minute to reconnect
 ### A6. The web page
 
 ```bash
-sudo hemb serve &             # http://192.168.1.222:8780
+sudo hemb service install     # the page at boot: http://192.168.1.222:8780
 sudo hemb link                # the sign-in link with the access key
 ```
 
@@ -128,7 +128,7 @@ sudo hemb machine
 ### B2. The wizard
 
 ```bash
-sudo hemb serve &
+sudo hemb service install
 sudo hemb link
 ```
 
