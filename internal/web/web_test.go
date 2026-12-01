@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -261,7 +262,7 @@ func TestNoteRestart(t *testing.T) {
 	s := testServer(t)
 	cfg := config.Default().WithPath(s.ConfigPath)
 	settled := ops.Report{Recovery: &ops.Recovery{UpSec: 3600}}
-	s.noteRestart(cfg, settled) // first run: just remembers this boot
+	s.noteRestart(context.Background(), cfg, settled) // first run: just remembers this boot
 	bootFile := filepath.Join(filepath.Dir(s.ConfigPath), "state", "boot.json")
 	if err := os.WriteFile(bootFile, []byte(`{"boot_id":"an-earlier-boot","reported":true}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -275,16 +276,16 @@ func TestNoteRestart(t *testing.T) {
 	}
 	down := ops.Report{Recovery: &ops.Recovery{UpSec: 60, Settling: true},
 		Nodes: []ops.NodeStatus{{Name: "Jellyfin", Local: true, Checked: true}}}
-	s.noteRestart(cfg, down)
+	s.noteRestart(context.Background(), cfg, down)
 	if got := texts(); !strings.Contains(got, "started again") || strings.Contains(got, "still not back") {
 		t.Fatalf("while settling, only the restart is noted:\n%s", got)
 	}
 	down.Recovery.Settling = false
-	s.noteRestart(cfg, down)
+	s.noteRestart(context.Background(), cfg, down)
 	if got := texts(); !strings.Contains(got, "still not back: Jellyfin") {
 		t.Fatalf("after settling:\n%s", got)
 	}
-	s.noteRestart(cfg, down)
+	s.noteRestart(context.Background(), cfg, down)
 	if n := strings.Count(texts(), "still not back"); n != 1 {
 		t.Errorf("the summary is written once, got %d", n)
 	}

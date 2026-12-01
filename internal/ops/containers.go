@@ -1,18 +1,20 @@
 package ops
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
 // Docker-state checks (docs/container-practices.md M1, M2, C4). A probe says whether an app answers; Docker says
 // whether it is well: a crashing app with restart: unless-stopped answers between crashes, and a container the
 // kernel killed for memory just comes back. These read the same docker inspect the stack listing already makes,
-// and never start, stop or change a container.
+// and never start, stop or change a container (except StartNeverStarted, once after a restart).
 
 // DockerHealth is Docker's view of one app: all its containers, and one plain sentence for the worst of them.
 type DockerHealth struct {
@@ -241,4 +243,26 @@ func firstLine(s string, max int) string {
 		s = s[:max] + "…"
 	}
 	return s
+}
+
+// StartNeverStarted starts the containers of HEMB's apps on this machine that Docker made but never started: the
+// power went during their first start (Compose makes every container, then starts them). Docker's restart policy
+// doesn't cover a container that never ran, so after a power cut nothing else would start it. A container Docker
+// couldn't start (its Error is set) is left for the person: starting it again would fail the same way.
+func StartNeverStarted(ctx context.Context, rep Report, r *verbs.Runner) []string {
+	var started []string
+	for _, n := range rep.Nodes {
+		if !n.Local || !n.Install || n.Docker == nil {
+			continue
+		}
+		for _, c := range n.Docker.Containers {
+			if c.State != "created" || c.Docker.Error != "" || c.Docker.Container == "" {
+				continue
+			}
+			if _, err := r.Exec(ctx, "docker", "start", c.Docker.Container); err == nil {
+				started = append(started, n.Name+" ("+c.Service+")")
+			}
+		}
+	}
+	return started
 }

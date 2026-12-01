@@ -44,6 +44,7 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		}
 	}
 	sharesOK := applyShares(ctx, p.Cfg, r, emit) // this machine's NAS folders first: apps mustn't start on empty ones
+	down := map[string]string{} // paired machines found off in this apply
 	for _, n := range p.Nodes {
 		switch {
 		case n.Instance.InstallsHere() && !sharesOK:
@@ -51,7 +52,7 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		case n.Instance.InstallsHere():
 			installNode(ctx, p, r, n, emit)
 		case n.Instance.Install:
-			installRemote(ctx, p, r, n, emit) // on a paired machine, through its agent (remote.go)
+			installRemote(ctx, p, r, n, emit, down) // on a paired machine, through its agent (remote.go)
 		}
 	}
 	var gate haGate // Home Assistant is backed up before its first change

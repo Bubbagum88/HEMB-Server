@@ -45,6 +45,15 @@ The service checks need systemd; on a machine without it they are skipped.
 
 - **Still starting.** For the first 10 minutes after this machine starts (`SettleTime`), apps that don't answer are
   shown as possibly still starting: Home Assistant OS checks its disk after a hard power cut.
+- **Containers the cut caught before their first start.** Compose makes every container of an app, then starts
+  them; a power cut in between leaves them "created", and Docker's restart policy never starts a container that
+  never ran. Once the apps have had their 10 minutes, `hemb serve` starts those of HEMB's own apps (`docker start`),
+  once per boot, and says so in the activity log. One Docker refused to start (its error is shown) is left to you.
+- **A paired machine that's off.** Its apps *wait* (Needs you, with its `power_on` note) instead of failing, and
+  it's asked once per apply, not once per app. Run apply again when it's back, or press **Finish it**.
+- **A network that isn't back yet.** `docker compose up` that failed on the way (an image pull timing out, DNS not
+  up yet, the registry busy) is tried twice more, after 15 and 45 seconds. A real refusal (a wrong image name)
+  isn't.
 - **The restart itself.** `hemb serve` remembers the machine's boot ID in `state/boot.json`. When it changes, the
   activity log says the machine started again; once the apps have had 10 minutes, it says either that everything
   came back by itself or what is still not back.
