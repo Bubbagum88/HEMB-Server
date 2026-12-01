@@ -78,6 +78,7 @@ type wizAnswers struct {
 	} `json:"backups"`
 	HA struct {
 		Enabled bool   `json:"enabled"`
+		Later   bool   `json:"later,omitempty"` // no Home Assistant yet: the person installs it later
 		URL     string `json:"url"`
 		Token   string `json:"token,omitempty"` // never sent back to the page
 	} `json:"ha"`
@@ -258,7 +259,10 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	if !configured {
 		ans.Backups.Enabled = true
 	}
-	ans.HA.URL = cfg.HA.URL
+	if ans.HA.Enabled || configured {
+		ans.HA.URL = cfg.HA.URL // a fresh setup gets no made-up address: the page shows it as an example only
+	}
+	ans.HA.Later = cfg.HA.Later && !ans.HA.Enabled
 	ans.Voice = cfg.Voice
 	ans.Proxmox = wizProxmoxFrom(cfg)
 	_, pwSet := cfg.Secret("backrest", "repo_password")
@@ -695,6 +699,7 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			kept = append(kept, in)
 		}
 	}
+	cfg.HA.Later = !ans.HA.Enabled && ans.HA.Later
 	if ans.HA.Enabled {
 		u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {

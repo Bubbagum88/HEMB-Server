@@ -60,6 +60,17 @@ type ProxmoxDrive struct {
 	ShareUser string `json:"share_user,omitempty"`
 }
 
+// ViaShare is how guests on the other nodes get a drive shared from its node: Proxmox mounts the drive's network
+// share on those nodes (addr is its node's address), like any share for guests.
+func (d ProxmoxDrive) ViaShare(addr string, others, guests []string) ProxmoxShare {
+	id := "hemb-" + strings.ToLower(d.Node+"-"+d.Share)
+	if len(id) > 31 {
+		id = id[:31]
+	}
+	return ProxmoxShare{Share: Share{Source: "//" + addr + "/" + d.Share, At: d.At, ReadOnly: d.ReadOnly},
+		Storage: strings.TrimRight(id, "-_."), Guests: guests, Media: d.Media, Nodes: others}
+}
+
 // ShareSecret is where the share's password is kept beside the config (secrets/<ShareSecret>.password).
 func (d ProxmoxDrive) ShareSecret() string {
 	return "proxmox-smb-" + strings.ToLower(d.Node) + "-" + strings.ToLower(d.Share)
@@ -109,6 +120,8 @@ type ProxmoxShare struct {
 	Guests []string `json:"guests,omitempty"`
 	// Media: it is the apps' media library, so those guests' media_dir is At.
 	Media bool `json:"media,omitempty"`
+	// Nodes mount it; empty means every node.
+	Nodes []string `json:"nodes,omitempty"`
 }
 
 var storageID = regexp.MustCompile(`^[a-z][a-z0-9_.-]{1,30}$`)

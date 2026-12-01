@@ -94,7 +94,10 @@ Rules are small, named, and each produces a reason the plan can show. The person
 - No `vmx`/`svm` (or KVM off): this node runs LXC only.
 - No `sse4_2`: apps with `requires.x86_v2` can't run here, in a guest of any kind.
 - RAM after Proxmox's own share (about 1 GB) is the budget; a guest's RAM is the sum of its apps' `requires.ram_mb`
-  plus headroom, and the plan warns when peaks (`ram_peak_mb`) don't fit.
+  plus headroom, and the plan warns when peaks (`ram_peak_mb`) don't fit. A guest that fits nowhere at that size but
+  would at its apps' everyday size (no room for peaks) is placed at that size in its turn and gets what is left once
+  the others are placed, with a warning: the plan is never unplaceable when a smaller one works. A size the person
+  chose is never shrunk.
 - `link_mbps < 1000`: avoid for media libraries, big downloads and backups targets; moving guests to or from it is
   slow when storage is local.
 - `battery: no`: avoid for guests marked important (Home Assistant, the HEMB controller, backups).
@@ -331,6 +334,11 @@ password on the page; it is kept beside the config (`secrets/proxmox-smb-<node>-
    `force group` the apps' group (`101000` as the node sees it, so the containers and the family can both write),
    and `hosts allow` the node's own network (read from the interface with the node's address) and nothing else;
 6. checks the config with `testparm` (and puts both files back if Samba refuses it), then starts or reloads `smbd`.
+
+Guests on the other nodes get the drive **through that share**: Proxmox mounts it as CIFS storage
+(`hemb-<node>-<share>`) on the other nodes only, and it is passed into those guests like any share above. For a
+share made by hand, the page asks for its login's password once (HEMB doesn't change it); without it, those guests
+get a step for the person instead.
 
 Samba runs on the node, not in a guest: the drive is plugged into the node, and a guest would need the drive passed in
 and the same node anyway. It is the one program HEMB installs on a node besides its agent, and only when asked.

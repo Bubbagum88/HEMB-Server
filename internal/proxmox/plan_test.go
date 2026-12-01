@@ -38,8 +38,10 @@ func TestPlanTwoNode(t *testing.T) {
 	f := twoNode(t)
 	p := MakePlan(Input{Facts: f, Answers: twoNodeAnswers, Apps: testApps})
 	// pve1 has the battery and the votes but only ~200 MB free (HEMB's own container is there), so everything goes
-	// to pve2, and the media guest doesn't fit beside the others: the plan says so instead of overfilling a node
-	if got := guestLine(p); got != "hemb-home:lxc@pve2 hemb-media:lxc@ hemb-voice:lxc@pve2" {
+	// to pve2. The media guest doesn't fit there at the size it would like, so it gets its apps' everyday size and
+	// what is left (with a warning); the voice guest can't be shrunk below what it needs, and the plan says so
+	// instead of overfilling a node
+	if got := guestLine(p); got != "hemb-home:lxc@pve2 hemb-media:lxc@pve2 hemb-voice:lxc@" {
 		t.Fatalf("guests: %s\n%s", got, dump(p))
 	}
 	home, _ := p.Guest("hemb-home")
@@ -47,8 +49,16 @@ func TestPlanTwoNode(t *testing.T) {
 		t.Errorf("home:\n%s", dump(p))
 	}
 	media, _ := p.Guest("hemb-media")
-	if !media.Blocked() || !hasProblem(media, Block, "not pve2: it has 1996 MB free, not 2304") {
+	if media.Blocked() || media.RAMMB != 1792 || !hasProblem(media, Warn, "it gets 1792 MB instead of the 2304 MB it would like") {
 		t.Errorf("media:\n%s", dump(p))
+	}
+	if voice, _ := p.Guest("hemb-voice"); !voice.Blocked() || !hasProblem(voice, Block, "not pve2: it has 716 MB free, not 1024") {
+		t.Errorf("voice:\n%s", dump(p))
+	}
+	// a size the person chose is kept, never shrunk
+	p = MakePlan(Input{Facts: f, Answers: twoNodeAnswers, Apps: testApps, Overrides: map[string]config.ProxmoxGuest{"hemb-media": {RAMMB: 2304}}})
+	if media, _ := p.Guest("hemb-media"); media.RAMMB != 2304 || !media.Blocked() {
+		t.Errorf("chosen size:\n%s", dump(p))
 	}
 
 	// the same cluster after pve2's RAM upgrade to 8 GB: everything fits

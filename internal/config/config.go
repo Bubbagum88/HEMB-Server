@@ -55,6 +55,9 @@ type HomeAssistant struct {
 	// Packages are the Home Assistant packages HEMB installs into ConfigDir/packages and keeps current (names from
 	// home-assistant/packages, like "awexa"; "*" for all of them).
 	Packages []string `json:"packages,omitempty"`
+	// Later: there is no Home Assistant yet, and the person will install it later (the wizard's Smart home step);
+	// what needs it waits until it is linked.
+	Later bool `json:"later,omitempty"`
 }
 
 // Home is what the person told setup about this home. HEMB never guesses these: it asks, and only scans
