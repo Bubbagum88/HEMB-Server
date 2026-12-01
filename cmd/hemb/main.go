@@ -11,6 +11,7 @@
 //	sudo hemb resume          finish the job a power cut, crash or Ctrl-C cut off [--dismiss]
 //	sudo hemb migrate <a> <b> move libraries, users and watch history from one program to another (docs/migrate.md)
 //	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
+//	sudo hemb service install run the web page at boot, and again if it stops [remove] [status]
 //	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
 package main
@@ -34,6 +35,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -62,7 +64,11 @@ func main() {
 		return
 	}
 	cmd, args := os.Args[1], os.Args[2:]
-	var err error
+	lock, err := takeChangeLock(state, cmd, args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hemb:", err)
+		os.Exit(1)
+	}
 	switch cmd {
 	case "setup", "init":
 		err = cmdSetup(path)
@@ -86,6 +92,8 @@ func main() {
 		err = cmdMigrate(path, args)
 	case "serve":
 		err = cmdServe(path, args)
+	case "service":
+		err = cmdService(path, args)
 	case "catalog":
 		err = cmdCatalog()
 	case "howto":
@@ -120,6 +128,7 @@ func main() {
 		usage(os.Stderr)
 		os.Exit(2)
 	}
+	lock.Release()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hemb:", err)
 		os.Exit(1)
@@ -217,6 +226,7 @@ func usage(w io.Writer) {
   sudo hemb migrate <from> <to>  move libraries, users and watch history: hemb migrate plex jellyfin
                        [--dry-run] [--yes] [--only libraries,users,watched] [--map /old=/new] [--user old=new]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
+  sudo hemb service install  run the page at boot after Docker, and again if it stops  [--listen :8780]; remove; status
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
   hemb howto [words]   where to change things in your apps: hemb howto change the voice
@@ -547,6 +557,7 @@ func cmdServe(path string, args []string) error {
 			return engine.Build(c, cat, sysinfo.Read()), nil
 		},
 		Runner: verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false), Catalog: cat, Sys: sysinfo.Read(), Version: version, ConfigPath: path,
+		LockPath: changelock.For(paths.State(path)),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

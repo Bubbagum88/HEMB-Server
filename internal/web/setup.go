@@ -23,6 +23,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -449,6 +450,11 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	release, ok := s.editLock(w)
+	if !ok {
+		return
+	}
+	defer release()
 	cfg, _, err := s.loadConfig()
 	if err != nil {
 		http.Error(w, "the config file has a problem: "+err.Error(), http.StatusConflict)
@@ -494,6 +500,7 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	events.Add("done", "setup saved from the web page")
+	release() // the apply takes the lock itself
 	writeJSON(w, s.startApply(ans.Apps))
 }
 
@@ -784,6 +791,18 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 		a.mu.Unlock()
 		return a.snapshot()
 	}
+	// one change at a time on this machine: a terminal apply, an agent install or a config edit may be running
+	lock, err := changelock.Acquire(s.lockPath(), "the web page's "+jobName(kind))
+	if changelock.IsBusy(err) {
+		a.Mode, a.Done = "busy", true
+		a.Why = err.Error()
+		a.Steps = []ops.StepResult{{Component: "hemb", Label: kind, Outcome: verbs.Outcome{Status: verbs.Failed,
+			Detail: "not started: " + err.Error()}}}
+		a.mu.Unlock()
+		return a.snapshot()
+	} else if err != nil {
+		log.Printf("the change lock: %v (going on without it)", err)
+	}
 	a.Mode, a.Running = "apply", true
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	a.cancel = cancel
@@ -796,6 +815,7 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 
 	go func() {
 		defer cancel()
+		defer lock.Release() // also let go if the job crashes; a dead process lets go by itself
 		step := func(sr ops.StepResult) {
 			a.mu.Lock()
 			a.Steps = append(a.Steps, sr)
@@ -885,6 +905,35 @@ func (s *Server) handleDismiss(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.applyView())
 }
 
+// jobName is how a job is named to whoever finds HEMB busy.
+func jobName(kind string) string {
+	if kind == "remove" {
+		return "removal of an app"
+	}
+	return "install"
+}
+
+func (s *Server) lockPath() string {
+	if s.LockPath != "" {
+		return s.LockPath
+	}
+	return filepath.Join(paths.State(s.ConfigPath), "hemb.lock")
+}
+
+// editLock holds the change lock while a handler reads, changes and saves the config, so an apply or another edit
+// can't lose the change. When HEMB is busy it answers 409 with who holds it, and ok is false.
+func (s *Server) editLock(w http.ResponseWriter) (release func(), ok bool) {
+	l, err := changelock.Acquire(s.lockPath(), "a change saved from the web page")
+	if changelock.IsBusy(err) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return nil, false
+	}
+	if err != nil {
+		log.Printf("the change lock: %v (going on without it)", err)
+	}
+	return l.Release, true
+}
+
 // guardJob runs a background job and turns a crash inside it (a bug, or an answer from another program that
 // HEMB didn't expect) into a failed step, so the web page keeps running, the job shows as finished and the
 // next one can start. A crash in a goroutine would otherwise end the whole program.
@@ -922,6 +971,11 @@ func (s *Server) handleAddApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	release, ok := s.editLock(w)
+	if !ok {
+		return
+	}
+	defer release()
 	cfg, configured, err := s.loadConfig()
 	if err != nil || !configured {
 		http.Error(w, "finish setup first", http.StatusConflict)
@@ -952,6 +1006,7 @@ func (s *Server) handleAddApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	events.Add("done", "added "+c.Name+" from the web page")
+	release() // the apply takes the lock itself
 	writeJSON(w, s.startApply(append(apps, c.ID)))
 }
 

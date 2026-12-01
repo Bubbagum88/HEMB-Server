@@ -369,6 +369,10 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil {
 			continue
 		}
+		if why, waits := proxmox.WaitsForNode(f, g); waits {
+			emit(g.Name, "make the guest", verbs.Manual, why)
+			continue
+		}
 		var why string
 		switch {
 		case g.Blocked():
