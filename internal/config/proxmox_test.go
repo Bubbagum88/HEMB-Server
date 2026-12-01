@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSetProxmoxNode(t *testing.T) {
 	var p Proxmox
@@ -51,5 +54,31 @@ func TestSetProxmoxGuest(t *testing.T) {
 	}
 	if len(p.Guests) != 0 {
 		t.Errorf("an empty entry stays: %+v", p.Guests)
+	}
+}
+
+func TestProxmoxShares(t *testing.T) {
+	ok := ProxmoxShare{Share: Share{Source: "//192.0.2.231/usb", At: "/mnt/media"}, Media: true}
+	if ok.StorageID() != "hemb-media" || !ok.ForGuest("anything") {
+		t.Errorf("%q", ok.StorageID())
+	}
+	ok.Guests = []string{"hemb-media"}
+	if ok.ForGuest("hemb-home") || !ok.ForGuest("hemb-media") {
+		t.Error("guests")
+	}
+	for name, c := range map[string]struct {
+		s    []ProxmoxShare
+		want string
+	}{
+		"fine":        {[]ProxmoxShare{ok}, ""},
+		"bad source":  {[]ProxmoxShare{{Share: Share{Source: "usb", At: "/mnt/media"}}}, "source must be"},
+		"bad storage": {[]ProxmoxShare{{Share: Share{Source: "//r/usb", At: "/mnt/media"}, Storage: "Media!"}}, "Proxmox storage ID"},
+		"same twice":  {[]ProxmoxShare{ok, {Share: Share{Source: "//r/b", At: "/mnt/b"}, Storage: "hemb-media"}}, "used by two shares"},
+		"smb version": {[]ProxmoxShare{{Share: Share{Source: "//r/usb", At: "/mnt/media"}, SMBVersion: "1.0"}}, "smb_version"},
+	} {
+		got := strings.Join((&Proxmox{Shares: c.s}).validateShares(), "; ")
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
 	}
 }

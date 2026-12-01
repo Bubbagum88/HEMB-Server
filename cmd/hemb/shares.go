@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
@@ -18,7 +19,11 @@ hemb share add <source> <at> [--ro] [--on <host>] [--options o1,o2]
     mount a NAS folder at <at> for the apps: source nas.lan:/volume1/media (NFS) or //nas.lan/media (SMB);
     --ro so the apps can't change or delete what's there; --on a paired machine. hemb apply mounts it.
 hemb share login <at> [--on <host>]       save an SMB share's user name and password (kept beside the config)
-hemb share remove <at> [--on <host>]      take it out of the config (the mount unit stays until you remove it)`
+hemb share remove <at> [--on <host>]      take it out of the config (the mount unit stays until you remove it)
+hemb share add <source> <at> --proxmox [--media] [--guests g1,g2] [--ro] [--smb-version 2.0] [--storage id]
+    for apps in HEMB's guests on Proxmox: Proxmox mounts it on every node and hemb proxmox apply passes it into
+    the guests (all of them, or --guests) at <at>; --media makes it their media library. login and remove take
+    --proxmox too (docs/proxmox.md, "Shares")`
 
 func cmdShare(cfgPath string, args []string) error {
 	if len(args) == 0 {
@@ -34,13 +39,32 @@ func cmdShare(cfgPath string, args []string) error {
 	on := fs.String("on", "", "a paired machine")
 	ro := fs.Bool("ro", false, "read-only")
 	opts := fs.String("options", "", "extra mount options")
+	pm := fs.Bool("proxmox", false, "for the guests on the Proxmox cluster")
+	media := fs.Bool("media", false, "with --proxmox: it is the apps' media library")
+	guests := fs.String("guests", "", "with --proxmox: only these guests (comma-separated)")
+	smbVer := fs.String("smb-version", "", "with --proxmox: SMB version (2.0, 2.1, 3.0, 3.11)")
+	storage := fs.String("storage", "", "with --proxmox: the Proxmox storage ID (default from <at>)")
 	pos, err := parseInterleaved(fs, args[1:])
 	if err != nil {
 		return err
 	}
+	if *pm {
+		return cmdProxmoxShare(&cfg, args[0], pos, config.ProxmoxShare{Share: config.Share{ReadOnly: *ro, Options: *opts},
+			Media: *media, SMBVersion: *smbVer, Storage: *storage, Guests: splitList(*guests)})
+	}
 	switch args[0] {
 	case "list":
 		printShares("this machine", cfg.Shares)
+		if cfg.Proxmox != nil && len(cfg.Proxmox.Shares) > 0 {
+			fmt.Println("guests on Proxmox")
+			for _, s := range cfg.Proxmox.Shares {
+				who := "every guest HEMB made"
+				if len(s.Guests) > 0 {
+					who = strings.Join(s.Guests, ", ")
+				}
+				fmt.Printf("  %-28s at %s in %s (storage %s%s)\n", s.Source, s.At, who, s.StorageID(), map[bool]string{true: ", media library"}[s.Media])
+			}
+		}
 		for _, k := range sortedMachineKeys(cfg) {
 			if m := cfg.Machines[k]; len(m.Shares) > 0 {
 				printShares(m.Label(k), m.Shares)
@@ -200,4 +224,85 @@ func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 	}
 	return pos, nil
+}
+
+// cmdProxmoxShare: shares for the guests on the Proxmox cluster (add, login, remove).
+func cmdProxmoxShare(cfg *config.Config, verb string, pos []string, s config.ProxmoxShare) error {
+	if cfg.Proxmox == nil || cfg.Proxmox.URL == "" {
+		return errors.New("connect to Proxmox first: hemb proxmox connect (or the setup wizard)")
+	}
+	p := cfg.Proxmox
+	find := func(at string) int {
+		for i, x := range p.Shares {
+			if path.Clean(x.At) == path.Clean(at) {
+				return i
+			}
+		}
+		return -1
+	}
+	switch {
+	case verb == "add" && len(pos) == 2:
+		s.Source, s.At = pos[0], pos[1]
+		if find(s.At) >= 0 {
+			return fmt.Errorf("%s already has a share: hemb share remove %s --proxmox first", s.At, s.At)
+		}
+		p.Shares = append(p.Shares, s)
+		if err := cfg.Save(cfg.Path()); err != nil {
+			return err
+		}
+		fmt.Printf("Added %s at %s for the guests (Proxmox storage %s). ", s.Source, s.At, s.StorageID())
+		if s.Type() == "smb" {
+			fmt.Printf("If it needs a login: hemb share login %s --proxmox. ", s.At)
+		}
+		fmt.Println("Then hemb proxmox apply adds it to Proxmox and passes it into the guests.")
+		return nil
+	case verb == "login" && len(pos) == 1:
+		i := find(pos[0])
+		if i < 0 {
+			return fmt.Errorf("no Proxmox share at %s: hemb share list", pos[0])
+		}
+		x := p.Shares[i]
+		if x.Type() != "smb" {
+			return errors.New("NFS shares have no login: the NAS allows the nodes' addresses instead (in its NFS permissions)")
+		}
+		in := bufio.NewReader(os.Stdin)
+		user := prompt(in, "User name on "+x.Server()+": ")
+		fmt.Println("(the password is shown as you type; it is saved beside the config, mode 0600, and given to Proxmox)")
+		pass := prompt(in, "Password: ")
+		if user == "" || pass == "" {
+			return errors.New("both are needed")
+		}
+		if err := cfg.SetSecret(x.SecretName(), "username", user); err != nil {
+			return err
+		}
+		if err := cfg.SetSecret(x.SecretName(), "password", pass); err != nil {
+			return err
+		}
+		fmt.Println("Saved. hemb proxmox apply adds it to Proxmox.")
+		return nil
+	case verb == "remove" && len(pos) == 1:
+		i := find(pos[0])
+		if i < 0 {
+			return fmt.Errorf("no Proxmox share at %s", pos[0])
+		}
+		x := p.Shares[i]
+		p.Shares = slices.Delete(p.Shares, i, i+1)
+		if err := cfg.Save(cfg.Path()); err != nil {
+			return err
+		}
+		fmt.Printf("Removed from the config. Proxmox keeps storage %s and the guests keep the folder until you take them away: "+
+			"pct set <id> --delete mpN on the node for each guest, then Datacenter, Storage, %s, Remove.\n", x.StorageID(), x.StorageID())
+		return nil
+	}
+	return errors.New("usage:\n" + shareUsage)
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
 }

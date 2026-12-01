@@ -564,6 +564,14 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 				return cfg, err
 			}
 		}
+		if m := pm.mediaShare(); m != nil && pm.ShareUser != "" && pm.SharePass != "" {
+			if err := cfg.SetSecret(m.SecretName(), "username", pm.ShareUser); err != nil {
+				return cfg, err
+			}
+			if err := cfg.SetSecret(m.SecretName(), "password", pm.SharePass); err != nil {
+				return cfg, err
+			}
+		}
 	}
 
 	old := map[string]config.Instance{}

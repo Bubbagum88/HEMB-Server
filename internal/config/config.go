@@ -179,6 +179,7 @@ func (c Config) Validate() error {
 	errs = append(errs, c.Voice.validate()...)
 	errs = append(errs, c.validateMachines()...)
 	errs = append(errs, validateShares("", c.Shares)...)
+	errs = append(errs, c.Proxmox.validateShares()...)
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}

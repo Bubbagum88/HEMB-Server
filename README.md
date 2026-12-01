@@ -47,7 +47,8 @@ hemb machine list  every machine apps run on, what HEMB knows about it and its a
 sudo hemb agent    on another Linux machine: lets this HEMB install there after hemb machine pair <host> <code>;
                    then hemb add <id> --on <host> and hemb apply (docs/machines.md)
 hemb share add     mount a NAS folder for the apps (NFS or SMB, read-only if you like); apply writes a systemd
-                   mount unit and has Docker wait for it at boot (docs/machines.md)
+                   mount unit and has Docker wait for it at boot (docs/machines.md); --proxmox: Proxmox mounts it
+                   on every node and passes it into HEMB's guests (docs/proxmox.md, "Shares")
 hemb proxmox       a Proxmox VE host or cluster: connect with an API token, then facts reads each node (CPU,
                    RAM, storage, bridges, quorum) and says what fits where; plan proposes guests for your apps (which node,
                    LXC or VM, size, address, and why), set changes them, and apply makes them with HEMB's agent inside and

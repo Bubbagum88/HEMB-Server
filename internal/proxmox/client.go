@@ -184,12 +184,16 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 		return err
 	}
 	var env struct {
-		Data   json.RawMessage   `json:"data"`
-		Errors map[string]string `json:"errors"`
+		Data    json.RawMessage   `json:"data"`
+		Errors  map[string]string `json:"errors"`
+		Message string            `json:"message"` // some answers carry the reason here, not only in the status line
 	}
 	_ = json.Unmarshal(raw, &env) // an error answer may have no JSON body
 	if resp.StatusCode/100 != 2 {
 		msg := strings.TrimSpace(resp.Status[min(len(resp.Status), 4):])
+		if m := strings.TrimSpace(env.Message); m != "" && !strings.Contains(msg, m) {
+			msg += ": " + m
+		}
 		for _, k := range sortedKeys(env.Errors) { // which parameter Proxmox refused, and why
 			msg += "; " + k + ": " + strings.TrimSpace(env.Errors[k])
 		}

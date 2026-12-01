@@ -37,6 +37,22 @@ type wizProxmox struct {
 	Nodes       map[string]config.ProxmoxNode  `json:"nodes,omitempty"`
 	Grouping    string                         `json:"grouping,omitempty"`
 	Guests      map[string]config.ProxmoxGuest `json:"guests,omitempty"`
+	// Shares are the NAS folders for the guests; the Storage step edits the media library's (media: true).
+	Shares []config.ProxmoxShare `json:"shares,omitempty"`
+	// ShareUser and SharePass are the media share's SMB login, only on the way in; ShareLoginSet says one is saved.
+	ShareUser     string `json:"share_user,omitempty"`
+	SharePass     string `json:"share_pass,omitempty"`
+	ShareLoginSet bool   `json:"share_login_set"`
+}
+
+// mediaShare is the share the Storage step edits.
+func (w *wizProxmox) mediaShare() *config.ProxmoxShare {
+	for i := range w.Shares {
+		if w.Shares[i].Media {
+			return &w.Shares[i]
+		}
+	}
+	return nil
 }
 
 func wizProxmoxFrom(cfg config.Config) *wizProxmox {
@@ -44,14 +60,18 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 	if p == nil {
 		return nil
 	}
-	return &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
-		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests}
+	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests, Shares: p.Shares}
+	if m := w.mediaShare(); m != nil {
+		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
+	}
+	return w
 }
 
 // toConfig is what Install saves.
 func (w *wizProxmox) toConfig() *config.Proxmox {
 	return &config.Proxmox{URL: w.URL, TokenID: w.TokenID, Fingerprint: w.Fingerprint, InGuests: w.Use,
-		Nodes: w.Nodes, Grouping: w.Grouping, Guests: w.Guests}
+		Nodes: w.Nodes, Grouping: w.Grouping, Guests: w.Guests, Shares: w.Shares}
 }
 
 // pmClient is the client for these answers; the secret is the one typed now or the one saved before.
@@ -361,6 +381,18 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		if why != "" {
 			emit(g.Name, "make the guest", verbs.Failed, g.Name+" "+why)
 		}
+	}
+	// shares: storage on every node, then the folder in each guest (unprivileged containers can't mount them)
+	manual, err := mk.Shares(ctx, &cfg)
+	if err == nil {
+		err = cfg.Save(s.ConfigPath)
+	}
+	for _, m := range manual {
+		guest, text, _ := strings.Cut(m, ": ")
+		emit(guest, "share folder", verbs.Manual, text)
+	}
+	if err != nil {
+		emit("proxmox", "shares", verbs.Failed, err.Error())
 	}
 	// install: apps in paired guests through their agents. An app still on this machine has no guest yet (it
 	// couldn't be made, or the person skipped it): it waits, so nothing lands on this machine by mistake.
