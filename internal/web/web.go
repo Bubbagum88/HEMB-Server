@@ -171,7 +171,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/setup/proxmox/node-pair", post(s.handleNodePair))
 	mux.HandleFunc("/api/setup/proxmox/drives", post(s.handleNodeDrives))
 	mux.HandleFunc("/api/setup/proxmox/self-size", post(s.handleSelfSize))
-	mux.HandleFunc("/api/apply", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.apply.snapshot()) })
+	mux.HandleFunc("/api/apply", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.applyView()) })
+	mux.HandleFunc("/api/apply/resume", post(s.handleResume))
+	mux.HandleFunc("/api/apply/dismiss", post(s.handleDismiss))
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
 	mux.HandleFunc("/api/help", s.handleHelp)
@@ -217,7 +219,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep,
 			"events": events.Recent(40), "catalog": cat, "last_apply": apply, "setup": setup,
-			"live": readLive(&s.cpu, diskUsage(cfg.MediaDir, cfg.DataDir)), "apply": s.apply.snapshot()})
+			"live": readLive(&s.cpu, diskUsage(cfg.MediaDir, cfg.DataDir)), "apply": s.applyView()})
 	})
 	// /api/mesh hands this home's config to another HEMB (reinstall or a second machine). The config
 	// holds addresses and choices, never secrets: the Home Assistant token is a separate file.

@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/journal"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
@@ -61,7 +62,13 @@ func cmdRemove(path string, args []string) error {
 	r.DryRun = *dry
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var jr *journal.Journal
+	if !*dry {
+		jr = startJournal(path, journal.Remove, []string{id}, nil)
+		defer func() { jr.Finish(ctx.Err() != nil) }()
+	}
 	_, err = ops.Remove(ctx, before, after, r, cat, id, func(s ops.StepResult) {
+		journalStep(jr, s)
 		fmt.Printf("%-10s %s: %s\n      %s\n", s.Outcome.Status, s.Component, s.Label, s.Outcome.Detail)
 		if s.Outcome.Status == verbs.Manual {
 			if s.Outcome.Text != "" {

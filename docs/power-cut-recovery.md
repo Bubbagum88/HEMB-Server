@@ -49,6 +49,22 @@ The service checks need systemd; on a machine without it they are skipped.
   activity log says the machine started again; once the apps have had 10 minutes, it says either that everything
   came back by itself or what is still not back.
 
+## A job cut off half way
+
+An apply, a removal or `hemb proxmox apply` writes what it's doing to `state/job.json` as it goes: when it started,
+which process and which boot ran it, and each step (`internal/journal`). When the record still says "running" but
+that process is gone, or the machine has booted since, the job was cut off: the power went, the machine restarted,
+HEMB crashed or its service was restarted. A job ended by Ctrl-C (or the web page's two-hour limit) is marked
+stopped and counts too.
+
+- The dashboard shows **Not finished**, what the job was, why it stopped and the last step it got to, with
+  **Finish it** (runs it again) and **Leave it**.
+- In a terminal: `sudo hemb resume` (or `--dismiss`). `hemb apply` started by hand says when it finishes a cut-off
+  job.
+
+Finishing is running the same job again: every step checks before it changes anything, so what was done is left
+alone. The power-cut tests (`internal/faulttest`) cut each job at every write and command to prove that.
+
 ## Running HEMB's page at boot
 
 ```bash
