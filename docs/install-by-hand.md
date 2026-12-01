@@ -221,9 +221,7 @@ curl -fsSL https://github.com/Bubbagum88/HEMB-Server/releases/latest/download/in
 hemb version
 ```
 
-`HEMB_NO_SETUP=1` skips the terminal setup questions, because the wizard in the browser asks the same things. While
-the repository is private, the line needs a GitHub token: see
-[releasing.md](releasing.md#installing-from-a-private-repository) (add `HEMB_NO_SETUP=1` there too).
+`HEMB_NO_SETUP=1` skips the terminal setup questions, because the wizard in the browser asks the same things.
 
 If there's no release yet, the download fails with "not found": use 5b.
 
@@ -249,11 +247,6 @@ go version
 ```bash
 git clone https://github.com/Bubbagum88/HEMB-Server.git /opt/hemb
 ```
-
-While the repository is private, git asks for a **username** (your GitHub name) and a **password**: paste a
-GitHub token there, not your GitHub password. Make one at
-[github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new) with
-access to this repository and read-only **Contents**. Nothing is shown as you paste; press Enter.
 
 **Build and install:**
 
@@ -420,7 +413,7 @@ systemctl restart hemb
 hemb version
 ```
 
-`git pull` asks for the token again while the repository is private. If `go build` says the code needs a newer Go,
+If `go build` says the code needs a newer Go,
 run the Go block from 5b again.
 
 **On Proxmox**, you can do it from the node without entering the container (CT 200 here):
@@ -451,8 +444,8 @@ block it.
 **`go: go.mod requires go >= 1.26`** or **`go: command not found`.** The Go from Debian/Ubuntu is too old or Go
 isn't on the path. Do the Go block in 5b, then check with `which go` (it should say `/usr/local/go/bin/go`).
 
-**`git clone` says "Repository not found" or "Authentication failed".** The repository is private: use your
-GitHub name and a token as the password (5b), and check the token has access to this repository.
+**`git clone` says "Repository not found" or asks for a username.** Check the address for typos: it is
+`https://github.com/Bubbagum88/HEMB-Server.git`. Cloning needs no GitHub account.
 
 **Docker won't start inside the Proxmox container.** It needs nesting and keyctl. On the node:
 

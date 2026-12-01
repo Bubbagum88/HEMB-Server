@@ -35,8 +35,9 @@ have downloaded them. Don't reuse a version number: publish the next one instead
 
 ## Installing from a private repository
 
-GitHub only serves a private repository's files to someone signed in, so the short `curl ... | sudo bash` line
-returns "not found" until the repository is public. Until then, make a
+The repository is public, so the short `curl ... | sudo bash` line needs no account. This section only matters if
+it is ever made private again: GitHub then serves its files only to someone signed in, and the short line returns
+"not found". In that case, make a
 [fine-grained token](https://github.com/settings/personal-access-tokens/new) with read-only **Contents** access to
 this repository, and on the server run:
 

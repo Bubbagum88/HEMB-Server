@@ -67,9 +67,7 @@ curl -fsSL https://github.com/Bubbagum88/HEMB-Server/releases/latest/download/in
 ```
 
 It picks the build for the CPU, checks it against the release's `SHA256SUMS`, installs `/usr/local/bin/hemb` and
-starts `hemb setup`. Running it again updates HEMB and keeps the settings. While the repository is private, that
-link needs a GitHub token: see [docs/releasing.md](docs/releasing.md#installing-from-a-private-repository). Windows
-and Mac: download `hemb-windows-amd64.exe` or `hemb-macos-arm64` from the Releases page.
+starts `hemb setup`. Running it again updates HEMB and keeps the settings. Windows and Mac: download `hemb-windows-amd64.exe` or `hemb-macos-arm64` from the Releases page.
 
 Installing by hand, step by step with every command (a Debian or Ubuntu box, a Raspberry Pi, a VM, a Proxmox VE
 container, building from source before a release exists, starting at boot, updating):
@@ -233,3 +231,10 @@ Passwords, tokens and keys never go in this repository. On a machine they live b
 Linux server (root-only), `%APPDATA%\hemb\` on Windows, `~/.config/hemb/` otherwise; the Home Assistant token in
 `ha-token`, everything else in `secrets/`. The web page is for the home network only; reach it from outside through a
 VPN such as Tailscale, never by opening a router port.
+
+Found a security problem? Please report it privately: see [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+HEMB is a proof of concept with one maintainer. Issues (bugs, programs you'd like added, setups that didn't work)
+are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
