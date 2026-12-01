@@ -119,7 +119,7 @@ func TestRecoveryAwexaLaptop(t *testing.T) {
 	if c := findCheck(t, got, "Virtual machines start at boot"); c.Status != "ok" || !strings.Contains(c.Detail, "haos") {
 		t.Errorf("VMs: %+v", c)
 	}
-	if c := findCheck(t, got, "HEMB's page"); c.Status != "warn" || !strings.Contains(c.Fix, "docs/power-cut-recovery.md") {
+	if c := findCheck(t, got, "HEMB's page"); c.Status != "warn" || c.Fix != "sudo hemb service install" {
 		t.Errorf("HEMB unit: %+v", c)
 	}
 	c := findCheck(t, got, "Battery or UPS")

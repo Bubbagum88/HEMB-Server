@@ -154,7 +154,7 @@ func recoveryChecks(ctx context.Context, h recoveryHost, p *engine.Plan, project
 		}
 		out = append(out, unitCheck(ctx, h, "HEMB's page starts at boot", HEMBUnit, "warn",
 			"without it there's no dashboard and no timed checks after a power cut until someone starts hemb serve",
-			"set up hemb serve as a service: docs/power-cut-recovery.md has the unit file"))
+			"sudo hemb service install"))
 		out = append(out, bootUnitChecks(ctx, h, p)...)
 	}
 	if c, ok := restartPolicyCheck(p, projects); ok {

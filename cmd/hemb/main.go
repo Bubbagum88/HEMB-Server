@@ -10,6 +10,7 @@
 //	sudo hemb remove <id>     take an app out: its containers go, its data stays [--dry-run] [--yes]
 //	sudo hemb migrate <a> <b> move libraries, users and watch history from one program to another (docs/migrate.md)
 //	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
+//	sudo hemb service install run the web page at boot, and again if it stops [remove] [status]
 //	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
 package main
@@ -87,6 +88,8 @@ func main() {
 		err = cmdMigrate(path, args)
 	case "serve":
 		err = cmdServe(path, args)
+	case "service":
+		err = cmdService(path, args)
 	case "catalog":
 		err = cmdCatalog()
 	case "howto":
@@ -218,6 +221,7 @@ func usage(w io.Writer) {
   sudo hemb migrate <from> <to>  move libraries, users and watch history: hemb migrate plex jellyfin
                        [--dry-run] [--yes] [--only libraries,users,watched] [--map /old=/new] [--user old=new]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
+  sudo hemb service install  run the page at boot after Docker, and again if it stops  [--listen :8780]; remove; status
   hemb link            the sign-in link for the web page (it needs the access key)
   hemb catalog         software HEMB knows how to install and connect
   hemb howto [words]   where to change things in your apps: hemb howto change the voice
