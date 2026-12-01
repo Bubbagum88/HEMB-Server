@@ -1,7 +1,8 @@
 # Proxmox VE
 
 Status: reading facts (`hemb proxmox connect|facts|node`), planning (`hemb proxmox plan|set|grouping`) and
-creating LXC guests with HEMB's agent inside (`hemb proxmox apply`) are built; VMs and the wizard step are next. The plan for letting HEMB create and look after guests (LXC containers and
+creating LXC guests with HEMB's agent inside (`hemb proxmox apply`) are built, and so is the setup wizard's part
+(below); VMs are next. The plan for letting HEMB create and look after guests (LXC containers and
 VMs) on a Proxmox VE host or cluster, then install apps inside them the way it installs on any other machine.
 
 The rule from [design.md](design.md) holds here too: HEMB reads what each machine **provides**, matches it against
@@ -158,9 +159,30 @@ else is re-derived on every plan.
 
 ## 4. The person reviews and changes it
 
-The wizard shows the plan as a list of guests with their apps and reasons. Every field can be changed: drag an app
-to another guest, pick another node, switch LXC/VM, change cores/RAM/disk/storage/address, or leave an app out.
-A change is saved as an override in `hemb.json`:
+### In the setup wizard
+
+1. **Welcome** asks what HEMB runs on: a computer of its own, Proxmox VE, a VM or container on something else
+   (which one), a NAS (which one) or something else. HEMB only prefills a guess (`proxmox.Detect`: `/etc/pve` on a
+   host, `container=lxc`, a QEMU DMI vendor); the person's answer is what counts and is saved as `home.platform`.
+   With Proxmox it asks whether to spread the apps over the cluster or keep everything in this one guest.
+2. **Where** (only when spreading): the address of any node, its certificate shown to compare with the node's
+   web page before anything is sent, then the token ID and secret. The secret is the one thing saved before
+   Install (`secrets/proxmox.token`, 0600); the page never gets it back. Each node shows what the API read, its
+   warnings, and the questions the API can't answer: network speed, power cuts, role, address pool.
+3. **Purpose** and **Apps** size the choices against the memory the nodes have free for new guests, not against the
+   machine HEMB runs in.
+4. **Guests** (before Review): the plan, one card per guest with its apps, node, cores, RAM, disk, address and the
+   reasons ("Why this plan"). Every change is planned again at once and marked "you chose"; "Don't make it" skips a
+   guest. Next stays off while a guest can't be made as planned.
+5. **Install** saves the answers (`proxmox.in_guests: true`), makes each guest that isn't made yet (template,
+   create, agent, pair, move the apps; the same steps as `hemb proxmox apply`), then installs every app in its guest
+   through its agent. An app whose guest couldn't be made waits ("waits for its guest hemb-media"); it is never
+   installed on HEMB's own machine instead. `hemb apply` follows the same rule.
+
+### The plan's fields
+
+Every field can be changed: pick another node, switch LXC/VM, change cores/RAM/disk/storage/address, move an app
+to another guest, or leave a guest out. A change is saved as an override in `hemb.json`:
 
 ```json
 "proxmox": {
@@ -233,7 +255,7 @@ line, nothing else. If it isn't paired, HEMB says how to pair it from its Consol
 3. (done) Catalog `guest` block + the planner (grouping, LXC/VM, node scoring, derived settings, reasons);
    `hemb proxmox plan|set`; re-derive on node change.
 4. (done) Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
-5. Wizard step: review and change the plan (web).
+5. (done) Wizard: what HEMB runs on, connect, node answers, review and change the plan, Install into guests.
 6. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
 
 ## Trying it on a real cluster

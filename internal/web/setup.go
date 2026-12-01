@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -63,11 +64,13 @@ type need struct {
 }
 
 type wizAnswers struct {
-	Situation string   `json:"situation"` // fresh, existing, reinstall, other
-	Apps      []string `json:"apps"`
-	DataDir   string   `json:"data_dir"`
-	MediaDir  string   `json:"media_dir"`
-	Backups   struct {
+	Situation      string   `json:"situation"`       // fresh, existing, reinstall, other
+	Platform       string   `json:"platform"`        // what HEMB runs on (config.HomePlatforms); "" = not answered yet
+	PlatformDetail string   `json:"platform_detail"` // which one: Synology, Hyper-V...
+	Apps           []string `json:"apps"`
+	DataDir        string   `json:"data_dir"`
+	MediaDir       string   `json:"media_dir"`
+	Backups        struct {
 		Enabled  bool     `json:"enabled"`
 		Target   string   `json:"target"`   // share, usb, sftp
 		Location string   `json:"location"` // //desktop/HEMB-Backup, /media/usb, user@host:/path
@@ -81,6 +84,7 @@ type wizAnswers struct {
 	Voice          *config.Voice     `json:"voice,omitempty"`           // the Voice step (nil: not asked yet)
 	BackupPassword string            `json:"backup_password,omitempty"` // only on the way in
 	Secrets        map[string]string `json:"secrets,omitempty"`         // "component.option": value, only on the way in
+	Proxmox        *wizProxmox       `json:"proxmox,omitempty"`         // the Where step (proxmox.go); nil: this machine only
 }
 
 // backupFolders are the media folders the wizard offers, as Backrest sees them (media_dir is /media).
@@ -230,6 +234,9 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	if cfg.Home != nil && cfg.Home.Kind != "" {
 		ans.Situation = cfg.Home.Kind
 	}
+	if cfg.Home != nil {
+		ans.Platform, ans.PlatformDetail = cfg.Home.Platform, cfg.Home.PlatformDetail
+	}
 	ans.Backups.Target, ans.Backups.Include = "share", []string{"photos", "homevideos", "music"}
 	for _, in := range cfg.Components {
 		switch {
@@ -253,6 +260,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	ans.HA.URL = cfg.HA.URL
 	ans.Voice = cfg.Voice
+	ans.Proxmox = wizProxmoxFrom(cfg)
 	_, pwSet := cfg.Secret("backrest", "repo_password")
 	can, why := canInstall()
 
@@ -269,7 +277,8 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{
 		"configured": configured, "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
-		"apps": apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
+		"runs_on": detectRunsOn(), // proxmox.Detect: a hint for the Welcome step's cluster question
+		"apps":    apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
 		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
 		"backup_folders": backupFolders, "voice": voice.Recommend(s.Catalog, s.Sys, cfg.Voice),
 	})
@@ -528,6 +537,12 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 	default:
 		home.Kind = "fresh"
 	}
+	if ans.Platform != "" {
+		if !slices.Contains(config.HomePlatforms, ans.Platform) {
+			return cfg, fmt.Errorf("unknown platform %q", ans.Platform)
+		}
+		home.Platform, home.PlatformDetail = ans.Platform, strings.TrimSpace(ans.PlatformDetail)
+	}
 	cfg.Home = &home
 	if ans.Voice != nil {
 		v := *ans.Voice
@@ -538,6 +553,17 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			v = config.Voice{Want: "no"}
 		}
 		cfg.Voice = &v
+	}
+	if pm := ans.Proxmox; pm != nil && pm.URL != "" {
+		if pm.Use && pm.Fingerprint == "" {
+			return cfg, errors.New("connect to Proxmox on the Where step, or choose this machine")
+		}
+		cfg.Proxmox = pm.toConfig()
+		if pm.Secret != "" {
+			if err := cfg.SetProxmoxSecret(pm.Secret); err != nil {
+				return cfg, err
+			}
+		}
 	}
 
 	old := map[string]config.Instance{}
@@ -713,6 +739,9 @@ func describeTarget(target, loc, dir string) string {
 
 // startApply runs apply in the background (or explains how to run it in a terminal when it can't).
 func (s *Server) startApply(apps []string) map[string]any {
+	if cfg, err := config.Load(s.ConfigPath); err == nil && clusterMode(cfg) {
+		return s.startJob(apps, "apply", s.runCluster) // into guests on the cluster (proxmox.go)
+	}
 	return s.startJob(apps, "apply", s.runApply)
 }
 

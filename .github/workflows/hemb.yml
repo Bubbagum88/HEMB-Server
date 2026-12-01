@@ -3,12 +3,18 @@ name: hemb
 # Tests HEMB (engine + catalog), builds it for every target, proves the builds start on old and ARM CPUs,
 # tries install.sh on those builds, and attaches the builds when a release is published on GitHub's Releases page
 # (tag v0.1.0, v0.2.0, ...) or a v* tag is pushed. Steps for a release: docs/releasing.md.
+#
+# Actions minutes are limited (2,000 a month on the free plan, used up on 2026-11-30), so the work is split:
+#   pull requests: test (format, vet, lint, race tests, shellcheck) and a cross-compile of every target, in one job
+#   main, tags, releases, manual runs: the same test job, then one build job that builds every target, starts the
+#     Core 2 / ARM builds under emulation and tests install.sh on them; for tags, then the release
+# Docs-only changes don't start it (paths below), and a newer push cancels the older run (concurrency).
 
 on:
   release:
     types: [published]          # making a release on GitHub's Releases page builds and attaches everything
   push:
-    # main is not rebuilt after a merge: its pull request already ran all of this (Actions minutes, 2026-11-30)
+    branches: [main]
     tags: ["v*"]                # a pushed tag makes the release (path filters don't apply to tags)
     paths: ["cmd/**", "internal/**", "catalog/**", "go.mod", "go.sum", ".golangci.yml", "install.sh", ".github/workflows/hemb.yml"]
   pull_request:
@@ -40,11 +46,19 @@ jobs:
       - run: go test -race -count=1 ./...
       - name: Installer script
         run: shellcheck install.sh
+      - name: Every target compiles (pull requests; main and releases build them in the build job below)
+        if: github.event_name == 'pull_request'
+        run: |
+          set -e
+          for t in linux/amd64 linux/arm64 linux/arm windows/amd64 darwin/arm64; do
+            echo "== $t"; CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/hemb
+          done
 
   build:
     # every target in one job: Go cross-builds take seconds, and each separate job is billed at least a full
     # minute plus its own setup (six matrix jobs and a separate install job were most of this workflow's minutes)
     needs: test
+    if: github.event_name != 'pull_request' # CPU emulation and install test: main, tags, releases and manual runs only
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

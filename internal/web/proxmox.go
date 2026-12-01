@@ -1,0 +1,380 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Bubbagum88/hemb-server/internal/agent"
+	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
+	"github.com/Bubbagum88/hemb-server/internal/proxmox"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
+)
+
+// The wizard's "Where" step (docs/proxmox.md): connect to a Proxmox VE host or cluster, answer what its API can't
+// tell, and review or change the plan of guests. Nothing but the token's secret is saved before Install, like every
+// other answer in the wizard.
+
+// wizProxmox is the Proxmox part of the wizard's answers.
+type wizProxmox struct {
+	Use         bool                           `json:"use"` // install apps in guests on the cluster
+	URL         string                         `json:"url"`
+	TokenID     string                         `json:"token_id"`
+	Fingerprint string                         `json:"fingerprint"`
+	Secret      string                         `json:"secret,omitempty"` // only on the way in
+	SecretSet   bool                           `json:"secret_set"`
+	Nodes       map[string]config.ProxmoxNode  `json:"nodes,omitempty"`
+	Grouping    string                         `json:"grouping,omitempty"`
+	Guests      map[string]config.ProxmoxGuest `json:"guests,omitempty"`
+}
+
+func wizProxmoxFrom(cfg config.Config) *wizProxmox {
+	p := cfg.Proxmox
+	if p == nil {
+		return nil
+	}
+	return &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests}
+}
+
+// toConfig is what Install saves.
+func (w *wizProxmox) toConfig() *config.Proxmox {
+	return &config.Proxmox{URL: w.URL, TokenID: w.TokenID, Fingerprint: w.Fingerprint, InGuests: w.Use,
+		Nodes: w.Nodes, Grouping: w.Grouping, Guests: w.Guests}
+}
+
+// pmClient is the client for these answers; the secret is the one typed now or the one saved before.
+func (s *Server) pmClient(cfg config.Config, w *wizProxmox) (*proxmox.Client, error) {
+	if w == nil || w.URL == "" || w.Fingerprint == "" {
+		return nil, errors.New("connect to Proxmox first")
+	}
+	secret := w.Secret
+	if secret == "" {
+		secret = cfg.ProxmoxSecret()
+	}
+	if secret == "" || w.TokenID == "" {
+		return nil, errors.New("type the API token ID and its secret")
+	}
+	return &proxmox.Client{BaseURL: w.URL, TokenID: w.TokenID, Secret: secret, Fingerprint: w.Fingerprint}, nil
+}
+
+// handleProxmoxCheck: the certificate the host shows, to compare with the one on its own web page before the token
+// is sent.
+func (s *Server) handleProxmoxCheck(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	u, err := proxmox.NormalizeURL(req.URL)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	fp, err := proxmox.PeerFingerprint(ctx, u)
+	if err != nil {
+		http.Error(w, "can't reach "+u+": "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, map[string]any{"url": u, "fingerprint": fp, "shown": proxmox.FormatFingerprint(fp)})
+}
+
+// pmNode is one node as the page shows it.
+type pmNode struct {
+	Name     string              `json:"name"`
+	Usable   bool                `json:"usable"`
+	CPU      string              `json:"cpu"`
+	Threads  int                 `json:"threads"`
+	MemMB    int                 `json:"mem_mb"`
+	BudgetMB int                 `json:"budget_mb"`
+	CPUType  string              `json:"cpu_type"`
+	VMs      bool                `json:"vms"`
+	Votes    int                 `json:"votes"`
+	Error    string              `json:"error,omitempty"`
+	Storage  []string            `json:"storage"`
+	Answers  config.ProxmoxNode  `json:"answers"`
+	Findings []map[string]string `json:"findings"`
+	Guests   []proxmox.Guest     `json:"guests,omitempty"`
+}
+
+func findingsJSON(fs []proxmox.Finding) []map[string]string {
+	out := []map[string]string{}
+	for _, f := range fs {
+		out = append(out, map[string]string{"level": string(f.Level), "rule": f.Rule, "text": f.Text, "node": f.Node})
+	}
+	return out
+}
+
+func factsJSON(f proxmox.Facts, r proxmox.Rules, answers map[string]config.ProxmoxNode) map[string]any {
+	var nodes []pmNode
+	for i, n := range f.Nodes {
+		nr := r.Nodes[i]
+		pn := pmNode{Name: n.Name, Usable: nr.Usable, CPU: n.CPU.Model, Threads: n.CPU.Threads, MemMB: n.MemMB,
+			BudgetMB: nr.BudgetMB, CPUType: nr.CPUType, VMs: nr.VMs, Votes: n.Votes, Error: n.Error, Storage: nr.Disks,
+			Answers: answers[n.Name]}
+		var mine []proxmox.Finding
+		for _, x := range r.Findings {
+			if x.Node == n.Name {
+				mine = append(mine, x)
+			}
+		}
+		pn.Findings = findingsJSON(mine)
+		for _, g := range f.Guests {
+			if g.Node == n.Name {
+				pn.Guests = append(pn.Guests, g)
+			}
+		}
+		nodes = append(nodes, pn)
+	}
+	var cluster []proxmox.Finding
+	for _, x := range r.Findings {
+		if x.Node == "" {
+			cluster = append(cluster, x)
+		}
+	}
+	return map[string]any{"version": f.Version, "cluster": f.Cluster, "quorate": f.Quorate, "can_create": f.CanCreate,
+		"nodes": nodes, "findings": findingsJSON(cluster), "cpu_type": r.CPUType}
+}
+
+// handleProxmoxConnect reads the cluster with the token and keeps its secret beside the config (the only thing
+// saved before Install: the page never gets it back).
+func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
+	var req wizProxmox
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	cfg, _, err := s.loadConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	c, err := s.pmClient(cfg, &req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	f, err := proxmox.Read(ctx, c)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if req.Secret != "" {
+		if err := cfg.SetProxmoxSecret(req.Secret); err != nil {
+			http.Error(w, "couldn't save the token's secret: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	writeJSON(w, factsJSON(f, proxmox.Apply(f, req.Nodes), req.Nodes))
+}
+
+// pmGuest is one planned guest as the page shows it.
+type pmGuest struct {
+	Name     string              `json:"name"`
+	Kind     string              `json:"kind"`
+	Node     string              `json:"node"`
+	Apps     []string            `json:"apps"`
+	Cores    int                 `json:"cores"`
+	RAMMB    int                 `json:"ram_mb"`
+	DiskGB   int                 `json:"disk_gb"`
+	Storage  string              `json:"storage"`
+	Bridge   string              `json:"bridge"`
+	Address  string              `json:"address"`
+	CPUType  string              `json:"cpu_type,omitempty"`
+	Why      []string            `json:"why"`
+	Problems []map[string]string `json:"problems"`
+	Chosen   []string            `json:"chosen"`
+	Blocked  bool                `json:"blocked"`
+	Exists   *proxmox.Guest      `json:"exists,omitempty"`
+	Ready    string              `json:"ready,omitempty"` // the paired machine, when it is made already
+}
+
+// handleProxmoxPlan plans the apps chosen in the wizard with the answers so far. Nothing is saved.
+func (s *Server) handleProxmoxPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Proxmox *wizProxmox                  `json:"proxmox"`
+		Apps    []string                     `json:"apps"`
+		Vars    map[string]map[string]string `json:"vars,omitempty"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	cfg, _, err := s.loadConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	c, err := s.pmClient(cfg, req.Proxmox)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	f, err := proxmox.Read(ctx, c)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	apps, err := proxmox.AppsFor(s.Catalog, s.withVoice(req.Apps), req.Vars)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	pm := req.Proxmox
+	p := proxmox.MakePlan(proxmox.Input{Facts: f, Answers: pm.Nodes, Grouping: pm.Grouping, Overrides: pm.Guests, Apps: apps})
+	writeJSON(w, planJSON(cfg, f, p))
+}
+
+// withVoice is the apps as the page sends them; the voice engines the Voice step adds are planned with them once
+// Install has saved them, so here only the apps listed count.
+func (s *Server) withVoice(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if _, ok := s.Catalog.Get(id); ok && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan) map[string]any {
+	guests := []pmGuest{}
+	for _, g := range p.Guests {
+		guests = append(guests, pmGuest{Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
+			DiskGB: g.DiskGB, Storage: g.Storage, Bridge: g.Bridge, Address: g.Address, CPUType: g.CPUType, Why: g.Why,
+			Problems: findingsJSON(g.Problems), Chosen: g.Chosen, Blocked: g.Blocked(), Exists: g.Exists,
+			Ready: proxmox.PairedGuest(cfg, g.Name)})
+	}
+	nodes := []string{}
+	for i, n := range f.Nodes {
+		if p.Rules.Nodes[i].Usable {
+			nodes = append(nodes, n.Name)
+		}
+	}
+	skipped := p.Skipped
+	if skipped == nil {
+		skipped = []string{}
+	}
+	return map[string]any{"guests": guests, "skipped": skipped, "findings": findingsJSON(p.Findings), "nodes": nodes,
+		"can_create": f.CanCreate}
+}
+
+// detectRunsOn is what HEMB runs on (host, lxc, qemu or ""); tests replace it.
+var detectRunsOn = func() string { return proxmox.Detect("/") }
+
+// clusterMode: Install puts apps into guests on the cluster instead of onto this machine.
+func clusterMode(cfg config.Config) bool { return proxmox.ClusterMode(cfg) }
+
+// newMaker is the proxmox.Maker for the web page; tests replace it.
+var newMaker = func(c *proxmox.Client, log func(guest, msg string)) (proxmox.Maker, error) {
+	bin, err := os.Executable()
+	if err != nil {
+		return proxmox.Maker{}, err
+	}
+	return proxmox.Maker{Client: c, Run: proxmox.SSH, Binary: bin, Pair: agent.Pair, Log: log}, nil
+}
+
+// runCluster makes the guests the plan needs (each step checks first, so guests made before are only compared),
+// then installs every app: in their guests through their agents. Apps whose guest couldn't be made wait; they are
+// never installed on this machine instead.
+func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
+	var out []ops.StepResult
+	emit := func(comp, label string, st verbs.Status, detail string) {
+		sr := ops.StepResult{Component: comp, Label: label, Outcome: verbs.Outcome{Status: st, Detail: detail}}
+		out = append(out, sr)
+		progress(sr)
+	}
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		emit("hemb", "config", verbs.Failed, err.Error())
+		return out
+	}
+	p := cfg.Proxmox
+	c := &proxmox.Client{BaseURL: p.URL, TokenID: p.TokenID, Secret: cfg.ProxmoxSecret(), Fingerprint: p.Fingerprint}
+	f, err := proxmox.Read(ctx, c)
+	if err != nil {
+		emit("proxmox", "read the cluster", verbs.Failed, err.Error())
+		return out
+	}
+	plan, err := proxmox.PlanConfig(cfg, f, s.Catalog)
+	if err != nil {
+		emit("proxmox", "plan", verbs.Failed, err.Error())
+		return out
+	}
+	mk, err := newMaker(c, func(guest, msg string) { emit(guest, msg, verbs.Done, "") })
+	if err != nil {
+		emit("proxmox", "plan", verbs.Failed, err.Error())
+		return out
+	}
+	mk.Version = s.Version
+	guestOf := map[string]string{}
+	for _, g := range plan.Guests {
+		for _, a := range g.Apps {
+			guestOf[a] = g.Name
+		}
+	}
+	for _, g := range plan.Guests {
+		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil {
+			continue
+		}
+		var why string
+		switch {
+		case g.Blocked():
+			var reasons []string
+			for _, x := range g.Problems {
+				if x.Level == proxmox.Block {
+					reasons = append(reasons, x.Text)
+				}
+			}
+			why = "can't be made as planned: " + strings.Join(reasons, "; ")
+		case g.Kind == "vm":
+			why = "is a VM, and HEMB makes only LXC containers so far"
+		case !f.CanCreate:
+			why = "can't be made: the Proxmox token may only read (give hemb@pve the PVEAdmin role on /)"
+		}
+		if why == "" {
+			if err := mk.Make(ctx, &cfg, g, paths.State(s.ConfigPath)); err != nil {
+				why = err.Error()
+			} else if err := cfg.Save(s.ConfigPath); err != nil {
+				why = err.Error()
+			}
+		}
+		if why != "" {
+			emit(g.Name, "make the guest", verbs.Failed, g.Name+" "+why)
+		}
+	}
+	// install: apps in paired guests through their agents. An app still on this machine has no guest yet (it
+	// couldn't be made, or the person skipped it): it waits, so nothing lands on this machine by mistake.
+	run, waiting := proxmox.Waiting(cfg)
+	for _, id := range waiting {
+		where := "its guest " + guestOf[id]
+		if guestOf[id] == "" {
+			where = "a guest (its guest is skipped in the plan)"
+		}
+		emit(id, "install", verbs.Manual, "waits for "+where)
+	}
+	eng := engine.Build(run, s.Catalog, sysinfo.Read())
+	r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
+	out = append(out, ops.Apply(ctx, eng, r, progress)...)
+	events.Add("done", "cluster install from the web page")
+	return out
+}

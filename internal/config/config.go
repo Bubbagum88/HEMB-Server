@@ -65,7 +65,15 @@ type Home struct {
 	Layout   string   `json:"layout,omitempty"`   // one network, several networks (VLANs, guest, IoT), not sure
 	Networks []string `json:"networks,omitempty"` // networks HEMB may look on, like 192.168.1.0/24
 	Devices  []string `json:"devices,omitempty"`  // what's in the home, in their terms
+	// Platform is what HEMB runs on, as the person answered (a detected hint only prefills it): computer (its own
+	// machine), proxmox (a Proxmox VE host or a guest on one), vm (a VM or container on another system), nas, other.
+	Platform string `json:"platform,omitempty"`
+	// PlatformDetail is which one, in their words or from the list: Synology, Hyper-V, Unraid...
+	PlatformDetail string `json:"platform_detail,omitempty"`
 }
+
+// HomePlatforms are the values of Home.Platform (not a machine's platform: that is the OS, see Platforms).
+var HomePlatforms = []string{"computer", "proxmox", "vm", "nas", "other"}
 
 // Instance is one component in this home: which one, and where it runs.
 type Instance struct {
