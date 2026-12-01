@@ -82,4 +82,4 @@ elif [ -n "${HEMB_NO_SETUP:-}" ] || ! { : </dev/tty; } 2>/dev/null; then
 else
   "$DEST" setup </dev/tty || echo "Run sudo hemb setup when you're ready."
 fi
-echo "Next: hemb plan, sudo hemb apply, hemb check, hemb serve"
+echo "Next: sudo hemb service install (the web page, started at boot), then hemb link for its sign-in link"

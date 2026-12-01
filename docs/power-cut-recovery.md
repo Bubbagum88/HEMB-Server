@@ -15,7 +15,7 @@ with the command or setting that fixes it. Code: `internal/ops/recovery.go`. Roa
 | Check | OK when | Fix it names |
 |---|---|---|
 | Docker starts at boot | `docker.service` is enabled (only when HEMB installs apps here). A Docker started only by its socket (`indirect`) doesn't start the apps at boot | `sudo systemctl enable docker` |
-| HEMB's page starts at boot | `hemb.service` is enabled (a warning, not a failure: the apps come back without it, the dashboard doesn't) | the unit below |
+| HEMB's page starts at boot | `hemb.service` is enabled (a warning, not a failure: the apps come back without it, the dashboard doesn't) | `sudo hemb service install` (below) |
 | *App* starts at boot | every unit in the app's `boot_units` (catalog) is enabled, for apps that run here as a system service rather than in Docker: the Echo speech bridge's `echo-stt-bridge` | `sudo systemctl enable --now <unit>` |
 | Apps restart with Docker | every running container of HEMB's apps, and of the stacks it connects to, has `restart: always` or `unless-stopped`. `on-failure` and `no` leave a container stopped after a reboot. One-off jobs that exited on purpose are left out | `sudo hemb apply`, or the stack's compose file |
 | Virtual machines start at boot | every running libvirt VM (Home Assistant OS) has autostart on, and `libvirtd` or `virtqemud` is enabled to start them | `sudo virsh autostart <vm>` |
@@ -51,8 +51,17 @@ The service checks need systemd; on a machine without it they are skipped.
 
 ## Running HEMB's page at boot
 
-Until `hemb service install` exists (ROBUSTNESS.md, R3), this unit starts the dashboard at boot. Save it as
-`/etc/systemd/system/hemb.service`, then `sudo systemctl daemon-reload && sudo systemctl enable --now hemb`:
+```bash
+sudo hemb service install      # [--listen :8780]
+```
+
+It writes `/etc/systemd/system/hemb.service` and enables and starts it: the page starts at boot after the network
+and Docker, and systemd starts it again 10 seconds after it stops by itself (a crash, the kernel ending it for
+memory), never when you stop it with `systemctl stop hemb`. Running it again changes nothing; with another
+`--listen` it rewrites the unit and restarts the page. A page started by hand must be stopped first (the command
+says so). `hemb service status` shows both states, `sudo hemb service remove` undoes it. Its log: `journalctl -u hemb`.
+
+The unit it writes, for a machine set up by hand:
 
 ```ini
 [Unit]
@@ -62,11 +71,12 @@ After=network-online.target docker.service
 
 [Service]
 ExecStart=/usr/local/bin/hemb serve
-Restart=on-failure
+Restart=always
 RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-The path is where install.sh puts `hemb`; change it if yours is elsewhere (`command -v hemb`).
+HEMB's activity log, `state/events.jsonl`, is rotated at 1 MB, keeping three older files, so it never fills a
+small card.
