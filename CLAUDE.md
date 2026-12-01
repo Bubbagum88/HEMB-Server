@@ -68,6 +68,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/adopt`, `internal/stacks` | take over an existing voice setup ([docs/voice-adopt.md](docs/voice-adopt.md)); find Compose projects already running here |
 | `internal/discover` | speakers, TVs and Cast devices (mDNS, SSDP) for Home Assistant ([docs/devices.md](docs/devices.md)) |
 | `internal/migrate` | move between programs of one kind, Plex to Jellyfin ([docs/migrate.md](docs/migrate.md)) |
+| `internal/faulttest` | power-cut tests: runs a scenario in a child process, ends it at every file write and outside command (`os.Exit`, no cleanup), runs it again and compares with an uninterrupted run; also fails each command once. Fakes: Docker with its state on disk. Cases in `internal/ops/fault_test.go` |
 | `internal/proxmox` | Proxmox VE API client (token, pinned certificate), node facts and placement rules ([docs/proxmox.md](docs/proxmox.md)) |
 | `internal/help`, `internal/events`, `internal/sysinfo` | the per-home "how do I" guide; HEMB's event log; what this machine is (CPU, RAM, graphics, disks, Docker) |
 | `voice/` | the Echo speech bridge (Python, its own installer); `home-assistant/`: the Awexa package |
