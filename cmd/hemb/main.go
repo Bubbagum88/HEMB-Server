@@ -33,6 +33,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
@@ -60,7 +61,11 @@ func main() {
 		return
 	}
 	cmd, args := os.Args[1], os.Args[2:]
-	var err error
+	lock, err := takeChangeLock(state, cmd, args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hemb:", err)
+		os.Exit(1)
+	}
 	switch cmd {
 	case "setup", "init":
 		err = cmdSetup(path)
@@ -116,6 +121,7 @@ func main() {
 		usage(os.Stderr)
 		os.Exit(2)
 	}
+	lock.Release()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hemb:", err)
 		os.Exit(1)
@@ -536,6 +542,7 @@ func cmdServe(path string, args []string) error {
 			return engine.Build(c, cat, sysinfo.Read()), nil
 		},
 		Runner: verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false), Catalog: cat, Sys: sysinfo.Read(), Version: version, ConfigPath: path,
+		LockPath: changelock.For(paths.State(path)),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

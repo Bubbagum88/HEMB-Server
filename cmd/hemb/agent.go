@@ -17,10 +17,12 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/agent"
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -60,6 +62,7 @@ func cmdAgent(path string, args []string) error {
 		return err
 	}
 	s := &agent.Server{Dir: dir, Version: version, Cert: cert, Fingerprint: fp, AllowRemote: *remote,
+		LockPath: changelock.For(paths.State(path)),
 		ReadFacts: func(ctx context.Context) agent.Facts {
 			c, cancel := context.WithTimeout(ctx, 20*time.Second)
 			defer cancel()

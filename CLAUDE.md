@@ -63,6 +63,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/probe`, `internal/scan` | protocol checks (http, line, wyoming, mqtt, esphome, ha) and the network scan |
 | `internal/config`, `internal/paths` | `hemb.json`, the `home` answers, secrets beside the config, OS-specific locations |
 | `internal/atomicfile` | every file HEMB writes goes through `atomicfile.Write` (temp file, fsync, rename), so a power cut never leaves a half-written secret, ledger or compose file |
+| `internal/changelock` | one change at a time per machine: terminal commands, the web page's jobs and edits, and the agent take one `flock` (freed by the kernel if HEMB dies) |
 | `internal/ops`, `internal/web` | apply/check/remove orchestration, host and Docker-state checks, power-cut recovery; the web page (wizard, dashboard, devices, help) |
 | `internal/ha` | Home Assistant REST and websocket client: config flows, Assist pipelines, exposure, backups; `hatest` is the fake HA for tests |
 | `internal/adopt`, `internal/stacks` | take over an existing voice setup ([docs/voice-adopt.md](docs/voice-adopt.md)); find Compose projects already running here |
