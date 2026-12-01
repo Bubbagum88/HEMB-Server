@@ -31,6 +31,8 @@ sudo hemb apply    install what's marked for this machine, wire every route; eac
 sudo hemb service install  run the web page at boot after Docker, and again if it stops (remove, status)
 sudo hemb remove <id>  take an app out: undoes the links HEMB made, stops and removes its containers, and
                    keeps its data, secrets and compose folder (hemb add <id> brings it back as it was)
+sudo hemb resume   finish an apply, removal or hemb proxmox apply that a power cut, a crash or Ctrl-C cut
+                   off (the dashboard offers the same); --dismiss leaves it as it is
 sudo hemb migrate plex jellyfin  move libraries, users and watch history from one program to another; the
                    media files aren't touched, and --dry-run shows the move first (docs/migrate.md)
 hemb check         test this machine (Docker and Compose v2, free space, graphics, downloads that hardlink

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/journal"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 )
@@ -131,14 +132,20 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return err
 	}
+	jr := startJournal(cfg.Path(), journal.Cluster, nil, nil) // hemb resume makes the rest after a cut
+	defer jr.Finish(false)
 	var failed []string
 	for _, g := range todo {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		mk := proxmox.Maker{Client: ga.client, Run: ga.run, Binary: ga.binary, Pair: pairAgentWith, Version: version,
-			SSHWait: ga.sshWait, SSHPort: ga.sshPort, Log: func(guest, msg string) { fmt.Fprintf(out, "%s: %s\n", guest, msg) }}
+			SSHWait: ga.sshWait, SSHPort: ga.sshPort, Log: func(guest, msg string) {
+				fmt.Fprintf(out, "%s: %s\n", guest, msg)
+				jr.Step(journal.Step{Component: guest, Label: msg, Status: "done"})
+			}}
 		err := mk.Make(ctx, &cfg, g, state)
 		cancel()
 		if err != nil {
+			jr.Step(journal.Step{Component: g.Name, Label: "make the guest", Status: "failed", Detail: err.Error()})
 			fmt.Fprintf(out, "%s: %v\n", g.Name, err)
 			failed = append(failed, g.Name)
 			continue

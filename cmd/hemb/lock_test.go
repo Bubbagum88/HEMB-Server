@@ -38,6 +38,10 @@ func TestChangeOf(t *testing.T) {
 		{"share", []string{"add", "x"}, true},
 		{"voice", []string{"adopt"}, true},
 		{"check", nil, false},
+		{"resume", nil, true},
+		{"resume", []string{"--dismiss"}, true},
+		{"service", []string{"install"}, true},
+		{"service", []string{"status"}, false},
 		{"plan", nil, false},
 		{"serve", nil, false}, // per job, inside the web page
 		{"agent", []string{"serve"}, false},
