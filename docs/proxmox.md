@@ -260,6 +260,9 @@ line, nothing else. If it isn't paired, HEMB says how to pair it from its Consol
 
 ## Trying it on a real cluster
 
+Step by step, with every command to type (the container for HEMB, the token, the fingerprint, the wizard):
+[install-by-hand.md](install-by-hand.md).
+
 The cloud workspace can't reach a home network, so each PR is tested with a fake Proxmox API. To try it for real,
 from a machine on the same network as the cluster: create the token above, then run `hemb proxmox connect` and
 `hemb proxmox facts`, and compare the output with the Proxmox web page.
