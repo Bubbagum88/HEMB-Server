@@ -40,6 +40,9 @@ type Machine struct {
 	Shares []Share `json:"shares,omitempty"`
 	// ProxmoxGuest is the name of the Proxmox guest this machine is, when HEMB made it (hemb proxmox apply).
 	ProxmoxGuest string `json:"proxmox_guest,omitempty"`
+	// ProxmoxNode is the Proxmox node this machine is, when HEMB's agent runs on the node itself (for its drives
+	// and to pass folders into containers; no apps run there).
+	ProxmoxNode string `json:"proxmox_node,omitempty"`
 }
 
 // AgentLink is how to reach a paired machine's agent.

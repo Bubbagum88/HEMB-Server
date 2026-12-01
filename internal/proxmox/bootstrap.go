@@ -43,6 +43,9 @@ type Bootstrap struct {
 	// Wait is how long to wait for the guest's SSH server after it starts (tests make it short).
 	Wait time.Duration
 	Port string // SSH port; empty = 22
+	// Node: it is a Proxmox node, not a guest. Only the agent goes on (no Docker: apps never run on the node
+	// itself); HEMB uses it for the node's drives and to pass folders into containers.
+	Node bool
 }
 
 func (b Bootstrap) port() string {
@@ -89,6 +92,19 @@ systemctl daemon-reload
 systemctl enable hemb-agent >/dev/null 2>&1
 systemctl restart hemb-agent
 # the agent writes its own pairing code before it listens: wait for it, so the new code below is the one that counts
+i=0
+while [ $i -lt 30 ] && ! ss -ltn 2>/dev/null | grep -q ':8781 '; do sleep 1; i=$((i+1)); done
+/usr/local/bin/hemb agent code
+`
+
+// nodeScript starts the agent on a Proxmox node: the same service, nothing else installed.
+var nodeScript = `set -e
+mkdir -p /etc/hemb
+cat > /etc/systemd/system/hemb-agent.service <<'UNIT'
+` + agentUnit + `UNIT
+systemctl daemon-reload
+systemctl enable hemb-agent >/dev/null 2>&1
+systemctl restart hemb-agent
 i=0
 while [ $i -lt 30 ] && ! ss -ltn 2>/dev/null | grep -q ':8781 '; do sleep 1; i=$((i+1)); done
 /usr/local/bin/hemb agent code
@@ -146,8 +162,14 @@ func (b Bootstrap) Do(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("copying the agent: %w", err)
 	}
 
-	b.log("installing Docker and starting the agent (a few minutes on a slow disk)")
-	out, err := b.ssh(ctx, strings.NewReader(setupScript), "sh -s")
+	script := setupScript
+	if b.Node {
+		script = nodeScript
+		b.log("starting the agent")
+	} else {
+		b.log("installing Docker and starting the agent (a few minutes on a slow disk)")
+	}
+	out, err := b.ssh(ctx, strings.NewReader(script), "sh -s")
 	if err != nil {
 		return "", fmt.Errorf("setting up the guest: %w", err)
 	}
@@ -164,8 +186,9 @@ func (b Bootstrap) RemoveKey(ctx context.Context, public string) error {
 	if len(fields) < 2 {
 		return errors.New("not a public key")
 	}
-	// the key's base64 has only letters, digits, + / =, so it is safe inside the grep pattern
-	_, err := b.ssh(ctx, nil, "f=/root/.ssh/authorized_keys; grep -v -F '"+fields[1]+"' $f > $f.new || true; mv -f $f.new $f; chmod 600 $f")
+	// The key's base64 has only letters, digits, + / =, so it is safe inside the grep pattern. The file is
+	// rewritten in place, not replaced: on a Proxmox node it is a link into the cluster's shared /etc/pve.
+	_, err := b.ssh(ctx, nil, "f=/root/.ssh/authorized_keys; t=$(mktemp); grep -v -F '"+fields[1]+"' $f > $t || true; cat $t > $f; rm -f $t")
 	return err
 }
 

@@ -559,6 +559,7 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			return cfg, errors.New("connect to Proxmox on the Where step, or choose this machine")
 		}
 		cfg.Proxmox = pm.toConfig()
+		cfg = s.withNodeAgents(cfg) // the node agents paired on the Storage step
 		if pm.Secret != "" {
 			if err := cfg.SetProxmoxSecret(pm.Secret); err != nil {
 				return cfg, err

@@ -230,7 +230,9 @@ function presetFit(p) {
 
 function stepBlocked() {
   if (step === AT.Passwords && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
-  if (step === AT.Storage && S.proxmox.use && S.pmShare.on && !/^\/\/[^/\s]+\/\S+$/.test(S.pmShare.source.trim())) return "Write the shared folder like //192.168.1.231/usb";
+  if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && !S.pmDrive.uuid) return "Pick a drive, or another place for the library";
+  if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && !S.pmDrive.confirm) return "Tick the box to let HEMB use the drive";
+  if (step === AT.Storage && S.proxmox.use && S.pmLib === "share" && !/^\/\/[^/\s]+\/\S+$/.test(S.pmShare.source.trim())) return "Write the shared folder like //192.168.1.231/usb";
   if (step === AT.Storage && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
   if (step === AT["Smart home"] && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
   if (step === AT.Voice && S.voice.want !== "no" && !S.voice.ha_cloud) return "Answer the Home Assistant Cloud question to continue";
@@ -364,9 +366,14 @@ function vApps() {
 // (a NAS, a router's USB drive) that Proxmox mounts on every node and HEMB passes into the containers.
 function vStorageCluster() {
   const m = S.pmShare;
-  let out = '<div class="step"><div><h1>Storage</h1><p class="lead">The apps keep their settings on their container\'s own disk. Your movies, music, photos and books can live on a shared folder: a NAS, or a USB drive in your router.</p></div>' +
-    '<div class="box"><label class="check"><input type="checkbox" data-toggle="pmshare"' + (m.on ? " checked" : "") + '>Keep the library on a shared folder</label>';
-  if (m.on) {
+  const libs = [["none", "On the containers' own disks", "Nothing to set up; the library is as big as each disk"],
+    ["drive", "A drive plugged into a node", "A USB stick, memory card or old disk in one of the nodes"],
+    ["share", "A shared folder on the network", "A NAS, or a USB drive in your router"]];
+  let out = '<div class="step"><div><h1>Storage</h1><p class="lead">The apps keep their settings on their container\'s own disk. Where should your movies, music, photos and books live?</p></div>' +
+    '<div class="cards">' + libs.map(([id, n, w]) => '<button type="button" class="card small" data-pmlib="' + id + '" aria-pressed="' + (S.pmLib === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>";
+  if (S.pmLib === "drive") return out + vNodeDrives() + "</div>";
+  out += '<div class="box">';
+  if (S.pmLib === "share") {
     out += '<div class="fields"><label class="f">Shared folder<input type="text" data-field="pmShare.source" value="' + esc(m.source) + '" placeholder="//192.168.1.231/usb" spellcheck="false"><span class="h">Windows sharing (SMB). On a router, its USB sharing page shows the name.</span></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="test-pmshare">' + (S.pmShareTest && S.pmShareTest.busy ? "Testing…" : "Test connection") + "</button></div></div>" +
       (S.pmShareTest && !S.pmShareTest.busy ? note(S.pmShareTest.ok ? "ok" : "bad", esc(S.pmShareTest.detail)) : "") +
@@ -377,7 +384,49 @@ function vStorageCluster() {
       '<label class="check"><input type="checkbox" data-toggle="pmshare-ro"' + (m.read_only ? " checked" : "") + '>Read-only: the apps can\'t change or delete what\'s there</label>' +
       note("info", "Proxmox adds it as storage on every node, and HEMB passes it into the containers at <code>/mnt/media</code> as the apps' library. Files the apps write there belong to the apps' user. Passing a folder into a container may need one command as root on the node; if so, Install shows it.");
   }
+  if (S.pmLib === "none") out += '<div class="muted">You can add a drive or a shared folder later: come back to this step.</div>';
   return out + "</div>" + note("info", "Backups never go on the same drive as the library: you'll pick where next.") + "</div>";
+}
+
+// Drives plugged into the nodes, read by HEMB's agent on each node (let in once by the person).
+function vNodeDrives() {
+  const nodes = (S.pmFacts ? S.pmFacts.nodes : []).map((n) => n.name);
+  const list = S.pmDrives || [];
+  let out = '<div class="box"><div class="row"><div class="label" style="flex:1">Drives on the nodes</div><button type="button" class="btn" data-action="pm-drives">' +
+    (S.pmBusy === "drives" ? "Looking…" : list.length ? "Look again" : "Look for drives") + "</button></div>";
+  if (S.pmDriveError) out += note("bad", esc(S.pmDriveError));
+  if (!list.length) out += '<div class="muted">HEMB lists each node\'s drives without changing anything.</div>';
+  if (list.some((nd) => !nd.agent)) {
+    out += '<div class="muted">Proxmox\'s API can\'t see what is on a drive, or mount one without formatting it, so HEMB needs its small agent on the node. Nothing else is installed there, and no apps run on the node.</div>';
+    const missing = list.filter((nd) => !nd.agent).map((nd) => nd.node);
+    if (S.pmNodeCmd) out += "<div>Run this once in Proxmox's web page, in any node's Shell. It lets HEMB in to the nodes one time (they share root's keys); HEMB takes the key out right after.</div>" +
+      '<code class="secret" style="font-size:13px;word-break:break-all">' + esc(S.pmNodeCmd) + "</code>" +
+      '<div class="row"><button type="button" class="btn primary" data-action="pm-node-pair" data-nodes="' + esc(missing.join(",")) + '">' + (S.pmBusy === "pair" ? "Setting up…" : "I ran it: set up " + esc(missing.join(" and "))) + "</button></div>";
+    else out += '<div><button type="button" class="btn" data-action="pm-node-key">Let HEMB use the drives on ' + esc(missing.join(" and ")) + "</button></div>";
+  }
+  for (const nd of list) {
+    out += '<div class="label">' + esc(nd.node) + "</div>";
+    if (!nd.agent) { out += '<div class="muted">Not set up yet (above).</div>'; continue; }
+    if (nd.error) { out += note("bad", esc(nd.error)); continue; }
+    const usable = nd.drives.filter((d) => !d.in_use), other = nd.drives.filter((d) => d.in_use);
+    if (!usable.length) out += '<div class="muted">No drive HEMB can use on ' + esc(nd.node) + ". Plug one in and look again.</div>";
+    out += '<div class="cards">' + usable.map((d) => '<button type="button" class="card small" data-pmdrive="' + esc(nd.node + "|" + d.uuid) + '" aria-pressed="' + (S.pmDrive.uuid === d.uuid) + '"><span class="n">' +
+      esc(d.label || d.model || d.path) + '</span><span class="w">' + fmtGB(d.size_bytes / 1048576) + " GB · " + esc(d.fstype) + (d.transport ? " · " + esc(d.transport.toUpperCase()) : "") +
+      (d.mount_point ? " · mounted at " + esc(d.mount_point) : "") + "</span></button>").join("") + "</div>";
+    if (other.length) out += '<details><summary>' + other.length + " other drive" + (other.length > 1 ? "s" : "") + " HEMB leaves alone</summary><ul>" +
+      other.map((d) => "<li>" + esc(d.path + (d.label ? " (" + d.label + ")" : "")) + ": " + esc(d.in_use) + "</li>").join("") + "</ul></details>";
+  }
+  const d = S.pmDrive;
+  if (d.uuid) {
+    out += note("warn", "Everything on " + esc(d.label || "this drive") + " becomes visible to the apps" + (d.read_only ? "" : ", and they can change or delete it") +
+      ". If personal files are on it, move them off first, or choose read-only.") +
+      '<label class="check"><input type="checkbox" data-toggle="pmdrive-ro"' + (d.read_only ? " checked" : "") + ">Read-only: the apps can't change or delete what's there</label>" +
+      '<label class="check"><input type="checkbox" data-toggle="pmdrive-ok"' + (d.confirm ? " checked" : "") + ">" +
+      (d.mounted ? "Use it where it is mounted on " + esc(d.node) + " (" + esc(d.mounted) + ")" : "Mount it on " + esc(d.node) + " for the apps (it stays mounted after a restart)") +
+      ". HEMB never formats it.</label>" +
+      note("info", "Only containers on " + esc(d.node) + " can use a drive plugged into it. On the Guests step, put the media apps' container on " + esc(d.node) + ".");
+  }
+  return out + "</div>";
 }
 
 function vStorage() {
@@ -650,7 +699,7 @@ function vWhere() {
   if (!fx) return out + "</div>";
   out += '<div class="box"><div class="label">' + esc(fx.cluster ? "Cluster " + fx.cluster : "Proxmox host") + " · Proxmox VE " + esc(fx.version) + "</div>" +
     pmNotes(fx.findings) + (fx.can_create ? "" : note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then press Read it again.")) +
-    '<div class="muted">Answer what Proxmox\'s API can\'t tell. The plan follows your answers.</div></div>' +
+    '<div class="muted">Answer what Proxmox\'s API can\'t tell. The plan follows your answers.</div></div>' + pmSelfBox() +
     fx.nodes.map(pmNodeBox).join("");
   return out + '<div class="muted">Next: the apps. The plan of guests for them comes before Review.</div></div>';
 }
@@ -658,7 +707,9 @@ function vWhere() {
 function vGuests() {
   const pm = S.proxmox, p = S.pmPlan;
   let out = '<div class="step"><div><h1>Guests on the cluster</h1><p class="lead">HEMB groups the apps into containers and picks a node for each from what Proxmox reports and your answers. Change anything; the plan is checked again at once.</p></div>' +
-    (S.pmError ? note("bad", esc(S.pmError)) : "") + (S.pmFacts && !S.pmFacts.can_create ? note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then go back to Where and press Read it again.") : "");
+    (S.pmError ? note("bad", esc(S.pmError)) : "") +
+    (S.pmLib === "drive" && S.pmDrive.uuid && p && p.guests.some((g) => g.node !== S.pmDrive.node) ? note("info", "The library drive is plugged into " + esc(S.pmDrive.node) + ": only containers there get it. Put the media apps' container on " + esc(S.pmDrive.node) + ".") : "") +
+    (S.pmFacts && !S.pmFacts.can_create ? note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then go back to Where and press Read it again.") : "");
   out += '<div class="box"><div class="row"><div class="label" style="flex:1">The plan</div>' +
     '<label class="row">Group apps<select data-pmgrouping="1">' + pmOpt("", pm.grouping, "by purpose") + pmOpt("one", pm.grouping, "all in one guest") + pmOpt("each", pm.grouping, "one guest per app") + "</select></label></div>" +
     (S.pmBusy === "plan" ? '<div class="muted">Planning…</div>' : "") +
@@ -671,13 +722,28 @@ function vGuests() {
   return out + "</div>";
 }
 
+// HEMB's own container: once the apps go into their own containers, HEMB needs little, and the rest of the node's
+// memory is better spent on them.
+function pmSelfBox() {
+  const me = S.pmFacts && S.pmFacts.self;
+  if (!me) return "";
+  if (S.pmSelfDone) return note("ok", "HEMB's own container (CT " + me.id + " on " + esc(me.node) + ") now has " + me.mem_mb + " MB");
+  if (!me.mem_mb || me.mem_mb <= me.suggest_mb + 128) return "";
+  return '<div class="box"><div class="label">HEMB\'s own container</div><div>CT ' + me.id + " (" + esc(me.name) + ") on " + esc(me.node) + " has " + me.mem_mb + " MB. HEMB needs about " + me.suggest_mb +
+    " MB once the apps run in their own containers; the rest goes back to " + esc(me.node) + " for them.</div>" +
+    '<div><button type="button" class="btn" data-action="pm-self">' + (S.pmBusy === "self" ? "Changing…" : "Give it " + me.suggest_mb + " MB") + "</button></div></div>";
+}
+
 function pmBody() { // the Proxmox answers as the server reads them
   const pm = S.proxmox;
   const m = S.pmShare, old = (pm.shares || []).find((x) => x.media) || {};
-  const shares = (pm.shares || []).filter((x) => !x.media).concat(m.on ? [Object.assign({}, old, {
+  const dr = S.pmDrive;
+  const drives = (pm.drives || []).filter((x) => !x.media).concat(S.pmLib === "drive" && dr.uuid ? [{ node: dr.node, uuid: dr.uuid, label: dr.label, fstype: dr.fstype,
+    mounted: dr.mounted || undefined, at: "/mnt/media", media: true, read_only: dr.read_only }] : []);
+  const shares = (pm.shares || []).filter((x) => !x.media).concat(S.pmLib === "share" && m.on ? [Object.assign({}, old, {
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
   return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests,
-    shares, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "" };
+    shares, drives, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "" };
 }
 
 async function pmConnect() {
@@ -698,6 +764,13 @@ async function pmReplan() {
     if (seq !== pmSeq) return;
     S.pmPlan = p; S.pmError = "";
   } catch (e) { if (seq !== pmSeq) return; S.pmPlan = null; S.pmError = "Couldn't plan: " + e.message; }
+  S.pmBusy = ""; render();
+}
+
+async function pmLookDrives() {
+  S.pmBusy = "drives"; S.pmDriveError = ""; render();
+  try { S.pmDrives = await api("api/setup/proxmox/drives", { nodes: S.pmFacts.nodes.map((n) => n.name) }); }
+  catch (e) { S.pmDriveError = e.message; }
   S.pmBusy = ""; render();
 }
 
@@ -737,7 +810,7 @@ function reviewRows() {
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
     ["Server type", preset, AT.Purpose],
     ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
-    ["Storage", S.proxmox.use ? (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
+    ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers there" : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
       S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
     ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : "Not linked", AT["Smart home"]],
@@ -910,6 +983,13 @@ document.addEventListener("click", async (ev) => {
   if (d.vcloud) { S.voice.ha_cloud = d.vcloud; refreshVoice(); return render(); }
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
+  if (d.pmlib) { S.pmLib = d.pmlib; S.pmShare.on = d.pmlib === "share"; if (d.pmlib === "drive" && !S.pmDrives && S.pmFacts) pmLookDrives(); return render(); }
+  if (d.pmdrive) {
+    const [node, uuid] = d.pmdrive.split("|");
+    const dr = ((S.pmDrives || []).find((x) => x.node === node) || { drives: [] }).drives.find((x) => x.uuid === uuid);
+    if (dr) S.pmDrive = { node, uuid, label: dr.label || dr.model || "", fstype: dr.fstype, mounted: dr.mount_point && !dr.mount_point.startsWith("/mnt/hemb/") ? dr.mount_point : "", read_only: false, confirm: false };
+    return render();
+  }
   if (d.platform) { S.platform = d.platform; S.platform_detail = ""; S.platformGuessed = false; S.proxmox.use = d.platform === "proxmox"; return render(); }
   if (d.where) { S.proxmox.use = d.where === "proxmox"; return render(); }
   switch (d.action) {
@@ -928,6 +1008,23 @@ document.addEventListener("click", async (ev) => {
     }
     case "pm-trust": S.proxmox.url = S.pmCheck.url; S.proxmox.fingerprint = S.pmCheck.fingerprint; S.pmFacts = null; S.pmPlan = null; return render();
     case "pm-connect": return pmConnect();
+    case "pm-drives": return pmLookDrives();
+    case "pm-node-key": {
+      try { S.pmNodeCmd = (await api("api/setup/proxmox/node-key", {})).command; } catch (e) { S.pmDriveError = e.message; }
+      return render();
+    }
+    case "pm-node-pair": {
+      S.pmBusy = "pair"; S.pmDriveError = ""; render();
+      try { await api("api/setup/proxmox/node-pair", { proxmox: pmBody(), nodes: d.nodes.split(",") }); S.pmNodeCmd = ""; }
+      catch (e) { S.pmDriveError = "Couldn't set up the node: " + e.message + ". If HEMB couldn't sign in, run the line again in the node's Shell, then press the button."; }
+      S.pmBusy = ""; return pmLookDrives();
+    }
+    case "pm-self": {
+      S.pmBusy = "self"; render();
+      try { const me = await api("api/setup/proxmox/self-size", { proxmox: pmBody(), mb: S.pmFacts.self.suggest_mb }); S.pmFacts.self = me; S.pmSelfDone = true; }
+      catch (e) { S.pmError = "Couldn't change HEMB's container: " + e.message; }
+      S.pmBusy = ""; return render();
+    }
     case "test-pmshare": {
       S.pmShareTest = { busy: true }; render();
       try { const r = await api("api/setup/test", { kind: "share", to: S.pmShare.source.trim() }); S.pmShareTest = { ok: r.ok, detail: r.ok ? r.host + " answers" : r.detail }; }
@@ -978,7 +1075,8 @@ document.addEventListener("change", (ev) => {
   if (d.vprofile) { S.voice.profile = ev.target.value === (S.voiceRec || {}).suggested ? "" : ev.target.value; refreshVoice(); return; }
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
   if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
-  if (d.toggle === "pmshare") { S.pmShare.on = ev.target.checked; return render(); }
+  if (d.toggle === "pmdrive-ro") { S.pmDrive.read_only = ev.target.checked; return render(); }
+  if (d.toggle === "pmdrive-ok") { S.pmDrive.confirm = ev.target.checked; return render(); }
   if (d.toggle === "pmshare-ro") { S.pmShare.read_only = ev.target.checked; return render(); }
   if (d.pmsmb) { S.pmShare.smb_version = ev.target.value; return render(); }
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
@@ -1029,6 +1127,9 @@ document.addEventListener("input", (ev) => {
   // an install already running (page reopened): show it
   S.proxmox.nodes = S.proxmox.nodes || {}; S.proxmox.guests = S.proxmox.guests || {};
   const ms = (S.proxmox.shares || []).find((x) => x.media);
+  const md = (S.proxmox.drives || []).find((x) => x.media);
+  S.pmDrive = md ? { node: md.node, uuid: md.uuid, label: md.label || "", fstype: md.fstype || "", mounted: md.mounted || "", read_only: !!md.read_only, confirm: true } : {};
+  S.pmLib = md ? "drive" : ms ? "share" : "none";
   S.pmShare = { on: !!ms, source: ms ? ms.source : "", user: "", pass: "", smb_version: ms ? ms.smb_version || "" : "", read_only: ms ? !!ms.read_only : false };
   S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";
   if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it

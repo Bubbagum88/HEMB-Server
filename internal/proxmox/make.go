@@ -25,6 +25,8 @@ type Maker struct {
 	Log     func(guest, msg string)
 	SSHWait time.Duration // how long to wait for the guest's SSH server (tests make it short)
 	SSHPort string
+	// AgentFor is the agent on a node (agent.For; tests pass a fake).
+	AgentFor func(cfg config.Config, host string) (NodeAgent, error)
 }
 
 func (mk Maker) log(guest, msg string) {
