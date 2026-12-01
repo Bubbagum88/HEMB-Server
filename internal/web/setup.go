@@ -27,7 +27,9 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/journal"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
@@ -786,20 +788,22 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	a.cancel = cancel
 	a.mu.Unlock()
+	// on the disk too, so a power cut or a crash mid-job is found and offered to finish (journal, /api/apply/resume)
+	jr, err := journal.Start(s.statePath(), kind, apps, nil, "web")
+	if err != nil {
+		log.Printf("the job journal: %v (going on without it)", err)
+	}
 
 	go func() {
 		defer cancel()
-		results := guardJob(kind, func() []ops.StepResult {
-			return run(ctx, func(sr ops.StepResult) {
-				a.mu.Lock()
-				a.Steps = append(a.Steps, sr)
-				a.mu.Unlock()
-			})
-		}, func(sr ops.StepResult) {
+		step := func(sr ops.StepResult) {
 			a.mu.Lock()
 			a.Steps = append(a.Steps, sr)
 			a.mu.Unlock()
-		})
+			jr.Step(journal.Step{Component: sr.Component, Label: sr.Label, Status: string(sr.Outcome.Status), Detail: sr.Outcome.Detail})
+		}
+		results := guardJob(kind, func() []ops.StepResult { return run(ctx, step) }, step)
+		jr.Finish(ctx.Err() != nil)
 		if b, err := json.MarshalIndent(results, "", "  "); err == nil && kind == "apply" { // feeds "Needs you"
 			_ = os.MkdirAll(filepath.Dir(LastApplyFile), 0o755)
 			_ = atomicfile.Write(LastApplyFile, b, 0o644)
@@ -812,6 +816,73 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 		s.safeCheck(cctx)
 	}()
 	return a.snapshot()
+}
+
+func (s *Server) statePath() string { return paths.State(s.ConfigPath) }
+
+// interrupted is the last job when it was cut off (power cut, crash, stopped) and nothing is running now: what
+// the dashboard offers to finish.
+func (s *Server) interrupted() map[string]any {
+	s.apply.mu.Lock()
+	running := s.apply.Running
+	s.apply.mu.Unlock()
+	if running {
+		return nil
+	}
+	job, ok := journal.Last(s.statePath())
+	if !ok {
+		return nil
+	}
+	in, why := job.Interrupted()
+	if !in {
+		return nil
+	}
+	return map[string]any{"kind": job.Kind, "apps": job.Apps, "by": job.By, "started": job.Started, "what": job.Describe(),
+		"why": why, "last_step": job.LastStep(), "steps": len(job.Steps)}
+}
+
+// applyView is the running job, plus the interrupted one to offer.
+func (s *Server) applyView() map[string]any {
+	m := s.apply.snapshot()
+	if in := s.interrupted(); in != nil {
+		m["interrupted"] = in
+	}
+	return m
+}
+
+// handleResume finishes an interrupted job by running it again: every step checks first, so what was done is
+// left alone and the rest is done. A removal is finished as a removal; anything else as an apply, which makes
+// guests on a cluster first when the setup puts apps in guests.
+func (s *Server) handleResume(w http.ResponseWriter, r *http.Request) {
+	in := s.interrupted()
+	if in == nil {
+		http.Error(w, "nothing to finish: the last job ended", http.StatusConflict)
+		return
+	}
+	job, _ := journal.Last(s.statePath())
+	if job.Kind == journal.Remove && len(job.Apps) == 1 {
+		writeJSON(w, s.startRemove(job.Apps[0]))
+		return
+	}
+	apps := job.Apps
+	if cfg, err := config.Load(s.ConfigPath); err == nil && len(apps) == 0 {
+		for _, c := range cfg.Components {
+			if c.Install {
+				apps = append(apps, c.ID)
+			}
+		}
+	}
+	writeJSON(w, s.startApply(apps))
+}
+
+// handleDismiss: the person doesn't want the interrupted job finished.
+func (s *Server) handleDismiss(w http.ResponseWriter, r *http.Request) {
+	if err := journal.Dismiss(s.statePath()); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	events.Add("done", "an interrupted job was dismissed from the web page")
+	writeJSON(w, s.applyView())
 }
 
 // guardJob runs a background job and turns a crash inside it (a bug, or an answer from another program that
@@ -919,8 +990,12 @@ func (s *Server) handleRemoveApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This page can't take apps down here ("+why+"). On this machine, run: sudo hemb remove "+req.ID, http.StatusConflict)
 		return
 	}
-	id := req.ID
-	writeJSON(w, s.startJob([]string{id}, "remove", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
+	writeJSON(w, s.startRemove(req.ID))
+}
+
+// startRemove takes one app out in the background (hemb remove), keeping its data.
+func (s *Server) startRemove(id string) map[string]any {
+	return s.startJob([]string{id}, "remove", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
 		cfg, err := config.Load(s.ConfigPath)
 		if err != nil {
 			sr := ops.StepResult{Component: id, Label: "config", Outcome: verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}}
@@ -936,5 +1011,5 @@ func (s *Server) handleRemoveApp(w http.ResponseWriter, r *http.Request) {
 			events.Add("done", "removed "+id+" from the web page (its data is kept)")
 		}
 		return results
-	}))
+	})
 }

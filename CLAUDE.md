@@ -54,7 +54,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 
 | Path | What |
 |---|---|
-| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `migrate`, `serve`, `link`, `login`, `catalog`, `howto`, `stacks`, `voice`, `devices`, `machine`, `proxmox`, `version` (dispatch in `main.go`) |
+| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `resume`, `migrate`, `serve`, `link`, `login`, `catalog`, `howto`, `stacks`, `voice`, `devices`, `machine`, `proxmox`, `version` (dispatch in `main.go`) |
 | `cmd/catalog-check/` | weekly check that every catalog image and homepage still exists (catalog refresh workflow) |
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
 | `catalog/connections/<id>.json` | connection templates: one per type of connection, copied into every need they match ([docs/APP_STANDARD.md](docs/APP_STANDARD.md)) |

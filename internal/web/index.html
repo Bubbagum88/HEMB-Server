@@ -69,6 +69,7 @@
   .cat { display:flex; flex-direction:column; gap:8px; padding:16px } .cat .n { font-weight:600 } .cat .btn { margin-top:auto; justify-content:center }
   .fitok { font-size:12px; font-weight:600; color:var(--ok) } .fitwarn { font-size:12px; font-weight:600; color:var(--warn) }
   .banner { background:var(--accentbg); color:var(--ink); border-radius:10px; padding:12px 16px; font-size:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  .banner.warnbanner { background:var(--warnbg) }
   button:disabled { opacity:.6; cursor:not-allowed }
   .search { width:100%; font:inherit; min-height:44px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
   details.topic { border-bottom:1px solid var(--line2); padding:4px 0 } details.topic:last-child { border-bottom:0 }
@@ -100,6 +101,7 @@
   </header>
 
   <div id="applyBanner" class="banner" hidden></div>
+  <div id="resumeBanner" class="banner warnbanner" hidden></div>
   <div id="warnings" hidden></div>
 
   <nav aria-label="Dashboard sections">
@@ -206,6 +208,12 @@ function render(st) {
   $("applyBanner").hidden = !ap.running;
   if (ap.running) $("applyBanner").innerHTML = "<strong>" + (ap.kind === "remove" ? "Removing…" : "Installing…") + "</strong><span>" + esc((ap.steps || []).length) + " steps so far" +
     ((ap.steps || []).length ? ": " + esc(ap.steps[ap.steps.length - 1].component + ", " + ap.steps[ap.steps.length - 1].label) : "") + "</span>";
+
+  const intr = ap.interrupted;
+  $("resumeBanner").hidden = !intr;
+  if (intr) $("resumeBanner").innerHTML = '<div style="flex:1;min-width:260px"><strong>Not finished: ' + esc(intr.what) + "</strong><div>Why: " + esc(intr.why) + "." +
+    (intr.last_step ? " It got as far as " + esc(intr.last_step) + "." : "") + " Finishing it runs it again: what's done is left alone.</div></div>" +
+    '<div style="display:flex;gap:8px"><button type="button" class="primary" data-resume>Finish it</button><button type="button" data-dismiss-job>Leave it</button></div>';
 
   const needs = (st.last_apply || []).filter((s) => s.outcome && s.outcome.status === "needs-you");
   $("needsCount").textContent = needs.length ? "(" + needs.length + ")" : "";
@@ -317,6 +325,15 @@ document.addEventListener("click", async (ev) => {
   if (!el || el.disabled) return;
   if (el.id === "recheck" || el.dataset.recheck !== undefined) return recheck();
   if (el.dataset.tabGo) return showTab(el.dataset.tabGo);
+  if (el.dataset.resume !== undefined || el.dataset.dismissJob !== undefined) {
+    el.disabled = true;
+    try {
+      const r = await api(el.dataset.resume !== undefined ? "api/apply/resume" : "api/apply/dismiss", {});
+      if (r && r.mode === "terminal") alertBox("This page can't install here (" + (r.why || "") + "): run sudo hemb resume on this machine.");
+      fastPoll();
+    } catch (e) { alertBox(e.message); el.disabled = false; }
+    return;
+  }
   if (el.dataset.optApp) {
     const field = $("opt-" + el.dataset.optApp + "-" + el.dataset.optName);
     el.disabled = true; el.textContent = "Saving…";
