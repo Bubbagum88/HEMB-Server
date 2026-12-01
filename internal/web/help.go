@@ -39,6 +39,11 @@ func (s *Server) handleHelpOption(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	release, ok := s.editLock(w)
+	if !ok {
+		return
+	}
+	defer release()
 	cfg, configured, err := s.loadConfig()
 	if err != nil || !configured {
 		http.Error(w, "finish setup first", http.StatusConflict)
@@ -105,5 +110,6 @@ func (s *Server) handleHelpOption(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	events.Add("done", c.Name+": "+o.Label+" set to "+v+" from the Help tab")
+	release() // the apply takes the lock itself
 	writeJSON(w, s.startApply(apps))
 }
