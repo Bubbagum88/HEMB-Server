@@ -39,6 +39,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
+	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 	"github.com/Bubbagum88/hemb-server/internal/voice"
@@ -442,9 +443,14 @@ func cmdApply(path string, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	_, cat, p, r, err := load(path)
+	cfg, cat, p, r, err := load(path)
 	if err != nil {
 		return err
+	}
+	// apps planned into guests on a Proxmox cluster never install here while their guest isn't made yet
+	if run, waiting := proxmox.Waiting(cfg); len(waiting) > 0 {
+		fmt.Printf("%s wait for their guests on the Proxmox cluster: run hemb proxmox apply first, it makes them.\n\n", strings.Join(waiting, ", "))
+		p = engine.Build(run, cat, sysinfo.Read())
 	}
 	if !*dry && runtime.GOOS != "linux" {
 		for _, n := range p.Nodes {
