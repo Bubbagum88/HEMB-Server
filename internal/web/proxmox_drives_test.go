@@ -15,13 +15,21 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 )
 
-type fakeDrivesAgent struct{ drives []agent.Drive }
+type fakeDrivesAgent struct {
+	drives []agent.Drive
+	smb    agent.SMBState
+}
 
 func (f fakeDrivesAgent) Drives(context.Context) ([]agent.Drive, error) { return f.drives, nil }
 func (f fakeDrivesAgent) MountDrive(context.Context, agent.MountRequest) (string, error) {
 	return "", nil
 }
 func (f fakeDrivesAgent) LXCMount(context.Context, agent.LXCMountRequest) (string, error) {
+	return "", nil
+}
+
+func (f fakeDrivesAgent) SMB(context.Context) (agent.SMBState, error) { return f.smb, nil }
+func (f fakeDrivesAgent) ShareFolder(context.Context, agent.SMBShareRequest) (string, error) {
 	return "", nil
 }
 
@@ -53,7 +61,8 @@ func TestWizardNodeDrives(t *testing.T) {
 		if host != "192.0.2.50" {
 			t.Errorf("agent %s", host)
 		}
-		return fakeDrivesAgent{drives: []agent.Drive{{Path: "/dev/sdb1", FSType: "exfat", Label: "MEDIA", UUID: "6A3F-1B2C", SizeBytes: 1 << 40}}}, nil
+		return fakeDrivesAgent{drives: []agent.Drive{{Path: "/dev/sdb1", FSType: "exfat", Label: "MEDIA", UUID: "6A3F-1B2C", SizeBytes: 1 << 40, MountPoint: "/mnt/media"}},
+			smb: agent.SMBState{Installed: true, Shares: []agent.SMBShare{{Name: "media", Path: "/mnt/media", ValidUsers: "media"}}, Users: []string{"media"}}}, nil
 	}
 	w = post("/api/setup/proxmox/drives", `{"nodes":["pve2","pve1"]}`)
 	var got []pmNodeDrives
@@ -61,11 +70,15 @@ func TestWizardNodeDrives(t *testing.T) {
 	if w.Code != http.StatusOK || len(got) != 2 || got[0].Node != "pve1" || !got[0].Agent || len(got[0].Drives) != 1 || got[1].Agent || len(got[1].Drives) != 0 {
 		t.Fatalf("drives: %d %s", w.Code, w.Body.String())
 	}
+	// the share made by hand on pve1 is shown, so the page keeps it
+	if got[0].SMB == nil || len(got[0].SMB.Shares) != 1 || got[0].SMB.Shares[0].Path != "/mnt/media" || got[0].Addr != "192.0.2.50" {
+		t.Errorf("smb: %s", w.Body.String())
+	}
 
 	// Install saves the chosen drive and the node's agent with the answers
 	url, fp := fakeProxmox(t)
 	pm := `{"use":true,"url":"` + url + `","token_id":"` + pmToken + `","fingerprint":"` + fp + `","secret":"` + pmSecret +
-		`","drives":[{"node":"pve1","uuid":"6A3F-1B2C","label":"MEDIA","fstype":"exfat","at":"/mnt/media","media":true}]}`
+		`","drives":[{"node":"pve1","uuid":"6A3F-1B2C","label":"MEDIA","fstype":"exfat","at":"/mnt/media","media":true,"share":"media","share_user":"family"}],"drive_share_pass":"pw-9012"}`
 	body := `{"situation":"fresh","platform":"proxmox","apps":["jellyfin"],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":` + pm + `}`
 	if w := post("/api/setup/save", body); w.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
@@ -78,8 +91,15 @@ func TestWizardNodeDrives(t *testing.T) {
 		t.Errorf("saved: %+v %+v", cfg.Proxmox.Drives, cfg.Machines)
 	}
 	raw, _ := os.ReadFile(s.ConfigPath)
-	if strings.Contains(string(raw), pmSecret) {
-		t.Error("the token's secret is in hemb.json")
+	if strings.Contains(string(raw), pmSecret) || strings.Contains(string(raw), "pw-9012") {
+		t.Error("a secret is in hemb.json")
+	}
+	if p, _ := cfg.Secret(cfg.Proxmox.Drives[0].ShareSecret(), "password"); p != "pw-9012" {
+		t.Errorf("the share's password isn't kept beside the config: %q", p)
+	}
+	info := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))
+	if a := info["answers"].(map[string]any)["proxmox"].(map[string]any); a["drive_share_set"] != true || a["drive_share_pass"] != nil {
+		t.Errorf("answers given back: %v", a)
 	}
 }
 

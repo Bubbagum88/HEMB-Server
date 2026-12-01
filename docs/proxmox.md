@@ -313,11 +313,27 @@ offers to set it to 512 MB: once the apps run in their own guests, HEMB needs li
 node's memory is better spent on them. Only that container's `memory` is changed, and only when the person
 presses the button.
 
-### Next
+### Sharing a node's drive on the network
 
-A network share of a node's drive (so the family can add files from a computer) belongs in a guest, not on the
-node: a Samba app in the files guest with the drive passed in, its login set by the person on the page. That is
-the next step.
+So the family can add files from a computer or phone, the Storage step can also share the drive from its node
+("Also share it on your home network from pve1"). The person picks the share name and one login, and types its
+password on the page; it is kept beside the config (`secrets/proxmox-smb-<node>-<share>.password`, 0600), never in
+`hemb.json`. On Install the node's agent (`POST /v1/smb/share`):
+
+1. checks that something is mounted at the drive's folder (never shares an empty folder on the system disk);
+2. installs Samba if it is missing (`apt-get install samba`);
+3. finds the shares already there (`testparm -s`). **A share made by hand is kept as it is:** if it already shares
+   that folder, nothing is changed (the page shows it as "already shared"); if its name is taken by another
+   folder, HEMB stops and asks for another name;
+4. makes the login if Samba doesn't have it (a system user with no shell or home, `smbpasswd -a` with the password
+   on stdin, never on a command line); an existing login keeps its password;
+5. writes HEMB's share into `/etc/samba/hemb.conf` (smb.conf gets one `include` line), with `valid users` the login,
+   `force group` the apps' group (`101000` as the node sees it, so the containers and the family can both write),
+   and `hosts allow` the node's own network (read from the interface with the node's address) and nothing else;
+6. checks the config with `testparm` (and puts both files back if Samba refuses it), then starts or reloads `smbd`.
+
+Samba runs on the node, not in a guest: the drive is plugged into the node, and a guest would need the drive passed in
+and the same node anyway. It is the one program HEMB installs on a node besides its agent, and only when asked.
 
 ## What stays the same
 
@@ -336,8 +352,8 @@ the next step.
 4. (done) Apply: templates, create/compare guests, agent bootstrap, pairing, so the one HEMB installs apps on every node.
 5. (done) Wizard: what HEMB runs on, connect, node answers, review and change the plan, Install into guests.
 6. (done) Shares for guests: Proxmox storage on every node, passed into the guests (above).
-   (done) Drives on a node, HEMB's agent on the nodes, right-sizing HEMB's own container. Next: a network share
-   of a node's drive (a Samba app in a guest).
+   (done) Drives on a node, HEMB's agent on the nodes, right-sizing HEMB's own container, sharing a node's drive
+   on the network (Samba on the node).
 7. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
 
 ## Trying it on a real cluster

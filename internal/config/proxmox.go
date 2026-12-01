@@ -53,7 +53,20 @@ type ProxmoxDrive struct {
 	Guests []string `json:"guests,omitempty"`
 	// Media: it is the apps' media library, so those guests' media_dir is At.
 	Media bool `json:"media,omitempty"`
+	// Share is the name it is shared under on the network by Samba on its node (\\<node>\<share>), "" for not
+	// shared. ShareUser is the one login that may use it; its password is kept beside the config. A share that
+	// was already there (made by hand) is kept as it is.
+	Share     string `json:"share,omitempty"`
+	ShareUser string `json:"share_user,omitempty"`
 }
+
+// ShareSecret is where the share's password is kept beside the config (secrets/<ShareSecret>.password).
+func (d ProxmoxDrive) ShareSecret() string {
+	return "proxmox-smb-" + strings.ToLower(d.Node) + "-" + strings.ToLower(d.Share)
+}
+
+var smbShareName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$`)
+var smbUser = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
 var driveName = regexp.MustCompile(`[^a-z0-9_.-]+`)
 
@@ -158,6 +171,10 @@ func (p *Proxmox) validateShares() []string {
 			bad(d.At + " is used twice")
 		case d.Mounted != "" && !strings.HasPrefix(d.Mounted, "/mnt/") && !strings.HasPrefix(d.Mounted, "/media/"):
 			bad("mounted must be under /mnt or /media")
+		case d.Share != "" && (!smbShareName.MatchString(d.Share) || strings.EqualFold(d.Share, "global") || strings.EqualFold(d.Share, "homes")):
+			bad("share is a name of letters, digits, - and _, like media")
+		case d.Share != "" && !smbUser.MatchString(d.ShareUser):
+			bad("share_user is a login name of lowercase letters, digits, - and _")
 		}
 		at[path.Clean(d.At)] = true
 	}

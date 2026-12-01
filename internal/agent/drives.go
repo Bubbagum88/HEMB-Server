@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -234,6 +235,9 @@ type System struct {
 	Exec     func(ctx context.Context, name string, args ...string) ([]byte, error)
 	UnitDir  string // /etc/systemd/system
 	MkdirAll func(string, os.FileMode) error
+	// ExecIn runs a command with input on stdin (a password, never on the command line).
+	ExecIn   func(ctx context.Context, in []byte, name string, args ...string) ([]byte, error)
+	SambaDir string // /etc/samba
 }
 
 // RealSystem runs commands and writes units on this machine.
@@ -243,6 +247,12 @@ var RealSystem = System{
 	},
 	UnitDir:  "/etc/systemd/system",
 	MkdirAll: os.MkdirAll,
+	ExecIn: func(ctx context.Context, in []byte, name string, args ...string) ([]byte, error) {
+		c := exec.CommandContext(ctx, name, args...)
+		c.Stdin = bytes.NewReader(in)
+		return c.CombinedOutput()
+	},
+	SambaDir: "/etc/samba",
 }
 
 func (s *Server) sys() System {
