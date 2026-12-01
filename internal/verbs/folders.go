@@ -187,6 +187,32 @@ func folderOwner(owner string, puid, pgid int) (int, int, error) {
 	return uid, gid, nil
 }
 
+// FoldersToMake lists the folders Folders would make for the app now: every missing level that is the app's own
+// (not a shared root like media_dir). Apply writes them into the install ledger before making them, so a power cut
+// between mkdir and the ledger write can't leave folders HEMB made but no longer knows about.
+func FoldersToMake(c catalog.Component, vars map[string]string) ([]string, error) {
+	want, err := componentFolders(c, vars)
+	if err != nil {
+		return nil, err
+	}
+	roots := folderRoots(vars)
+	seen := map[string]bool{}
+	var out []string
+	for _, w := range want {
+		for p := w.path; ; p = filepath.Dir(p) {
+			if _, err := os.Stat(p); err == nil || p == filepath.Dir(p) {
+				break
+			}
+			if !shared(p, roots) && !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 // Folders makes the folders a component needs before its first step, and returns the ones it made (only those:
 // a folder that was there already is never HEMB's to remove). HEMB's own folders (data_dir, media_dir and the
 // folders above them) are made too, but aren't returned: they belong to no one app. A dry run says what it would make.
