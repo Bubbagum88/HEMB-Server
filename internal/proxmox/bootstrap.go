@@ -75,8 +75,10 @@ var setupScript = `set -e
 export DEBIAN_FRONTEND=noninteractive
 if ! docker compose version >/dev/null 2>&1; then
   echo "installing Docker"
-  apt-get update -q >/dev/null
-  apt-get install -y -q docker.io >/dev/null
+  # a power cut during an earlier try can leave packages half set up: finish them first
+  dpkg --configure -a >/dev/null 2>&1 || true
+  apt-get -o DPkg::Lock::Timeout=300 update -q >/dev/null
+  apt-get -o DPkg::Lock::Timeout=300 install -y -q docker.io >/dev/null
   docker compose version >/dev/null 2>&1 || apt-get install -y -q docker-compose >/dev/null 2>&1 || true
   docker compose version >/dev/null 2>&1 || apt-get install -y -q docker-compose-v2 >/dev/null 2>&1 || true
   if ! docker compose version >/dev/null 2>&1; then

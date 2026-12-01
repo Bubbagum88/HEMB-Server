@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 )
 
@@ -29,6 +30,9 @@ hemb proxmox set <guest> key=value ...    change a proposed guest; HEMB checks i
 hemb proxmox apply [guest ...] [--dry-run] [--yes]
     make the planned guests (LXC containers) on their nodes, put HEMB's agent in each, pair with it, and move the
     guest's apps there; then sudo hemb apply installs them. Each step checks first, so running it again is safe
+hemb proxmox undo <guest> [--force]      remove a container HEMB made that isn't paired yet (a make cut off half way
+    and that can't be finished), so apply makes it again. Only HEMB's own (tagged hemb); --force when HEMB has no
+    record of making it
 hemb proxmox grouping purpose|one|each    how apps share guests: by purpose (home, voice, media, files), all in
     one, or one guest per app
 hemb proxmox node <node> key=value ...    what the API can't tell about a node. Keys: link_mbps (100, 1000...),
@@ -50,6 +54,7 @@ func cmdProxmox(cfgPath string, args []string) error {
 	fingerprint := fs.String("fingerprint", "", "the certificate fingerprint, when already known")
 	dry := fs.Bool("dry-run", false, "show what would be made")
 	yes := fs.Bool("yes", false, "don't ask before making guests")
+	force := fs.Bool("force", false, "undo a guest HEMB has no record of making")
 	pos, err := parseInterleaved(fs, args[1:])
 	if err != nil {
 		return err
@@ -93,6 +98,11 @@ func cmdProxmox(cfgPath string, args []string) error {
 		return proxmoxSet(cfg, pos[0], pos[1:], os.Stdout)
 	case "apply":
 		return proxmoxApply(cfg, pos, *dry, *yes, bufio.NewReader(os.Stdin), os.Stdout)
+	case "undo":
+		if len(pos) != 1 {
+			return errors.New("usage: hemb proxmox undo <guest> [--force]")
+		}
+		return proxmoxUndo(cfg, pos[0], *force, os.Stdout)
 	case "grouping":
 		if len(pos) != 1 || !slices.Contains(config.ProxmoxGroupings, pos[0]) {
 			return errors.New("usage: hemb proxmox grouping purpose|one|each")
@@ -429,4 +439,24 @@ func printGuest(out io.Writer, g proxmox.GuestPlan) {
 	for _, x := range g.Problems {
 		fmt.Fprintln(out, mark[x.Level]+x.Text)
 	}
+}
+
+// proxmoxUndo removes an unpaired container HEMB made, so the next apply makes it again from the start.
+func proxmoxUndo(cfg config.Config, guest string, force bool, out io.Writer) error {
+	c, err := proxmoxClient(cfg)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	f, err := proxmox.Read(ctx, c)
+	if err != nil {
+		return err
+	}
+	mk := proxmox.Maker{Client: c, Log: func(g, msg string) { fmt.Fprintf(out, "%s: %s\n", g, msg) }}
+	if err := mk.Undo(ctx, cfg, f, guest, paths.State(cfg.Path()), force); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s is removed. hemb proxmox apply makes it again.\n", guest)
+	return nil
 }
