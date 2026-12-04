@@ -29,6 +29,7 @@
       "text": "Open Home Assistant and make your account (its first-run page asks for a name, login and password: that account is yours). Then, so HEMB can add the integrations itself: your profile (bottom left) > Security > Long-lived access tokens > Create token, name it HEMB, and paste it on HEMB's setup page at the Smart home step (or save it in ha-token beside hemb.json). Run apply again after."
     }
   ],
+  "connect_first": true,
   "folders": [
     {
       "path": "{data_dir}/home-assistant",

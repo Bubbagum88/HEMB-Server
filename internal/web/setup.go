@@ -228,7 +228,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	var apps []wizApp
 	for _, c := range s.Catalog.List {
-		if installable(c) {
+		if installable(c) && !c.ConnectFirst {
 			apps = append(apps, s.appInfo(c, cfg))
 		}
 	}
@@ -606,7 +606,7 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 	seen := map[string]bool{}
 	for _, id := range ans.Apps {
 		c, ok := s.Catalog.Get(id)
-		if !ok || !installable(c) || id == "backrest" || seen[id] {
+		if !ok || !installable(c) || c.ConnectFirst || id == "backrest" || seen[id] {
 			continue
 		}
 		if a := s.appInfo(c, cfg); a.Blocked {
@@ -716,7 +716,12 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		}
 		cfg.HA.URL = strings.TrimRight(u.String(), "/")
 		in := old["home-assistant"]
-		in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+		if in.Install && in.Host == "" && in.URL == "" {
+			// HEMB installed Home Assistant Container on this machine: keep it HEMB's, at the address given
+			in.ID = "home-assistant"
+		} else {
+			in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+		}
 		if len(engines) == 2 {
 			use := map[string]string{}
 			for k, v := range in.Use {

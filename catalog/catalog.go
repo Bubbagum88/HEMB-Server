@@ -45,6 +45,10 @@ type Component struct {
 	Provides []Endpoint `json:"provides,omitempty"`
 	Needs    []Need     `json:"needs,omitempty"`
 	Install  []Step     `json:"install,omitempty"` // empty: HEMB connects to it but doesn't install it
+	// ConnectFirst: the setup wizards connect to the one the person already has (it has its own step, like
+	// Home Assistant's Smart home step) instead of offering to install it; hemb add <id> or the dashboard's
+	// Install button installs it.
+	ConnectFirst bool `json:"connect_first,omitempty"`
 	Folders  []Folder   `json:"folders,omitempty"` // folders to make before it starts, beyond its own bind mounts
 	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
 	Settings Settings   `json:"settings,omitempty"`

@@ -382,7 +382,7 @@ func setupFresh(in *bufio.Reader, path string, cat *catalog.Catalog, haveHere bo
 	c.ServerName = sysinfo.Read().Hostname
 	c.Home = &home
 	for _, p := range picks {
-		if canInstall(p) {
+		if canInstall(p) && !p.ConnectFirst {
 			inst := config.Instance{ID: p.ID, Install: true}
 			if err := askOptions(in, c, cat, &inst, false); err != nil {
 				return err
