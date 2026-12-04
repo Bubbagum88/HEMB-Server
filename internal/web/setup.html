@@ -793,7 +793,8 @@ function vGuests() {
     (S.pmLib === "drive" && S.pmDrive.uuid && !pmDriveShared(S.pmDrive) && p && p.guests.some((g) => g.node !== S.pmDrive.node) ? note("info", "The library drive is plugged into " + esc(S.pmDrive.node) + ": only containers there get it. Put the media apps' container on " + esc(S.pmDrive.node) + ".") : "") +
     (S.pmFacts && !S.pmFacts.can_create ? note("warn", "This token may only read, so HEMB can plan but not make guests. Give it the PVEAdmin role on / in Proxmox, then go back to Where and press Read it again.") : "");
   out += '<div class="box"><div class="row"><div class="label" style="flex:1">The plan</div>' +
-    '<label class="row">Group apps<select data-pmgrouping="1">' + pmOpt("", pm.grouping, "by purpose") + pmOpt("one", pm.grouping, "all in one guest") + pmOpt("each", pm.grouping, "one guest per app") + "</select></label></div>" +
+    '<label class="row">Group apps<select data-pmgrouping="1">' + pmOpt("", pm.grouping, "by purpose") + pmOpt("one", pm.grouping, "all in one guest") + pmOpt("each", pm.grouping, "one guest per app") + "</select></label>" +
+    '<label class="row" title="Tight: everyday app memory in RAM and their peaks in swap, for old machines where every megabyte counts">Memory<select data-pmpacking="1">' + pmOpt("", pm.packing, "comfortable") + pmOpt("tight", pm.packing, "tight") + "</select></label></div>" +
     (S.pmBusy === "plan" ? '<div class="muted">Planning…</div>' : "") +
     (p ? pmNotes(p.findings) + (p.guests.length ? "" : '<div class="muted">No guests to make.</div>') : "") + "</div>";
   if (p) {
@@ -824,7 +825,7 @@ function pmBody() { // the Proxmox answers as the server reads them
     mounted: dr.mounted || undefined, at: "/mnt/media", media: true, read_only: dr.read_only }, pmDriveShareFields(dr))] : []);
   const shares = (pm.shares || []).filter((x) => !x.media).concat(S.pmLib === "share" && m.on ? [Object.assign({}, old, {
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
-  return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, guests: pm.guests,
+  return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, packing: pm.packing, guests: pm.guests,
     shares, drives, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
     drive_share_pass: S.pmLib === "drive" && (dr.share_on || pmExistingShare(dr)) ? dr.share_pass || "" : "" };
 }
@@ -1181,6 +1182,7 @@ document.addEventListener("change", (ev) => {
   if (d.pmguest) { pmSetGuest(d.pmguest, d.pmkey, ev.target.value.trim()); return pmReplan(); }
   if (d.pdetail) { S.platform_detail = ev.target.value; return render(); }
   if (d.pmgrouping) { S.proxmox.grouping = ev.target.value; return pmReplan(); }
+  if (d.pmpacking) { S.proxmox.packing = ev.target.value; return pmReplan(); }
 });
 
 document.addEventListener("input", (ev) => {
@@ -1218,7 +1220,7 @@ document.addEventListener("input", (ev) => {
       language: (a.voice && a.voice.language) || navigator.language || "en", profile: (a.voice && a.voice.profile) || "",
       voice: (a.voice && a.voice.voice) || "",
     },
-    proxmox: Object.assign({ use: false, url: "", token_id: "", fingerprint: "", secret: "", secret_set: false, grouping: "" }, a.proxmox || {}),
+    proxmox: Object.assign({ use: false, url: "", token_id: "", fingerprint: "", secret: "", secret_set: false, grouping: "", packing: "" }, a.proxmox || {}),
 
     backupPassword: makePassword(), pwShow: false, pwSaved: false, secrets: {}, showMore: apps.some((id) => !PRESETS.some((p) => (p.apps || []).includes(id))),
   };

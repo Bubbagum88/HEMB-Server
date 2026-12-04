@@ -25,6 +25,10 @@ type Proxmox struct {
 	// Grouping is how the planner puts apps into guests: purpose (the default: one guest each for home, voice,
 	// media and files), one (a single guest for everything) or each (one guest per app).
 	Grouping string `json:"grouping,omitempty"`
+	// Packing is how much memory the planner leaves spare: comfortable (the default: room in RAM for the apps'
+	// peaks and a margin for the host) or tight (the apps' everyday use in RAM, peaks in swap, a small host margin:
+	// for old machines where every megabyte counts; busy apps may slow down while they swap).
+	Packing string `json:"packing,omitempty"`
 	// Guests are the person's changes to the proposed guests, by guest name. Only what they chose is kept;
 	// everything else is worked out again on every plan, from the node the guest is on.
 	Guests map[string]ProxmoxGuest `json:"guests,omitempty"`
@@ -210,6 +214,9 @@ type ProxmoxGuest struct {
 
 // ProxmoxGroupings are the values of grouping.
 var ProxmoxGroupings = []string{"purpose", "one", "each"}
+
+// ProxmoxPackings are the values of packing.
+var ProxmoxPackings = []string{"comfortable", "tight"}
 
 // SetProxmoxGuest sets one change to a guest from key=value; an empty value removes it. apps takes a comma-separated
 // list; +id adds one app and -id takes it out again.

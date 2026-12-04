@@ -76,6 +76,7 @@ type Input struct {
 	Facts     Facts
 	Answers   map[string]config.ProxmoxNode
 	Grouping  string                         // purpose (default), one, each
+	Packing   string                         // comfortable (default) or tight
 	Overrides map[string]config.ProxmoxGuest // the person's changes, by guest name
 	Apps      []App
 }
@@ -94,17 +95,24 @@ var purposes = map[string]string{
 var bigData = map[string]bool{"media": true, "files": true}
 
 const (
-	guestBaseMB  = 384 // Debian plus Docker inside an LXC container
-	vmBaseMB     = 768 // a VM's own kernel and page cache
-	guestBaseGB  = 4   // the operating system and Docker images, before app state
-	minDiskGB    = 8
-	defaultSwap  = 512
-	ramRoundMB   = 256
-	scoreMain    = 30
-	scoreTest    = 40
-	scoreBattery = 30
-	scoreSlow    = 25
-	scoreQuorum  = 10
+	guestBaseMB = 384 // Debian plus Docker inside an LXC container
+	vmBaseMB    = 768 // a VM's own kernel and page cache
+	guestBaseGB = 4   // the operating system and Docker images, before app state
+	minDiskGB   = 8
+	defaultSwap = 512
+	ramRoundMB  = 256
+	// tight packing (Input.Packing): every megabyte of an old machine. The base is what Debian, Docker and
+	// containerd use idle in an LXC container; the apps' peaks go to a bigger swap instead of RAM.
+	tightBaseMB   = 160
+	tightVMBaseMB = 512
+	tightSwap     = 1024
+	tightRoundMB  = 64
+	tightMarginMB = 128 // kept free on each node for Proxmox, instead of hostMarginMB
+	scoreMain     = 30
+	scoreTest     = 40
+	scoreBattery  = 30
+	scoreSlow     = 25
+	scoreQuorum   = 10
 )
 
 // MakePlan proposes guests for the apps.
@@ -174,7 +182,7 @@ func MakePlan(in Input) Plan {
 			p.Skipped = append(p.Skipped, name)
 			continue
 		}
-		g := sizeGuest(name, groups[name], bigData[purposeOf[name]])
+		g := sizeGuest(name, groups[name], bigData[purposeOf[name]], in.Packing == "tight")
 		applyChoices(&g, o, groups[name])
 		guests = append(guests, g)
 	}
@@ -195,7 +203,25 @@ func MakePlan(in Input) Plan {
 	maxVotes := 0
 	for i, n := range in.Facts.Nodes {
 		budget[n.Name] = p.Rules.Nodes[i].BudgetMB
+		if in.Packing == "tight" && n.MemMB > 0 {
+			budget[n.Name] = max(n.FreeMB()-tightMarginMB, 0)
+		}
 		maxVotes = max(maxVotes, n.Votes)
+	}
+	// a planned guest that already runs is in its node's used memory now; it is counted again as it is placed, so
+	// give its node back what it uses (it may stay there, or move and free it)
+	planned := map[string]bool{}
+	for _, g := range guests {
+		planned[g.Name] = true
+	}
+	for _, x := range in.Facts.Guests {
+		if planned[x.Name] && hasTag(x, "hemb") && x.UsedMB > 0 {
+			budget[x.Node] += x.UsedMB
+		}
+	}
+	round := ramRoundMB
+	if in.Packing == "tight" {
+		round = tightRoundMB
 	}
 	used := usedAddresses(in.Overrides)
 	x86v2Of := func(g *GuestPlan) bool {
@@ -226,7 +252,7 @@ func MakePlan(in Input) Plan {
 		if g.Node == "" {
 			continue
 		}
-		extra := min(max(budget[g.Node], 0)/ramRoundMB*ramRoundMB, g.wantRAMMB-g.RAMMB)
+		extra := min(max(budget[g.Node], 0)/round*round, g.wantRAMMB-g.RAMMB)
 		g.RAMMB += extra
 		budget[g.Node] -= extra
 		g.Why = append(g.Why, fmt.Sprintf("%d MB RAM, not %d: that is what %s has free beside the other guests", g.RAMMB, g.wantRAMMB, g.Node))
@@ -253,8 +279,11 @@ func MakePlan(in Input) Plan {
 	return p
 }
 
-func sizeGuest(name string, apps []App, big bool) GuestPlan {
+func sizeGuest(name string, apps []App, big, tight bool) GuestPlan {
 	g := GuestPlan{Name: name, Kind: "lxc", SwapMB: defaultSwap}
+	if tight {
+		g.SwapMB = tightSwap
+	}
 	ram, extraPeak, diskMB, cores := 0, 0, 0, 2
 	heavy := false
 	var vmWhy string
@@ -279,15 +308,21 @@ func sizeGuest(name string, apps []App, big bool) GuestPlan {
 		}
 	}
 	sort.Strings(g.Apps)
-	base := guestBaseMB
+	base, vmBase, round := guestBaseMB, vmBaseMB, ramRoundMB
+	if tight {
+		base, vmBase, round = tightBaseMB, tightVMBaseMB, tightRoundMB
+	}
 	if g.Kind == "vm" {
-		base = vmBaseMB
+		base = vmBase
 	}
 	// room for the apps' usual use plus the biggest single peak (apps rarely all peak at once), less what swap
 	// can take of that peak for a moment
 	peak := max(extraPeak-g.SwapMB, 0)
-	g.RAMMB = roundUp(ram+peak+base, ramRoundMB)
-	g.minRAMMB = roundUp(ram+base, ramRoundMB)
+	if tight {
+		peak = 0 // the peak goes to swap: slower for a moment, but the memory stays free for other guests
+	}
+	g.RAMMB = roundUp(ram+peak+base, round)
+	g.minRAMMB = roundUp(ram+base, round)
 	if heavy {
 		cores = max(cores, 4)
 	}
@@ -300,6 +335,9 @@ func sizeGuest(name string, apps []App, big bool) GuestPlan {
 		g.Why = append(g.Why, "LXC: no app here needs its own kernel, and a container needs the least RAM")
 	}
 	g.Why = append(g.Why, fmt.Sprintf("%d MB RAM: the apps' usual %d MB, their largest peak (+%d MB, %d MB of it in swap) and %d MB for the system", g.RAMMB, ram, extraPeak, extraPeak-peak, base))
+	if tight {
+		g.Why = append(g.Why, fmt.Sprintf("tight packing: peaks go to its %d MB of swap, so a busy moment is slower but the RAM stays free for other guests", g.SwapMB))
+	}
 	if big {
 		g.Why = append(g.Why, "the media library itself stays on a share or a disk of its own, not in this guest's disk")
 	}

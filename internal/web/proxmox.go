@@ -36,6 +36,7 @@ type wizProxmox struct {
 	SecretSet   bool                           `json:"secret_set"`
 	Nodes       map[string]config.ProxmoxNode  `json:"nodes,omitempty"`
 	Grouping    string                         `json:"grouping,omitempty"`
+	Packing     string                         `json:"packing,omitempty"`
 	Guests      map[string]config.ProxmoxGuest `json:"guests,omitempty"`
 	// Shares are the NAS folders for the guests; the Storage step edits the media library's (media: true).
 	Shares []config.ProxmoxShare `json:"shares,omitempty"`
@@ -67,7 +68,7 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		return nil
 	}
 	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
-		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives}
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives}
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
 	}
@@ -82,7 +83,7 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 // toConfig is what Install saves.
 func (w *wizProxmox) toConfig() *config.Proxmox {
 	return &config.Proxmox{URL: w.URL, TokenID: w.TokenID, Fingerprint: w.Fingerprint, InGuests: w.Use,
-		Nodes: w.Nodes, Grouping: w.Grouping, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives}
+		Nodes: w.Nodes, Grouping: w.Grouping, Packing: w.Packing, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives}
 }
 
 // pmClient is the client for these answers; the secret is the one typed now or the one saved before.
@@ -273,7 +274,7 @@ func (s *Server) handleProxmoxPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pm := req.Proxmox
-	p := proxmox.MakePlan(proxmox.Input{Facts: f, Answers: pm.Nodes, Grouping: pm.Grouping, Overrides: pm.Guests, Apps: apps})
+	p := proxmox.MakePlan(proxmox.Input{Facts: f, Answers: pm.Nodes, Grouping: pm.Grouping, Packing: pm.Packing, Overrides: pm.Guests, Apps: apps})
 	writeJSON(w, planJSON(cfg, f, p))
 }
 

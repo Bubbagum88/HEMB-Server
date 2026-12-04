@@ -35,6 +35,8 @@ hemb proxmox undo <guest> [--force]      remove a container HEMB made that isn't
     record of making it
 hemb proxmox grouping purpose|one|each    how apps share guests: by purpose (home, voice, media, files), all in
     one, or one guest per app
+hemb proxmox packing comfortable|tight    how much memory to leave spare: comfortable (room in RAM for the apps'
+    peaks), or tight (everyday use in RAM, peaks in swap, a small host margin: every megabyte of an old machine)
 hemb proxmox node <node> key=value ...    what the API can't tell about a node. Keys: link_mbps (100, 1000...),
     battery (yes, no), power_on, role (main, spare, test), address_pool (192.168.1.52-192.168.1.63).
     An empty value removes it`
@@ -111,6 +113,15 @@ func cmdProxmox(cfgPath string, args []string) error {
 			cfg.Proxmox = &config.Proxmox{}
 		}
 		cfg.Proxmox.Grouping = pos[0]
+		return cfg.Save(cfg.Path())
+	case "packing":
+		if len(pos) != 1 || !slices.Contains(config.ProxmoxPackings, pos[0]) {
+			return errors.New("usage: hemb proxmox packing comfortable|tight")
+		}
+		if cfg.Proxmox == nil {
+			cfg.Proxmox = &config.Proxmox{}
+		}
+		cfg.Proxmox.Packing = pos[0]
 		return cfg.Save(cfg.Path())
 	case "help", "-h", "--help":
 		fmt.Println(proxmoxUsage)

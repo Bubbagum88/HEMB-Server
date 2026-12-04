@@ -83,7 +83,7 @@ func PlanConfig(cfg config.Config, f Facts, cat *catalog.Catalog) (Plan, error) 
 	if p == nil {
 		p = &config.Proxmox{}
 	}
-	return MakePlan(Input{Facts: f, Answers: p.Nodes, Grouping: p.Grouping, Overrides: p.Guests, Apps: apps}), nil
+	return MakePlan(Input{Facts: f, Answers: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Overrides: p.Guests, Apps: apps}), nil
 }
 
 // Make makes one planned guest, or brings one HEMB made before in line, or finishes one HEMB started and didn't

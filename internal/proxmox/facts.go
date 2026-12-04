@@ -75,6 +75,7 @@ type Guest struct {
 	Status string
 	Tags   []string
 	MemMB  int // the memory it may use
+	UsedMB int // the memory it uses now (0 when stopped); already counted in its node's used memory
 }
 
 // Read reads the facts. A node that is offline or can't be read is kept with its Error, so the plan can say why it
@@ -163,10 +164,11 @@ func Read(ctx context.Context, c *Client) (Facts, error) {
 		Status string `json:"status"`
 		Tags   string `json:"tags"`
 		MaxMem Num    `json:"maxmem"`
+		Mem    Num    `json:"mem"`
 	}
 	if err := c.Get(ctx, "/cluster/resources?type=vm", &res); err == nil {
 		for _, r := range res {
-			g := Guest{ID: int(r.VMID), Name: r.Name, Node: r.Node, Kind: r.Type, Status: r.Status, MemMB: int(r.MaxMem) >> 20,
+			g := Guest{ID: int(r.VMID), Name: r.Name, Node: r.Node, Kind: r.Type, Status: r.Status, MemMB: int(r.MaxMem) >> 20, UsedMB: int(r.Mem) >> 20,
 				Tags: strings.FieldsFunc(r.Tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })}
 			f.Guests = append(f.Guests, g)
 		}
