@@ -164,7 +164,7 @@ func TestSetupInfo(t *testing.T) {
 		app := a.(map[string]any)
 		apps[app["id"].(string)] = app
 	}
-	if _, ok := apps["home-assistant"]; ok {
+	if _, ok := apps["kodi"]; ok {
 		t.Error("the wizard offers an app HEMB can't install")
 	}
 	if apps["immich"]["blocked"] != true {
@@ -388,7 +388,7 @@ func TestAddApp(t *testing.T) {
 	if w := add("not-a-thing"); w.Code != http.StatusBadRequest {
 		t.Errorf("unknown app: %d", w.Code)
 	}
-	if w := add("home-assistant"); w.Code != http.StatusBadRequest {
+	if w := add("kodi"); w.Code != http.StatusBadRequest {
 		t.Errorf("app HEMB doesn't install: %d", w.Code)
 	}
 	if w := add("plex"); w.Code != http.StatusConflict {
