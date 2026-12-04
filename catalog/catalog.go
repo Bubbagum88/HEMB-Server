@@ -48,17 +48,17 @@ type Component struct {
 	// ConnectFirst: the setup wizards connect to the one the person already has (it has its own step, like
 	// Home Assistant's Smart home step) instead of offering to install it; hemb add <id> or the dashboard's
 	// Install button installs it.
-	ConnectFirst bool `json:"connect_first,omitempty"`
-	Folders  []Folder   `json:"folders,omitempty"` // folders to make before it starts, beyond its own bind mounts
-	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
-	Settings Settings   `json:"settings,omitempty"`
-	Login    *Login     `json:"login,omitempty"`    // how HEMB signs in to its API (for one HEMB didn't install, too)
-	Account  *Account   `json:"account,omitempty"`  // the person's login in the program, as the Logins tab shows and changes it
-	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
-	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
-	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
-	Network  Network    `json:"network,omitempty"`  // how its container is networked (default: Docker's bridge)
-	Transfer *Transfer  `json:"transfer,omitempty"` // how hemb migrate reads and writes its libraries, users and watch history
+	ConnectFirst bool       `json:"connect_first,omitempty"`
+	Folders      []Folder   `json:"folders,omitempty"` // folders to make before it starts, beyond its own bind mounts
+	Check        *Step      `json:"check,omitempty"`   // is it up? (a probe step)
+	Settings     Settings   `json:"settings,omitempty"`
+	Login        *Login     `json:"login,omitempty"`    // how HEMB signs in to its API (for one HEMB didn't install, too)
+	Account      *Account   `json:"account,omitempty"`  // the person's login in the program, as the Logins tab shows and changes it
+	Identify     *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
+	Options      []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
+	Help         []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
+	Network      Network    `json:"network,omitempty"`  // how its container is networked (default: Docker's bridge)
+	Transfer     *Transfer  `json:"transfer,omitempty"` // how hemb migrate reads and writes its libraries, users and watch history
 	// BootUnits are the systemd units that bring it back after a power cut, for a program that runs as a system
 	// service instead of in Docker (the Echo speech bridge). hemb check tests that each is enabled, on the machine
 	// it runs on when that is HEMB's own.

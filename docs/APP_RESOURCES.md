@@ -39,6 +39,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 
 | App | RAM typical / peak | Machine (upstream) | CPU | Disk at start / grows with | GPU | Profile | Ports | Writes | Reads only |
 |---|---|---|---|---|---|---|---|---|---|
+| Home Assistant | 350 MB / 700 MB | – | light | 1500 MB / history database and backups | none | normal | 8123, (host network) | own state | – |
 | Mosquitto (container) | 30 MB / 50 MB | – | idle | 1 MB / retained messages | none | interactive | 1883 | `{data_dir}/mosquitto/config`, `{data_dir}/mosquitto/data` | – |
 | Music Assistant | 500 MB / 1000 MB | – | light | 200 MB / library cache and artwork | none | interactive | 8095, (host network) | own state | `{media_dir}/music` |
 
