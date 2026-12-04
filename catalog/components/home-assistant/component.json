@@ -12,6 +12,29 @@
       "port": 8123
     }
   ],
+  "install": [
+    {
+      "verb": "install",
+      "file": "compose.yaml"
+    },
+    {
+      "verb": "wait-for",
+      "probe": "http",
+      "path": "/manifest.json",
+      "timeout": 600
+    },
+    {
+      "verb": "manual",
+      "url": "http://{host}:8123/",
+      "text": "Open Home Assistant and make your account (its first-run page asks for a name, login and password: that account is yours). Then, so HEMB can add the integrations itself: your profile (bottom left) > Security > Long-lived access tokens > Create token, name it HEMB, and paste it on HEMB's setup page at the Smart home step (or save it in ha-token beside hemb.json). Run apply again after."
+    }
+  ],
+  "folders": [
+    {
+      "path": "{data_dir}/home-assistant",
+      "owner": "image"
+    }
+  ],
   "needs": [
     {
       "kind": "stt",
@@ -593,7 +616,7 @@
       "Home Assistant"
     ]
   },
-  "notes": "Usually already running (Home Assistant OS in a VM or on its own box); HEMB connects to it rather than installing it. Give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link.",
+  "notes": "Connect to the Home Assistant you have (Home Assistant OS in a VM or on its own box), or let HEMB install Home Assistant Container (the official image, host networking so it finds devices; no add-ons, so the helpers it would get from add-ons are HEMB apps of their own: mosquitto-docker, the Wyoming speech engines). Either way, give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link.",
   "help": [
     {
       "topic": "assistant-voice",
@@ -690,5 +713,18 @@
         "To install it, add \"hemb_media\" to home_assistant.packages in hemb.json (with home_assistant.config_dir set to Home Assistant's config folder), then run hemb apply: HEMB copies it, checks Home Assistant's configuration and reloads. configuration.yaml needs homeassistant: packages: !include_dir_named packages; apply shows the lines if it's missing."
       ]
     }
-  ]
+  ],
+  "requires": {
+    "ram_mb": 350,
+    "docker": true,
+    "ram_peak_mb": 700,
+    "cpu": "light",
+    "disk_mb": 1500,
+    "grows": "history database and backups",
+    "gpu": "none",
+    "source": "estimate: Home Assistant Container idle with a few integrations"
+  },
+  "guest": {
+    "important": true
+  }
 }

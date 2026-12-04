@@ -1,0 +1,13 @@
+services:
+  # Home Assistant Container (no add-ons: Mosquitto, Piper and the rest are HEMB apps of their own).
+  # Host networking so it finds speakers, Cast devices and ESPHome satellites by mDNS/SSDP on the home network.
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    network_mode: host
+    environment:
+      TZ: {tz}
+    volumes:
+      - {data_dir}/home-assistant:/config
+      - /etc/localtime:/etc/localtime:ro
+    mem_limit: 900m
+    restart: unless-stopped
