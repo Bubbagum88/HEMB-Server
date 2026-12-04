@@ -169,7 +169,10 @@ func TestInstall(t *testing.T) {
 	}
 	c := &Client{Addr: addr, Fingerprint: fp, Token: token}
 	home := config.Default()
-	home.Components = []config.Instance{{ID: "immich", Install: true}, {ID: "jellyfin", Host: "192.168.1.10"}}
+	// glances installs on another paired machine (another cluster guest): this agent can't see that pairing,
+	// so it must not refuse the request over it
+	home.Components = []config.Instance{{ID: "immich", Install: true}, {ID: "jellyfin", Host: "192.168.1.10"},
+		{ID: "glances", Install: true, Host: "192.168.1.20"}}
 	var steps []Step
 	saved, err := c.Install(ctx(t), InstallRequest{Version: "v1", Config: home, ID: "immich", Secrets: map[string]string{"db_password": "s3cret"}},
 		func(st Step) { steps = append(steps, st) })
@@ -183,8 +186,11 @@ func TestInstall(t *testing.T) {
 		t.Errorf("the agent's view of the home belongs in its own folder, got %q", got.Path())
 	}
 	kept, err := config.Load(s.ConfigPath())
-	if err != nil || len(kept.Components) != 2 || !kept.Components[0].InstallsHere() {
+	if err != nil || len(kept.Components) != 3 || !kept.Components[0].InstallsHere() {
 		t.Fatalf("agent config %+v %v", kept.Components, err)
+	}
+	if g := kept.Components[2]; g.ID != "glances" || g.Install || g.Host != "192.168.1.20" {
+		t.Errorf("an app another machine installs stays a link only: %+v", g)
 	}
 
 	// a later install keeps the apps installed before

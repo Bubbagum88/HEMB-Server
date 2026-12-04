@@ -280,6 +280,13 @@ func (s *Server) merge(req InstallRequest) (config.Config, error) {
 		return cfg, fmt.Errorf("the request doesn't mark %s to install on this machine", req.ID)
 	}
 	cfg.Machines = nil // this machine's own notes about others don't apply here
+	for i, in := range cfg.Components {
+		if in.Install && !in.Local() {
+			// another machine installs it (another guest of the same cluster, say): here it is only an app to
+			// link to, and this agent can't check that machine's pairing, so it isn't one to install
+			cfg.Components[i].Install = false
+		}
+	}
 	if err := cfg.Validate(); err != nil {
 		return cfg, err
 	}
