@@ -35,6 +35,10 @@
       "owner": "image"
     }
   ],
+  "network": {
+    "mode": "host",
+    "why": "it finds speakers, Cast devices and ESPHome voice satellites by mDNS and SSDP, which don't cross Docker's bridge"
+  },
   "needs": [
     {
       "kind": "stt",
