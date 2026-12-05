@@ -59,7 +59,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 | Kavita | 200 MB / 800 MB | – | burst | 100 MB / cover cache | none | normal | 5000 | own state, `{books_dir}` | – |
 | Komga | 500 MB / 1500 MB | – | burst | 200 MB / thumbnails and its database | none | normal | 25600 | own state, `{comics_dir}` | – |
 | Lyrion Music Server | 400 MB / 800 MB | – | light | 200 MB / artwork cache | none | streaming | 9000, 3483, (host network) | own state, playlists | `{music_dir}` |
-| Mealie | 350 MB / 600 MB | – | light | 100 MB / recipe images | none | normal | 9000 | own state | – |
+| Mealie | 350 MB / 600 MB | x86-64-v2 | light | 100 MB / recipe images | none | normal | 9000 | own state | – |
 | Navidrome | 150 MB / 400 MB | – | light | 50 MB / cover art cache | none | streaming | 4533 | own state | `{music_dir}` |
 | Nextcloud | 1000 MB / 2000 MB | – | light | 1000 MB / files in the files folder and their previews | none | normal | 80 | postgres, html, `{files_dir}` | – |
 | Owncast | 300 MB / 1500 MB | – | heavy | 100 MB / stream segments | optional | streaming | 8080 | own state | – |
