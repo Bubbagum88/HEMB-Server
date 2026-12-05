@@ -1,12 +1,16 @@
 package web
 
 import (
+	"context"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/agent"
+	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
@@ -22,8 +26,9 @@ type Live struct {
 }
 
 type Disk struct {
-	Name   string `json:"name"`
-	Path   string `json:"path"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Machine string `json:"machine,omitempty"` // the other machine it is on; empty: this one
 	SizeGB int    `json:"size_gb"`
 	FreeGB int    `json:"free_gb"`
 }
@@ -130,6 +135,9 @@ func diskUsage(mediaDir, dataDir string) []Disk {
 	seen := map[uint64]bool{}
 	for _, d := range []struct{ name, path string }{{"Media", mediaDir}, {"Apps and settings", dataDir}, {"System", "/"}} {
 		p := existingParent(d.path)
+		if d.name == "Media" && p != d.path {
+			continue // no media folder here (it is on another machine): the drive above it isn't the media drive
+		}
 		if p == "" {
 			continue
 		}
@@ -145,3 +153,59 @@ func diskUsage(mediaDir, dataDir string) []Disk {
 
 // existingParent: the folder itself, or the nearest parent that exists (setup may not have made it yet).
 var existingParent = sysinfo.ExistingParent
+
+// remoteMedia remembers the media drive of the machine that holds the media, asked through its agent at most
+// every few minutes, so the dashboard's Storage box shows that drive when there is no media on this machine.
+type remoteMedia struct {
+	mu   sync.Mutex
+	at   time.Time
+	key  string
+	disk *Disk
+}
+
+const remoteMediaEvery = 5 * time.Minute
+
+// askDisk asks a paired machine's agent about the drive holding folder (agent.Client.DiskOf); a variable so
+// tests can stand in for the agent.
+var askDisk = func(cfg config.Config, host, folder string) (*agent.DiskUse, error) {
+	c, err := agent.For(cfg, host)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	return c.DiskOf(ctx, folder)
+}
+
+// withRemoteMedia puts the media drive of another machine first when this machine has no media folder of its
+// own: the first paired machine (by address) whose media folder is set.
+func (r *remoteMedia) withRemoteMedia(cfg config.Config, disks []Disk) []Disk {
+	if len(disks) > 0 && disks[0].Name == "Media" {
+		return disks
+	}
+	hosts := make([]string, 0, len(cfg.Machines))
+	for h, m := range cfg.Machines {
+		if m.MediaDir != "" && m.Paired() {
+			hosts = append(hosts, h)
+		}
+	}
+	if len(hosts) == 0 {
+		return disks
+	}
+	sort.Strings(hosts)
+	host := hosts[0]
+	m := cfg.Machines[host]
+	key := host + "|" + m.MediaDir
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if key != r.key || time.Since(r.at) > remoteMediaEvery {
+		r.key, r.at, r.disk = key, time.Now(), nil
+		if d, err := askDisk(cfg, host, m.MediaDir); err == nil && d != nil && d.Size > 0 {
+			r.disk = &Disk{Name: "Media", Path: m.MediaDir, Machine: m.Label(host), SizeGB: int(d.Size >> 30), FreeGB: int(d.Free >> 30)}
+		}
+	}
+	if r.disk == nil {
+		return disks
+	}
+	return append([]Disk{*r.disk}, disks...)
+}

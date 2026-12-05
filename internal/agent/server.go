@@ -22,6 +22,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
 // Installer runs HEMB's install steps for one app on this machine (ops.InstallOne, set by the hemb command), and
@@ -188,7 +189,13 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) facts(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.ReadFacts(r.Context()))
+	f := s.ReadFacts(r.Context())
+	if p := r.URL.Query().Get("disk"); strings.HasPrefix(p, "/") {
+		if size, free, _, ok := sysinfo.Disk(p); ok && size > 0 {
+			f.Disk = &DiskUse{Path: p, Size: size, Free: free}
+		}
+	}
+	writeJSON(w, f)
 }
 
 func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {

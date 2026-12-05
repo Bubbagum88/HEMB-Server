@@ -311,7 +311,7 @@ function render(st) {
       brNeeds ? stat("Backups", "Needs you", "warnv", "Connect Backrest to the backup location") :
       stat("Backups", "Running", "good", setup.backups_to ? "To " + setup.backups_to : "Backrest")) +
     stat("Apps", checked ? up + " of " + checked + " running" : "None yet", up === checked && checked ? "good" : checked ? "badv" : "", apps.length ? apps.map((n) => n.name).slice(0, 4).join(", ") + (apps.length > 4 ? "…" : "") : "Add some under Apps") +
-    (media ? stat("Storage", media.free_gb + " GB free", media.free_gb / media.size_gb < 0.1 ? "badv" : "good", media.name + " · " + media.size_gb + " GB drive") : stat("Storage", "Unknown", "", "")) +
+    (media ? stat("Storage", media.free_gb + " GB free", media.free_gb / media.size_gb < 0.1 ? "badv" : "good", media.name + (media.machine ? " on " + media.machine : "") + " · " + media.size_gb + " GB drive") : stat("Storage", "Unknown", "", "")) +
     (!ha ? stat("Smart home", "Not linked", "", "Link Home Assistant in Change setup") :
       ha.result.ok ? stat("Smart home", "Linked", "good", "Home Assistant answers") : stat("Smart home", "Not answering", "badv", ha.result.detail));
 
