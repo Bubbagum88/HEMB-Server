@@ -734,4 +734,8 @@ func TestOldProcessorBlocksOnlyAppsThatRunHere(t *testing.T) {
 	if a := s.appInfo(c, cfg); a.Blocked {
 		t.Errorf("Mealie on another machine was blocked: %s", a.Fit)
 	}
+	cfg.Components = []config.Instance{{ID: "mealie", Install: true, Host: "local"}}
+	if a := s.appInfo(c, cfg); !a.Blocked {
+		t.Error("Mealie with host \"local\" runs here and should be blocked")
+	}
 }

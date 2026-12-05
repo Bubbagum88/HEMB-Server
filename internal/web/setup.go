@@ -159,7 +159,7 @@ func elsewhere(id string, cfg config.Config) bool {
 		return true
 	}
 	for _, in := range cfg.Components {
-		if in.ID == id && in.Host != "" {
+		if in.ID == id && !in.Local() {
 			return true
 		}
 	}
