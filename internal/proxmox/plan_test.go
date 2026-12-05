@@ -83,6 +83,40 @@ func TestPlanTwoNode(t *testing.T) {
 	}
 }
 
+// Tight packing keeps the apps' everyday memory in RAM and their peaks in swap, with a smaller base and host
+// margin: on the same cluster as TestPlanTwoNode the voice guest now fits, and the media guest isn't shrunk.
+func TestPlanTightPacking(t *testing.T) {
+	f := twoNode(t)
+	p := MakePlan(Input{Facts: f, Answers: twoNodeAnswers, Apps: testApps, Packing: "tight"})
+	for _, g := range p.Guests {
+		if g.Blocked() {
+			t.Errorf("%s blocked: %s", g.Name, dump(p))
+		}
+		if g.SwapMB != tightSwap || g.RAMMB%tightRoundMB != 0 || !hasText(g.Why, "tight packing") {
+			t.Errorf("%s: swap %d ram %d why %v", g.Name, g.SwapMB, g.RAMMB, g.Why)
+		}
+	}
+	media, _ := p.Guest("hemb-media")
+	if media.RAMMB != 832 { // jellyfin 450 + sonarr 200 + 160, rounded to 64
+		t.Errorf("media RAM %d: %s", media.RAMMB, dump(p))
+	}
+}
+
+// A guest that already runs is in its node's used memory; planning it again must not count it twice.
+func TestPlanExistingGuestNotCountedTwice(t *testing.T) {
+	f := twoNode(t)
+	apps := testApps[2:3] // mosquitto: hemb-home, 512 MB
+	f.Nodes[0].UsedMB = f.Nodes[0].MemMB - 300
+	f.Nodes[1].UsedMB = f.Nodes[1].MemMB - 300
+	if g, _ := MakePlan(Input{Facts: f, Answers: twoNodeAnswers, Apps: apps}).Guest("hemb-home"); !g.Blocked() {
+		t.Fatalf("with 44 MB free nowhere should take it: %+v", g)
+	}
+	f.Guests = append(f.Guests, Guest{ID: 101, Name: "hemb-home", Node: "pve2", Kind: "lxc", Status: "running", Tags: []string{"hemb"}, MemMB: 512, UsedMB: 500})
+	if g, _ := MakePlan(Input{Facts: f, Answers: twoNodeAnswers, Apps: apps}).Guest("hemb-home"); g.Blocked() || g.Node != "pve2" {
+		t.Errorf("it runs on pve2 already, using 500 of the used memory: %+v %+v", g, g.Problems)
+	}
+}
+
 func TestPlanChoicesAreChecked(t *testing.T) {
 	f := twoNode(t)
 	// a VM on pve1 for voice: whisper needs x86-64-v2 and pve1 hasn't the RAM, so it is refused with reasons
