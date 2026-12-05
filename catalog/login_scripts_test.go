@@ -1,12 +1,15 @@
 package catalog
 
 import (
+	"crypto/pbkdf2"
 	"crypto/sha1"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -147,5 +150,100 @@ func TestQBittorrentLoginScript(t *testing.T) {
 	}
 	if out := run("root", "5678"); out == "" {
 		t.Fatal("a new password changed nothing")
+	}
+}
+
+// Jellyfin's login script does a reset once per request, with Jellyfin's own hash, unlocks the account, renames
+// the only administrator when no user has HEMB's name, and never stops Jellyfin from starting (exit 0).
+func TestJellyfinLoginScript(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	if exec.Command(py, "-I", "-c", "import sqlite3").Run() != nil {
+		t.Skip("python3 has no sqlite3")
+	}
+	dir := t.TempDir()
+	sql := func(code string) string {
+		cmd := exec.Command(py, "-I", "-c", "import sqlite3,sys\nd=sqlite3.connect(sys.argv[1])\n"+code, filepath.Join(dir, "data", "jellyfin.db"))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run := func(user, pw, request string) string {
+		cmd := exec.Command(py, "-I", "components/jellyfin/hemb-login.py")
+		cmd.Env = append(os.Environ(), "JF_CONFIG="+dir, "JELLYFIN_ADMIN_USER="+user, "JELLYFIN_ADMIN_PASSWORD="+pw, "JELLYFIN_LOGIN_RESET="+request)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	// no database yet: the first run makes the admin, so the request is done
+	if out := run("admin", "pw", "r0"); !strings.Contains(out, "no users yet") {
+		t.Fatalf("no database: %q", out)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sql(`d.executescript("""CREATE TABLE Users (Id TEXT, Username TEXT, NormalizedUsername TEXT, Password TEXT, InvalidLoginAttemptCount INTEGER);
+CREATE TABLE Permissions (Id INTEGER, Kind INTEGER, UserId TEXT, Value INTEGER);
+INSERT INTO Users VALUES ('U1', 'admin', 'ADMIN', 'old', 3), ('U2', 'kid', 'KID', 'kid-pw', 0);
+INSERT INTO Permissions VALUES (1, 0, 'U1', 1), (2, 2, 'U1', 1), (3, 0, 'U2', 0), (4, 2, 'U2', 0);""")`)
+	if out := run("admin", "new pw", ""); out != "" {
+		t.Fatalf("no request did something: %q", out)
+	}
+	if run("admin", "new pw", "r1") == "" {
+		t.Fatal("a request did nothing")
+	}
+	got := sql(`print(d.execute("SELECT Password, InvalidLoginAttemptCount FROM Users WHERE Id='U1'").fetchone()[0]); print(d.execute("SELECT Value FROM Permissions WHERE UserId='U1' AND Kind=2").fetchone()[0])`)
+	lines := strings.Split(got, "\n")
+	f := strings.Split(lines[0], "$") // "", PBKDF2-SHA512, iterations=210000, SALT, HASH
+	if len(f) != 5 || f[1] != "PBKDF2-SHA512" || f[2] != "iterations=210000" || lines[1] != "0" {
+		t.Fatalf("after the reset: %q", got)
+	}
+	salt, _ := hex.DecodeString(f[3])
+	want, err := pbkdf2.Key(sha512.New, "new pw", salt, 210000, 64)
+	if err != nil || strings.ToUpper(hex.EncodeToString(want)) != f[4] {
+		t.Fatalf("not Jellyfin's hash of the password: %q", lines[0])
+	}
+	if run("admin", "other", "r1") != "" || sql(`print(d.execute("SELECT Password FROM Users WHERE Id='U1'").fetchone()[0])`) != lines[0] {
+		t.Fatal("the same request was done twice")
+	}
+	// HEMB's name isn't there: the only administrator takes it
+	if out := run("root", "1234", "r2"); !strings.Contains(out, "admin is now root") {
+		t.Fatalf("rename: %q", out)
+	}
+	if got := sql(`print(d.execute("SELECT Username, NormalizedUsername FROM Users WHERE Id='U1'").fetchone())`); got != "('root', 'ROOT')" {
+		t.Fatalf("renamed to %s", got)
+	}
+	// two administrators and no user with HEMB's name: nothing changes, and it still exits 0
+	sql(`d.execute("UPDATE Permissions SET Value=1 WHERE UserId='U2' AND Kind=0"); d.commit()`)
+	if out := run("someone", "x", "r3"); !strings.Contains(out, "nothing changed") {
+		t.Fatalf("two admins: %q", out)
+	}
+	if got := sql(`print(d.execute("SELECT Password FROM Users WHERE Id='U2'").fetchone()[0])`); got != "kid-pw" {
+		t.Fatalf("another user's password changed: %s", got)
+	}
+}
+
+// The login scripts go through the template verb, which fills in {name} for any option or setting: they must
+// hold no such text, or a script would change with the person's answers.
+func TestLoginScriptsHoldNoTemplateNames(t *testing.T) {
+	names := regexp.MustCompile(`\{[A-Za-z0-9_.:-]+\}`)
+	files, _ := filepath.Glob("components/*/hemb-login.*")
+	if len(files) < 3 {
+		t.Fatalf("found only %v", files)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := names.FindAllString(string(b), -1); len(m) > 0 {
+			t.Errorf("%s: %v", f, m)
+		}
 	}
 }

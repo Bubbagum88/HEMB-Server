@@ -27,6 +27,11 @@
   ],
   "install": [
     {
+      "verb": "template",
+      "file": "hemb-login.py",
+      "dest": "{data_dir}/jellyfin/hemb-login.py"
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -199,6 +204,16 @@
         "body": "{\"NewPw\": \"{secret:account.password}\"}"
       },
       {
+        "when": "password",
+        "get": "/Users/{found.Id}",
+        "part": "Policy",
+        "set": {
+          "IsDisabled": "false",
+          "InvalidLoginAttemptCount": "0"
+        },
+        "path": "/Users/{found.Id}/Policy"
+      },
+      {
         "when": "rename",
         "get": "/Users/{found.Id}",
         "set": {
@@ -207,7 +222,10 @@
         "path": "/Users/{found.Id}"
       }
     ],
-    "where": "Jellyfin: Dashboard > Users > your admin > Password (and Profile for the name)"
+    "where": "Jellyfin: Dashboard > Users > your admin > Password (and Profile for the name)",
+    "reset": "login_reset",
+    "recover": "Jellyfin's own way: on its sign-in page, Forgot Password, type the user name (from the home network only). It writes a PIN into a file in {data_dir}/jellyfin/config (passwordreset*.json); enter that PIN within 30 minutes, and the PIN, typed exactly as you entered it (dashes too), becomes the password. Then tell HEMB: hemb logins tell jellyfin. Too many wrong passwords can disable the account; HEMB's reset turns it on again.",
+    "locked": 403
   },
   "identify": {
     "probe": "http",
@@ -307,6 +325,14 @@
       "env": "JELLYFIN_ADMIN_PASSWORD",
       "generate": true,
       "help": "HEMB makes it, sets it in Jellyfin's first run, and gives it to Home Assistant's Jellyfin integration. It's kept in secrets/jellyfin.admin_password beside hemb.json."
+    },
+    {
+      "name": "login_reset",
+      "label": "Jellyfin login reset request",
+      "type": "secret",
+      "env": "JELLYFIN_LOGIN_RESET",
+      "advanced": true,
+      "help": "Set by the Logins tab's Reset (hemb logins set jellyfin --reset): a new value makes Jellyfin's login container write the admin login HEMB keeps into Jellyfin's database at its next start, and unlock the account. Leave it alone."
     },
     {
       "name": "gpu",
