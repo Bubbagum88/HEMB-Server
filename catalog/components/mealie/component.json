@@ -13,6 +13,7 @@
     "disk_mb": 100,
     "grows": "recipe images",
     "gpu": "none",
+    "x86_v2": true,
     "source": "estimate (docs/container-practices.md section 5.2)"
   },
   "provides": [
