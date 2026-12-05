@@ -18,23 +18,32 @@ import (
 )
 
 // fakeJellyfin answers the calls HEMB's Jellyfin login uses: sign in, list users, set a password (with HEMB's
-// API key), read and save a user (the rename). Its one user starts as admin / start-pw.
+// API key), read and save a user (the rename) and its policy (the unlock). Its one user starts as admin / start-pw.
+// A disabled user (a lockout) is refused with 403, whatever the password.
 type fakeJellyfin struct {
 	mu         sync.Mutex
 	name, pw   string
 	key        string
 	keyRejects bool
+	disabled   bool
+	misses     int
 }
 
 func (f *fakeJellyfin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	keyed := strings.Contains(r.Header.Get("Authorization"), `Token="`+f.key+`"`) && !f.keyRejects
+	keyed := strings.Contains(r.Header.Get("Authorization"), `Token="`+f.key+`"`) && !f.keyRejects ||
+		strings.Contains(r.Header.Get("Authorization"), `Token="session-token"`)
 	switch {
 	case r.URL.Path == "/Users/AuthenticateByName":
 		var b struct{ Username, Pw string }
 		_ = json.NewDecoder(r.Body).Decode(&b)
+		if b.Username == f.name && f.disabled {
+			http.Error(w, "", http.StatusForbidden)
+			return
+		}
 		if b.Username != f.name || b.Pw != f.pw {
+			f.misses++
 			http.Error(w, "", http.StatusUnauthorized)
 			return
 		}
@@ -49,7 +58,18 @@ func (f *fakeJellyfin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.pw = b.NewPw
 		w.WriteHeader(http.StatusNoContent)
 	case r.URL.Path == "/Users/u1" && r.Method == "GET":
-		_ = json.NewEncoder(w).Encode(map[string]any{"Name": f.name, "Id": "u1", "Policy": map[string]any{"IsAdministrator": true}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"Name": f.name, "Id": "u1", "Policy": map[string]any{"IsAdministrator": true,
+			"IsDisabled": f.disabled, "InvalidLoginAttemptCount": f.misses, "LoginAttemptsBeforeLockout": 3}})
+	case r.URL.Path == "/Users/u1/Policy" && r.Method == "POST":
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if b["IsAdministrator"] != true || b["LoginAttemptsBeforeLockout"] != float64(3) || b["Name"] != nil {
+			http.Error(w, "the whole policy, alone, please", http.StatusBadRequest)
+			return
+		}
+		f.disabled = b["IsDisabled"].(bool)
+		f.misses = int(b["InvalidLoginAttemptCount"].(float64))
+		w.WriteHeader(http.StatusNoContent)
 	case r.URL.Path == "/Users/u1" && r.Method == "POST":
 		var b map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&b)
@@ -148,7 +168,8 @@ func TestChangeLoginThroughAPI(t *testing.T) {
 }
 
 func TestChangeLoginFailureKeepsTheOldOne(t *testing.T) {
-	f := &fakeJellyfin{name: "admin", pw: "start-pw", key: "k1", keyRejects: true}
+	// neither HEMB's key nor its password works any more
+	f := &fakeJellyfin{name: "admin", pw: "changed-by-hand", key: "k1", keyRejects: true}
 	p, cat, path := loginHome(t, f)
 	changed, res := ChangeLogins(context.Background(), p, verbs.New(nil, "", false), LoginChange{IDs: []string{"jellyfin"}, Password: "new-pw"}, nil)
 	if len(changed) != 0 || len(res) != 1 || res[0].Outcome.Status == verbs.Done {
@@ -156,6 +177,16 @@ func TestChangeLoginFailureKeepsTheOldOne(t *testing.T) {
 	}
 	if pw, _ := rebuild(t, cat, path).Cfg.Secret("jellyfin", "admin_password"); pw != "start-pw" {
 		t.Fatalf("the old password was replaced by one the app never took: %q", pw)
+	}
+}
+
+func TestChangeLoginSignsInWhenTheKeyIsGone(t *testing.T) {
+	// the API key was deleted in Jellyfin (or Jellyfin set up again), but HEMB's password still works
+	f := &fakeJellyfin{name: "admin", pw: "start-pw", key: "k1", keyRejects: true}
+	p, _, _ := loginHome(t, f)
+	changed, res := ChangeLogins(context.Background(), p, verbs.New(nil, "", false), LoginChange{IDs: []string{"jellyfin"}, Password: "new-pw"}, nil)
+	if len(changed) != 1 || f.pw != "new-pw" {
+		t.Fatalf("changed %v, app has %q: %+v", changed, f.pw, res)
 	}
 }
 
@@ -196,5 +227,52 @@ func TestLoginRules(t *testing.T) {
 	}
 	if why := loginRules(c, "admin", "admin", "1234"); !strings.Contains(why, "6 characters") {
 		t.Errorf("short password: %q", why)
+	}
+}
+
+func TestChangeLoginUnlocksALockedOutAccount(t *testing.T) {
+	f := &fakeJellyfin{name: "admin", pw: "start-pw", key: "k1", disabled: true, misses: 3}
+	p, cat, path := loginHome(t, f)
+	r := verbs.New(nil, "", false)
+	if l := loginOf(t, p, r, "jellyfin"); l.State != "refused" || !strings.Contains(l.Detail, "locked") || !l.CanReset {
+		t.Fatalf("locked account: %+v", l)
+	}
+	changed, res := ChangeLogins(context.Background(), p, r, LoginChange{IDs: []string{"jellyfin"}, Password: "new-pw"}, nil)
+	if len(changed) != 1 || f.disabled || f.misses != 0 || f.pw != "new-pw" {
+		t.Fatalf("changed %v, disabled %v misses %d pw %q: %+v", changed, f.disabled, f.misses, f.pw, res)
+	}
+	if l := loginOf(t, rebuild(t, cat, path), r, "jellyfin"); l.State != "ok" {
+		t.Fatalf("after: %+v", l)
+	}
+}
+
+func TestResetLoginLeavesItToTheLoginContainer(t *testing.T) {
+	// no API key works: a reset saves the login and a new request, and the apply's login container writes it
+	f := &fakeJellyfin{name: "admin", pw: "lost", key: "k1", keyRejects: true}
+	p, cat, path := loginHome(t, f)
+	r := verbs.New(nil, "", false)
+	changed, res := ChangeLogins(context.Background(), p, r, LoginChange{IDs: []string{"jellyfin"}, Password: "found-again"}, nil)
+	if len(changed) != 0 || !strings.Contains(res[0].Outcome.Text, "--reset") {
+		t.Fatalf("a refused change should point at reset: %+v", res)
+	}
+	changed, res = ChangeLogins(context.Background(), p, r, LoginChange{IDs: []string{"jellyfin"}, Password: "found-again", Reset: true}, nil)
+	if len(changed) != 1 || f.pw != "lost" {
+		t.Fatalf("reset: %v %+v (the app must not be called: %q)", changed, res, f.pw)
+	}
+	p = rebuild(t, cat, path)
+	pw, _ := p.Cfg.Secret("jellyfin", "admin_password")
+	req1, ok := p.Cfg.Secret("jellyfin", "login_reset")
+	if pw != "found-again" || !ok || req1 == "" {
+		t.Fatalf("kept %q, request %q", pw, req1)
+	}
+	// each reset is a new request, or the container would take it as done
+	if changed, _ = ChangeLogins(context.Background(), p, r, LoginChange{IDs: []string{"jellyfin"}, Password: "again", Reset: true}, nil); len(changed) != 1 {
+		t.Fatal("second reset")
+	}
+	if req2, _ := rebuild(t, cat, path).Cfg.Secret("jellyfin", "login_reset"); req2 == req1 {
+		t.Fatal("the same request twice")
+	}
+	if _, res = ChangeLogins(context.Background(), p, r, LoginChange{IDs: []string{"jellyfin"}, Password: "x", Reset: true, Tell: true}, nil); res[0].Outcome.Status != verbs.Failed {
+		t.Fatalf("tell and reset together: %+v", res)
 	}
 }

@@ -41,6 +41,10 @@ type apiTarget struct {
 	name, base, header, value string
 	rpc                       string            // the program's one command call (Music Assistant: /api), or ""
 	kept                      map[string]string // fields of the sign-in answer the step uses as {session.<name>}
+	// fallback signs in with the program's user and password instead, when the kept key is refused (a key
+	// deleted in the program, or a program set up again): the step goes on, and a step that saves a key makes
+	// a new one. nil: no sign-in to fall back on.
+	fallback func() (apiTarget, bool)
 }
 
 // dry is true in a plan (no sign-in); a check signs in even when the Runner plans, since it only reads.
@@ -64,23 +68,39 @@ func (r *Runner) apiTarget(ctx context.Context, c catalog.Component, s catalog.S
 	t.base += basePath + x(vars[prefix+"login.base"])
 	t.header = vars[prefix+"login.header"]
 	t.rpc = vars[prefix+"login.rpc"]
-	key, ok := vars[engine.SecretKey(prefix+"login.key")]
-	if !ok && !dry {
-		if key, t.kept, ok = r.session(ctx, t, prefix, vars); ok {
-			if h := vars[prefix+"login.session.token_header"]; h != "" {
-				t.header, t.value = h, key
-				return t, true
-			}
+	signIn := func(t apiTarget) (apiTarget, bool) {
+		key, kept, ok := r.session(ctx, t, prefix, vars)
+		if !ok {
+			return t, false
 		}
+		t.kept, t.fallback = kept, nil
+		if h := vars[prefix+"login.session.token_header"]; h != "" {
+			t.header, t.value = h, key
+			return t, true
+		}
+		return withKey(t, key, vars[prefix+"login.format"]), true
 	}
+	key, ok := vars[engine.SecretKey(prefix+"login.key")]
 	if !ok {
-		return t, false
+		if dry {
+			return t, false
+		}
+		return signIn(t)
 	}
-	t.value = key
-	if f := vars[prefix+"login.format"]; f != "" {
-		t.value = strings.ReplaceAll(f, "{key}", key)
+	t = withKey(t, key, vars[prefix+"login.format"])
+	if !dry && vars[prefix+"login.session.path"] != "" {
+		plain := t
+		t.fallback = func() (apiTarget, bool) { return signIn(plain) }
 	}
 	return t, true
+}
+
+func withKey(t apiTarget, key, format string) apiTarget {
+	t.value = key
+	if format != "" {
+		t.value = strings.ReplaceAll(format, "{key}", key)
+	}
+	return t
 }
 
 // session signs in with the program's user and password (login.session) and returns the token, when HEMB has
@@ -602,6 +622,20 @@ type apiClient struct {
 }
 
 func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]byte, error) {
+	b, status, err := a.send(ctx, method, path, body)
+	if status == http.StatusUnauthorized && a.t.fallback != nil {
+		// the kept key was refused: sign in with the user and password HEMB keeps, once, and try again
+		fb := a.t.fallback
+		a.t.fallback = nil
+		if t, ok := fb(); ok {
+			a.t = t
+			b, _, err = a.send(ctx, method, path, body)
+		}
+	}
+	return b, err
+}
+
+func (a *apiClient) send(ctx context.Context, method, path string, body any) ([]byte, int, error) {
 	if a.t.rpc != "" {
 		method, path, body = "POST", a.t.rpc, rpcCommand(path, body)
 	}
@@ -609,13 +643,13 @@ func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]by
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		rd = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, a.t.base+path, rd)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -626,15 +660,15 @@ func (a *apiClient) do(ctx context.Context, method, path string, body any) ([]by
 	}
 	resp, err := a.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %v", a.t.name, err)
+		return nil, 0, fmt.Errorf("%s: %v", a.t.name, err)
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode/100 != 2 {
 		// never echo the request: it may hold a password; the program's answer says what it didn't like
-		return b, fmt.Errorf("%s: %s %s answered %d%s", a.t.name, method, path, resp.StatusCode, problem(b))
+		return b, resp.StatusCode, fmt.Errorf("%s: %s %s answered %d%s", a.t.name, method, path, resp.StatusCode, problem(b))
 	}
-	return b, nil
+	return b, resp.StatusCode, nil
 }
 
 // List reads one list from c's API (on: "" for c itself, "provider" for a link's provider), with the same

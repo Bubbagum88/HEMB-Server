@@ -33,7 +33,11 @@ type Login struct {
 	Rules       string `json:"rules,omitempty"`  // the program's limits in words
 	Optional    bool   `json:"optional"`         // the app runs without a login until one is set
 	Manual      string `json:"manual,omitempty"` // where to change it by hand
-	Settings    string `json:"settings,omitempty"`
+	// CanReset: HEMB can write the login into the app while it's stopped (catalog.Account.Reset), for a lost
+	// password or an API HEMB can't reach. Recover: the app's own way back in, in words.
+	CanReset bool   `json:"can_reset"`
+	Recover  string `json:"recover,omitempty"`
+	Settings string `json:"settings,omitempty"`
 	// State: ok (signs in), refused (HEMB's copy is out of date), unknown (couldn't check), none (no login kept),
 	// unchecked.
 	State  string `json:"state"`
@@ -54,6 +58,7 @@ func Logins(ctx context.Context, p *engine.Plan, r *verbs.Runner, verify bool) [
 		l := Login{ID: n.Component.ID, Name: n.Component.Name, Where: nodeWhere(p, n), User: verbs.AccountUser(n.Component, vars),
 			HasPassword: has, Method: a.Method, Rename: a.Rename, FixedUser: a.FixedUser != "", NoUser: a.User == "" && a.FixedUser == "",
 			MinPassword: a.MinPassword, Rules: a.Rules, Optional: a.Optional, Manual: engine.Expand(a.Where, vars),
+			CanReset: a.Reset != "", Recover: engine.Expand(a.Recover, vars),
 			Settings: engine.Expand(n.Component.Settings.URL, vars), State: "unchecked"}
 		switch {
 		case !has:
@@ -110,6 +115,9 @@ type LoginChange struct {
 	Generate bool     `json:"generate"` // make a new strong password for each app
 	// Tell: the login was already changed in the app (by hand); HEMB only saves it, then checks it.
 	Tell bool `json:"tell"`
+	// Reset: write the login into the app while it's stopped (apps with catalog.Account.Reset), instead of asking
+	// its API: for a lost password, a locked account, or an API HEMB has no key for. Other apps change as usual.
+	Reset bool `json:"reset"`
 }
 
 // LoginsChanged are the apps whose login a change saved: apply them, then check them (CheckChanged).
@@ -135,6 +143,10 @@ func ChangeLogins(ctx context.Context, p *engine.Plan, r *verbs.Runner, ch Login
 		say("hemb", "logins", verbs.Failed, "no password given", "")
 		return nil, results
 	}
+	if ch.Tell && ch.Reset {
+		say("hemb", "logins", verbs.Failed, "tell or reset, not both", "")
+		return nil, results
+	}
 	cfg := p.Cfg
 	var changed LoginsChanged
 	for _, id := range ch.IDs {
@@ -158,9 +170,15 @@ func ChangeLogins(ctx context.Context, p *engine.Plan, r *verbs.Runner, ch Login
 			say(c.ID, "login", verbs.Manual, "skipped: "+why, "")
 			continue
 		}
+		reset := ch.Reset && a.Reset != ""
 		switch {
 		case ch.Tell:
 			// already changed in the app: save it, and the check afterwards says whether it signs in
+		case reset:
+			// the app's login container writes it at the next start, which the apply after this brings about
+			if r.DryRun {
+				say(c.ID, "login", verbs.Planned, "stop "+c.Name+" and write the new login into it", "")
+			}
 		case a.Method == "manual":
 			say(c.ID, "login", verbs.Manual, "skipped: HEMB can't change "+c.Name+"'s login itself yet. Change it there, then tell HEMB the new one",
 				engine.Expand(a.Where, vars))
@@ -172,6 +190,11 @@ func ChangeLogins(ctx context.Context, p *engine.Plan, r *verbs.Runner, ch Login
 			}
 			if o := r.ChangeAccount(ctx, c, vars, user, pw); o.Status != verbs.Done {
 				o.Detail = "not changed: " + o.Detail
+				if a.Reset != "" {
+					o.Text = strings.TrimSpace(o.Text + " Or reset it: HEMB stops " + c.Name + " for a moment and writes the login into it (Reset on the Logins tab, sudo hemb logins set " + c.ID + " --reset).")
+				} else if a.Recover != "" {
+					o.Text = strings.TrimSpace(o.Text + " " + engine.Expand(a.Recover, vars))
+				}
 				results = append(results, StepResult{c.ID, "login", o})
 				if emit != nil {
 					emit(results[len(results)-1])
@@ -186,6 +209,13 @@ func ChangeLogins(ctx context.Context, p *engine.Plan, r *verbs.Runner, ch Login
 		if err := cfg.SetSecret(c.ID, a.Password, pw); err != nil {
 			say(c.ID, "login", verbs.Failed, "couldn't save the password: "+err.Error(), "")
 			continue
+		}
+		if reset {
+			// a new request: the login container does each one once (it keeps a digest of the last it did)
+			if err := cfg.SetSecret(c.ID, a.Reset, randomSecret()); err != nil {
+				say(c.ID, "login", verbs.Failed, "the password is saved, but not the reset request: "+err.Error(), "")
+				continue
+			}
 		}
 		if a.User != "" && user != oldUser {
 			for i := range cfg.Components {
@@ -205,6 +235,8 @@ func ChangeLogins(ctx context.Context, p *engine.Plan, r *verbs.Runner, ch Login
 		switch {
 		case ch.Tell:
 			what = "saved the login you set in " + c.Name
+		case reset:
+			what = "saved the new login; " + c.Name + " stops, its login is written into it, and it starts again"
 		case a.Method == "api":
 			what = "changed the login in " + c.Name + " and saved it"
 		case a.Method == "reinstall":

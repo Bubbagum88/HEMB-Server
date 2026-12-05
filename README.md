@@ -102,7 +102,9 @@ The page can change the machine, so it is locked down:
   (`hemb password` resets a forgotten password, `--off` turns the login off).
 - The **Logins** tab also lists the apps' own logins (the ones HEMB made when it installed them): check that each
   still signs in, show a password, change one app's login or set one login for many, and HEMB changes the apps
-  and every link that uses the login. `hemb logins` does the same in a terminal. See [docs/logins.md](docs/logins.md).
+  and every link that uses the login. A lost password or a locked account is reset there too (Jellyfin,
+  Audiobookshelf), and each app's own way back in is in [docs/login-recovery.md](docs/login-recovery.md).
+  `hemb logins` does the same in a terminal. See [docs/logins.md](docs/logins.md).
 - Writes must come from the page itself (same origin, JSON only), so another website can't trigger them.
 - `/api/mesh` stays open to the home network without the key: another HEMB asks it during a reinstall, and it holds
   no secrets.

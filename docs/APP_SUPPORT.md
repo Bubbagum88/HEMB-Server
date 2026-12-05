@@ -115,7 +115,7 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 
 | Program | Category | Setup | Settings | API | Removal | Integration | Score |
 |---|---|---|---|---|---|---|---|
-| Audiobookshelf (`audiobookshelf`) | books | 3 · ready to use | 3 · 4 options, API | 3 · signs in (Authorization) | 1 · by hand | 3 · 1 of 1 auto | 13/15 |
+| Audiobookshelf (`audiobookshelf`) | books | 3 · ready to use | 3 · 5 options, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file | 3 · 1 of 1 auto | 13/15 |
 | Calibre-Web (`calibre-web`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
 | Kavita (`kavita`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
 | Komga (`komga`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
@@ -127,7 +127,7 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 | Tandoor Recipes (`tandoor`) | home | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 7/15 |
 | Emby (`emby`) | media | 1 · first run by hand | 2 · 1 option | 3 · signs in (X-Emby-Token) | 1 · by hand; leaves 1 HA entry | 3 · 3 of 3 auto | 10/15 |
 | Gerbera (`gerbera`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Jellyfin (`jellyfin`) | media | 3 · ready to use | 3 · 3 options, 3 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 2 · 4 of 8 auto | 12/15 |
+| Jellyfin (`jellyfin`) | media | 3 · ready to use | 3 · 4 options, 3 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file, 1 HA entry | 2 · 4 of 8 auto | 12/15 |
 | ReadyMedia (MiniDLNA) (`minidlna`) | media | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 0 · none | 3/12 |
 | Owncast (`owncast`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
 | Plex Media Server (`plex`) | media | 1 · first run by hand | 2 · 2 options, 3 help topics | 3 · signs in (X-Plex-Token) | 1 · by hand; leaves 1 HA entry | 2 · 1 of 6 auto | 9/15 |
@@ -357,7 +357,7 @@ Variations:
 <a id="audiobookshelf"></a>`audiobookshelf` · service · books · Audiobook and podcast server with phone apps that remember your place
 
 Gaps:
-- Removal: by hand (no remove command yet).
+- Removal: by hand; leaves config file (no remove command yet).
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -542,7 +542,7 @@ Variations:
 <a id="jellyfin"></a>`jellyfin` · service · media · Your movies, TV, music, home videos and photos, streamed to any device
 
 Gaps:
-- Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
 - Integration: used by `ersatztv` (media-library/jellyfin): connection made by hand.
 - Integration: used by `jellyseerr` (media-library/jellyfin): connection made by hand.
 - Integration: used by `jellystat` (media-library/jellyfin): connection made by hand.

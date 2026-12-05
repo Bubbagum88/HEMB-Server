@@ -46,6 +46,17 @@ type Account struct {
 	Change []AccountCall `json:"change,omitempty"`
 	// Where: where to change it by hand, in the program's own words.
 	Where string `json:"where,omitempty"`
+	// Reset is the secret option that asks for an offline reset: a one-off login container in the app's compose
+	// file reads it at every start and, when it holds a request it hasn't done yet, writes the login HEMB keeps
+	// straight into the program's own user store while the program is stopped (it then also clears a lockout).
+	// For a lost password, or an app whose API HEMB can't reach. "" : the app has none (docs/login-recovery.md).
+	Reset string `json:"reset,omitempty"`
+	// Recover says, in the program's own words, how a person gets back in when HEMB can't: its own reset
+	// command or page. Shown on the Logins tab beside a login that doesn't sign in.
+	Recover string `json:"recover,omitempty"`
+	// Locked is the HTTP status the program answers a sign-in with when the account is locked or turned off
+	// (Jellyfin: 403, after too many wrong passwords, whatever password is sent), so the Logins tab says so.
+	Locked int `json:"locked,omitempty"`
 }
 
 // AccountVerify is one sign-in with the kept login. Default when Path is "": the program's login session.
@@ -76,11 +87,13 @@ type AccountCall struct {
 	Find *AccountFind `json:"find,omitempty"`
 	// Get reads an object, Set changes its fields, and the result is sent to Path (a program that wants the whole
 	// object back: Jellyfin's users, the *arr apps' host settings); Path can then use the object's {found.<field>}.
-	Get    string            `json:"get,omitempty"`
-	Set    map[string]string `json:"set,omitempty"`
-	Method string            `json:"method,omitempty"` // default POST
-	Path   string            `json:"path,omitempty"`
-	Body   string            `json:"body,omitempty"`
+	Get string            `json:"get,omitempty"`
+	Set map[string]string `json:"set,omitempty"`
+	// Part: send only this field of the object Get read, with Set applied to it (Jellyfin's user Policy).
+	Part   string `json:"part,omitempty"`
+	Method string `json:"method,omitempty"` // default POST
+	Path   string `json:"path,omitempty"`
+	Body   string `json:"body,omitempty"`
 }
 
 // AccountFind is a list to find the user in.
@@ -163,6 +176,9 @@ func (cat *Catalog) validateAccounts() []error {
 			if (call.Get == "") != (len(call.Set) == 0) {
 				bad("change %d: get and set go together", i+1)
 			}
+			if call.Part != "" && call.Get == "" {
+				bad("change %d: part needs get", i+1)
+			}
 		}
 		if a.UserPattern != "" {
 			if _, err := regexp.Compile(a.UserPattern); err != nil {
@@ -178,6 +194,17 @@ func (cat *Catalog) validateAccounts() []error {
 		}
 		if a.Where == "" {
 			bad("where: say where to change it by hand")
+		}
+		if a.Reset != "" {
+			if o := opt(a.Reset); o == nil || o.Type != "secret" || o.Env == "" || o.Generate || o.Required {
+				bad("reset %q must be a secret option with env, neither generated nor required", a.Reset)
+			}
+			if a.Method == "reinstall" {
+				bad("reset: a reinstall login is already written at every start")
+			}
+			if len(c.Install) == 0 {
+				bad("reset: HEMB doesn't install it")
+			}
 		}
 	}
 	return errs

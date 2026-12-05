@@ -178,7 +178,10 @@
     "user": "admin_user",
     "password": "admin_password",
     "method": "manual",
-    "where": "Music Assistant: Settings > Users > your admin"
+    "where": "Music Assistant: Settings > Users > your admin",
+    "min_password": 8,
+    "rules": "Music Assistant takes passwords of 8 characters at least.",
+    "recover": "Music Assistant has no reset command. Another admin can set a new password under Settings > Users. Run as a Home Assistant app, you can also sign in through Home Assistant. Otherwise: stop it, move auth.db out of {data_dir}/music-assistant, and start it: for 15 minutes it offers its first-run setup, where HEMB's next apply makes the admin again (every user and token is removed). Then tell HEMB the new login if you chose one: hemb logins tell music-assistant."
   },
   "install": [
     {
