@@ -29,8 +29,8 @@ type Disk struct {
 	Name    string `json:"name"`
 	Path    string `json:"path"`
 	Machine string `json:"machine,omitempty"` // the other machine it is on; empty: this one
-	SizeGB int    `json:"size_gb"`
-	FreeGB int    `json:"free_gb"`
+	SizeGB  int    `json:"size_gb"`
+	FreeGB  int    `json:"free_gb"`
 }
 
 // cpuMeter remembers the last /proc/stat reading so busy % covers the time between two page loads.
