@@ -713,3 +713,25 @@ func TestWizardHALater(t *testing.T) {
 		t.Errorf("linked: %+v", cfg.HA)
 	}
 }
+
+func TestOldProcessorBlocksOnlyAppsThatRunHere(t *testing.T) {
+	s := testServer(t)
+	s.Sys.Flags = map[string]bool{} // older than x86-64-v2
+	c, ok := s.Catalog.Get("mealie")
+	if !ok {
+		t.Fatal("no mealie in the catalog")
+	}
+	cfg := config.Default()
+	if a := s.appInfo(c, cfg); !a.Blocked {
+		t.Error("Mealie on this old processor should be blocked")
+	}
+	cfg.Proxmox = &config.Proxmox{InGuests: true}
+	if a := s.appInfo(c, cfg); a.Blocked {
+		t.Errorf("Mealie going into Proxmox guests was blocked: %s", a.Fit)
+	}
+	cfg.Proxmox = nil
+	cfg.Components = []config.Instance{{ID: "mealie", Install: true, Host: "192.168.1.30"}}
+	if a := s.appInfo(c, cfg); a.Blocked {
+		t.Errorf("Mealie on another machine was blocked: %s", a.Fit)
+	}
+}
