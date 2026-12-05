@@ -169,6 +169,9 @@ func (s *Server) signIn(w http.ResponseWriter, msg string) { s.signInFor(w, msg,
 func (s *Server) signInFor(w http.ResponseWriter, msg, next string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+	// With no-referrer a browser sends "Origin: null" when the form is posted, which the origin check refuses:
+	// same-origin keeps the origin on the post and still sends nothing to another site.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.WriteHeader(http.StatusUnauthorized)
 	_, _ = w.Write(s.signInPage(msg, next))
 }

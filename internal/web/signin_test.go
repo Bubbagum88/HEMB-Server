@@ -51,8 +51,13 @@ func TestPasswordSignIn(t *testing.T) {
 	if st, _ := os.Stat(AccountPath(dir)); st.Mode().Perm() != 0o600 {
 		t.Fatalf("web-login mode %v", st.Mode().Perm())
 	}
-	if w := do(h, "GET", "/", home, nil, ""); !strings.Contains(w.Body.String(), `name="user"`) || !strings.Contains(w.Body.String(), "Remember this device") {
+	w0 := do(h, "GET", "/", home, nil, "")
+	if !strings.Contains(w0.Body.String(), `name="user"`) || !strings.Contains(w0.Body.String(), "Remember this device") {
 		t.Fatal("with a login the page should ask for it")
+	}
+	// no-referrer would make the browser post the form with "Origin: null", which the origin check refuses
+	if rp := w0.Header().Get("Referrer-Policy"); rp != "same-origin" {
+		t.Fatalf("sign-in page Referrer-Policy %q, want same-origin", rp)
 	}
 
 	// a wrong password, a wrong name, then another site's form: all refused

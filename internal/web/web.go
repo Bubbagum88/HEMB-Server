@@ -153,6 +153,7 @@ func (s *Server) Handler() http.Handler {
 	html := func(w http.ResponseWriter, b []byte) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", csp)
+		w.Header().Set("Referrer-Policy", "same-origin") // the page's own forms (Sign out) keep their Origin
 		_, _ = w.Write(b)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
