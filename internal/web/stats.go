@@ -1,12 +1,16 @@
 package web
 
 import (
+	"context"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/agent"
+	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
@@ -22,10 +26,13 @@ type Live struct {
 }
 
 type Disk struct {
-	Name   string `json:"name"`
-	Path   string `json:"path"`
-	SizeGB int    `json:"size_gb"`
-	FreeGB int    `json:"free_gb"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Machine string `json:"machine,omitempty"` // the other machine it is on; empty: this one
+	SizeGB  int    `json:"size_gb"`
+	FreeGB  int    `json:"free_gb"`
+	// Note says what is odd about it, or why it couldn't be measured (then SizeGB is 0).
+	Note string `json:"note,omitempty"`
 }
 
 // cpuMeter remembers the last /proc/stat reading so busy % covers the time between two page loads.
@@ -130,6 +137,9 @@ func diskUsage(mediaDir, dataDir string) []Disk {
 	seen := map[uint64]bool{}
 	for _, d := range []struct{ name, path string }{{"Media", mediaDir}, {"Apps and settings", dataDir}, {"System", "/"}} {
 		p := existingParent(d.path)
+		if d.name == "Media" && p != d.path {
+			continue // no media folder here (it is on another machine): the drive above it isn't the media drive
+		}
 		if p == "" {
 			continue
 		}
@@ -145,3 +155,100 @@ func diskUsage(mediaDir, dataDir string) []Disk {
 
 // existingParent: the folder itself, or the nearest parent that exists (setup may not have made it yet).
 var existingParent = sysinfo.ExistingParent
+
+// remoteMedia remembers the media drive of the machine that holds the media, asked through its agent at most
+// every few minutes, so the dashboard's Storage box shows that drive when the media isn't on this machine.
+type remoteMedia struct {
+	mu   sync.Mutex
+	at   time.Time
+	key  string
+	disk Disk
+}
+
+const (
+	remoteMediaEvery     = 5 * time.Minute
+	remoteMediaRetryFail = time.Minute // an answer that failed is asked again sooner
+)
+
+// askDisk asks a paired machine's agent about the drive holding folder (agent.Client.DiskOf); a variable so
+// tests can stand in for the agent.
+var askDisk = func(cfg config.Config, host, folder string) (*agent.DiskUse, error) {
+	c, err := agent.For(cfg, host)
+	if err != nil {
+		return nil, err
+	}
+	c.Timeout = 4 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	return c.DiskOf(ctx, folder)
+}
+
+// mediaHost is the paired machine whose media folder the dashboard measures: the first by address, "" when no
+// paired machine has a media folder set.
+func mediaHost(cfg config.Config) string {
+	hosts := make([]string, 0, len(cfg.Machines))
+	for h, m := range cfg.Machines {
+		if m.MediaDir != "" && m.Paired() {
+			hosts = append(hosts, h)
+		}
+	}
+	if len(hosts) == 0 {
+		return ""
+	}
+	sort.Strings(hosts)
+	return hosts[0]
+}
+
+// appsHere: some app runs on the machine HEMB runs on (so its own media folder is one the apps use).
+func appsHere(cfg config.Config) bool {
+	for _, in := range cfg.Components {
+		if in.Local() {
+			return true
+		}
+	}
+	return false
+}
+
+// storage is what the dashboard's Storage box lists. The media folder on this machine counts when it exists and
+// apps here use it (or no other machine holds media); otherwise the media drive is measured where the media is,
+// through that machine's agent. When that can't be done, the Media line says why instead of showing a number
+// for a drive that isn't the media drive.
+func (r *remoteMedia) storage(cfg config.Config) []Disk {
+	host := mediaHost(cfg)
+	if host == "" || appsHere(cfg) {
+		if d := diskUsage(cfg.MediaDir, cfg.DataDir); len(d) > 0 && d[0].Name == "Media" || host == "" {
+			return d
+		}
+	}
+	return append([]Disk{r.remote(cfg, host)}, diskUsage("", cfg.DataDir)...)
+}
+
+// remote measures the media folder on host, cached.
+func (r *remoteMedia) remote(cfg config.Config, host string) Disk {
+	m := cfg.Machines[host]
+	key := host + "|" + m.MediaDir
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	every := remoteMediaEvery
+	if r.disk.SizeGB == 0 {
+		every = remoteMediaRetryFail
+	}
+	if key == r.key && time.Since(r.at) < every {
+		return r.disk
+	}
+	r.key, r.at = key, time.Now()
+	d := Disk{Name: "Media", Path: m.MediaDir, Machine: m.Label(host)}
+	switch u, err := askDisk(cfg, host, m.MediaDir); {
+	case err != nil:
+		d.Note = "HEMB couldn't ask " + d.Machine + " how full it is: " + err.Error()
+	case u == nil || u.Size == 0:
+		d.Note = d.Machine + " didn't say how full " + m.MediaDir + " is (the folder isn't there, or its HEMB agent is older than this HEMB: update it)"
+	default:
+		d.SizeGB, d.FreeGB = int(u.Size>>30), int(u.Free>>30)
+		if u.SystemDisk {
+			d.Note = m.MediaDir + " is on " + d.Machine + "'s system disk: no media drive or share is mounted there"
+		}
+	}
+	r.disk = d
+	return d
+}

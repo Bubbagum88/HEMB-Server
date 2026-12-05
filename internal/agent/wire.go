@@ -11,6 +11,19 @@ type Facts struct {
 	Version string         `json:"version"`
 	Sys     sysinfo.Info   `json:"sys"`
 	Docker  sysinfo.Docker `json:"docker"`
+	// Disk is the drive holding the folder asked for with /v1/facts?disk=<folder> (the media folder there),
+	// so HEMB's dashboard can show the media drive when it is on another machine. Older agents leave it out.
+	Disk *DiskUse `json:"disk,omitempty"`
+}
+
+// DiskUse is the size and free space of the filesystem holding Path, in bytes.
+type DiskUse struct {
+	Path string `json:"path"`
+	Size uint64 `json:"size"`
+	Free uint64 `json:"free"`
+	// SystemDisk: the folder is on the same filesystem as / (no separate drive or share is mounted there), so
+	// the numbers are the machine's own system disk.
+	SystemDisk bool `json:"system_disk,omitempty"`
 }
 
 // GPU sums up the graphics apps there can use, in the gpu option's values.

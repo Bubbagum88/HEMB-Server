@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -160,6 +161,21 @@ func (c *Client) Facts(ctx context.Context) (Facts, error) {
 	}
 	defer resp.Body.Close()
 	return f, json.NewDecoder(resp.Body).Decode(&f)
+}
+
+// DiskOf asks the agent how big the drive holding folder is and how much of it is free. It returns nil when
+// the agent can't tell (the folder isn't there, or the agent is older than this question).
+func (c *Client) DiskOf(ctx context.Context, folder string) (*DiskUse, error) {
+	var f Facts
+	resp, err := c.do(ctx, http.MethodGet, "/v1/facts?disk="+url.QueryEscape(folder), nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(&f); err != nil {
+		return nil, err
+	}
+	return f.Disk, nil
 }
 
 // Install has the agent install one app, reporting each step as it finishes. It returns the app's secrets

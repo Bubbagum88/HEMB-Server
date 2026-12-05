@@ -217,10 +217,13 @@ func fit(nodes []*Node, sys sysinfo.Info, where string) []string {
 	return w
 }
 
-// phrase is the words for this machine, or the other machine's form with its name.
+// phrase is the words for this machine, or the other machine's form with its name (when it has a %s for it).
 func phrase(where, here, other string) string {
 	if where == thisMachine {
 		return here
+	}
+	if !strings.Contains(other, "%s") {
+		return other
 	}
 	return fmt.Sprintf(other, where)
 }
