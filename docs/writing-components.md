@@ -108,6 +108,9 @@ needs nobody can meet), and CI runs it on every push.
     libraries and users through its API, adds them, and which tool carries watch history. Shared names (`name`,
     `type`, `paths`) and shared library types let any reader pair with any writer. Field reference and examples:
     [migrate.md](migrate.md#the-transfer-block).
+18. **account** (programs with a login people use): which options hold the user name and password, how HEMB checks
+    that the login it keeps still signs in, and how it changes it, for the Logins tab and `hemb logins`. Field
+    reference and examples: [logins.md](logins.md#the-account-block).
 
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).

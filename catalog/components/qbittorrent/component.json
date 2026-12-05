@@ -51,6 +51,19 @@
   "settings": {
     "url": "http://{host}:8080/"
   },
+  "account": {
+    "user": "webui_user",
+    "password": "webui_password",
+    "method": "reinstall",
+    "rename": true,
+    "verify": {
+      "path": "/api/v2/auth/login",
+      "body": "username={webui_user}&password={secret:consumer.webui_password}",
+      "refuse": "Fails."
+    },
+    "rules": "HEMB writes the password's hash before qBittorrent starts, so qBittorrent's own 6-character minimum (on its settings page) doesn't apply.",
+    "where": "qBittorrent: Tools > Options > Web UI > Authentication"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -61,8 +74,16 @@
   "notes": "Web API /api/v2 with a cookie login; Referer must match the host. Sign in as admin with the password in secrets/qbittorrent.webui_password beside hemb.json: HEMB sets it before first start (a one-off container writes its PBKDF2 hash into qBittorrent.conf), so there's no temporary password to find in the log. Torrents go to /data/downloads/torrents. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
   "options": [
     {
+      "name": "webui_user",
+      "label": "qBittorrent web login user name",
+      "type": "text",
+      "default": "admin",
+      "advanced": true,
+      "help": "HEMB sets it with the password before qBittorrent starts, and gives both to Sonarr, Radarr, Lidarr and Home Assistant."
+    },
+    {
       "name": "webui_password",
-      "label": "qBittorrent web login password (user admin)",
+      "label": "qBittorrent web login password",
       "type": "secret",
       "env": "QBT_WEBUI_PASSWORD",
       "generate": true,

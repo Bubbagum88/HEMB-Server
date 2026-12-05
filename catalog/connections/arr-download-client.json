@@ -20,7 +20,7 @@
     "qbittorrent": {
       "client": "qBittorrent",
       "implementation": "QBittorrent",
-      "username": "admin",
+      "username": "{provider.opt.webui_user}",
       "password": "{secret:provider.webui_password}",
       "api_key": ""
     },

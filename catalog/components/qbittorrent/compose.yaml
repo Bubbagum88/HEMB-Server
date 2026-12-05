@@ -1,10 +1,11 @@
 services:
-  # Sets the web login (user admin) to the password HEMB made, then exits; qBittorrent starts after it. The
+  # Sets the web login to the user name and password HEMB keeps, then exits; qBittorrent starts after it. The
   # password reaches it only through .env, and qBittorrent.conf only ever holds its hash.
   qbittorrent-login:
     image: python:3-alpine
     user: "{puid}:{pgid}"
     environment:
+      WEBUI_USER: "{webui_user}"
       WEBUI_PASSWORD: ${QBT_WEBUI_PASSWORD}
     command: ["python", "/hemb-login.py"]
     volumes:

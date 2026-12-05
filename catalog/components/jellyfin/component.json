@@ -179,6 +179,36 @@
       "token": "AccessToken"
     }
   },
+  "account": {
+    "user": "admin_user",
+    "password": "admin_password",
+    "method": "api",
+    "rename": true,
+    "change": [
+      {
+        "find": {
+          "list": "/Users",
+          "match": {
+            "Name": "{admin_user}"
+          }
+        }
+      },
+      {
+        "when": "password",
+        "path": "/Users/{found.Id}/Password",
+        "body": "{\"NewPw\": \"{secret:account.password}\"}"
+      },
+      {
+        "when": "rename",
+        "get": "/Users/{found.Id}",
+        "set": {
+          "Name": "{account.user}"
+        },
+        "path": "/Users/{found.Id}"
+      }
+    ],
+    "where": "Jellyfin: Dashboard > Users > your admin > Password (and Profile for the name)"
+  },
   "identify": {
     "probe": "http",
     "path": "/System/Info/Public",

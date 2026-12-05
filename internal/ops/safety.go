@@ -58,7 +58,7 @@ func privateFilesCheck(p *engine.Plan, local []*engine.Node) (HostCheck, bool) {
 	var files []string
 	if cp := p.Cfg.Path(); cp != "" {
 		dir := filepath.Dir(cp)
-		files = append(files, filepath.Join(dir, "web-key"))
+		files = append(files, filepath.Join(dir, "web-key"), filepath.Join(dir, "web-login"), filepath.Join(dir, "web-sessions"))
 		if entries, err := os.ReadDir(filepath.Join(dir, "secrets")); err == nil {
 			for _, e := range entries {
 				if e.Type().IsRegular() {

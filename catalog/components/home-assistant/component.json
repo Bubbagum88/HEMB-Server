@@ -501,7 +501,7 @@
           "domain": "qbittorrent",
           "data": {
             "url": "http://{provider.host}:{provider.port}",
-            "username": "admin",
+            "username": "{provider.opt.webui_user}",
             "password": "{secret:provider.webui_password}"
           }
         }

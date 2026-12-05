@@ -203,7 +203,10 @@ HA's default.
   - qBittorrent: `WebUI\Password_PBKDF2="@ByteArray(<salt base64>:<hash base64>)"` under `[Preferences]` in
     `qBittorrent.conf`, PBKDF2-HMAC-SHA512, 100,000 rounds, 16-byte salt (algorithm from `src/base/utils/password.cpp`;
     the string layout confirmed by reproducing the well-known hash of the old default password `adminadmin`
-    with salt `ARQ77eY1NUZaQsuDHbIMCA==`).
+    with salt `ARQ77eY1NUZaQsuDHbIMCA==`). qBittorrent 5 moves the login once into its own `[WebUI]` section as
+    `Username` and `Password_PBKDF2` and ignores the old keys after that (seen 2026-12-05 in `MigrationVersion=12`
+    files), so the login script writes whichever layout the file has. It saves its settings when it stops, so a new
+    login is written while it's stopped. Its sign-in answers 204 (5.x) or 200 `Ok.` (older); wrong: 401, or 200 `Fails.`.
   - *arr download-client fields: `host`, `port`, `username`, `password`, and the category field `tvCategory`
     (Sonarr), `movieCategory` (Radarr), `musicCategory` (Lidarr; Readarr *(to confirm)*). Prowlarr applications:
     `prowlarrUrl`, `baseUrl`, `apiKey`, with top-level `syncLevel: fullSync` *(the schema's default level to confirm)*.
@@ -212,6 +215,14 @@ HA's default.
     `/System/Info/Public` says `StartupWizardCompleted`. Sign-in: `POST /Users/AuthenticateByName` (`Username`, `Pw`)
     with `Authorization: MediaBrowser Client=..., Device=..., DeviceId=..., Version=...` answers `AccessToken`; API
     keys: `POST /Auth/Keys?app=HEMB`, `GET /Auth/Keys` (`Items[].AppName`, `AccessToken`).
+  - Logins (docs/logins.md), confirmed 2026-12-05 against the latest images (Jellyfin 12.4, Audiobookshelf 2.38,
+    Sonarr 4, NZBGet, Mosquitto 2.1): Jellyfin `POST /Users/{id}/Password` (`NewPw`; an admin API key needs no
+    `CurrentPw`) and `POST /Users/{id}` with the whole user to rename; Audiobookshelf `PATCH /api/users/{id}`
+    (`username`, `password`) with the root user's API key; *arr `GET /api/v3/config/host` then
+    `PUT /api/v3/config/host/{id}` with `authenticationMethod: forms`, `username`, `password`,
+    `passwordConfirmation` (sign-in `POST /login` form: 302 to `/`, or to `/login?...loginFailed=true`); NZBGet's
+    linuxserver image sets `NZBGET_USER`/`NZBGET_PASS` on every start; Mosquitto 2.1 runs as its `mosquitto` user
+    (1883), so the password file must be readable by it, and `mosquitto_passwd -c` won't overwrite a file.
   - Home Assistant's Jellyfin integration asks for `url`, `username` and `password`.
   - Sonarr/Radarr Connect → Emby / Jellyfin: implementation `MediaBrowser`, fields `host`, `port`, `apiKey`,
     `updateLibrary`, `notify` *(field names to confirm)*.

@@ -51,6 +51,9 @@ type Server struct {
 	// clients outside the home network.
 	Key         string
 	AllowRemote bool
+	// AuthDir holds the page's login files (web-login, web-sessions; see signin.go); empty: the config's folder.
+	AuthDir string
+	logins  logins
 	// LockPath is the change lock shared with terminal commands and agents (changelock.For); empty: one in the
 	// config's state folder.
 	LockPath string
@@ -150,6 +153,7 @@ func (s *Server) Handler() http.Handler {
 	html := func(w http.ResponseWriter, b []byte) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", csp)
+		w.Header().Set("Referrer-Policy", "same-origin") // the page's own forms (Sign out) keep their Origin
 		_, _ = w.Write(b)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +196,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
 	mux.HandleFunc("/api/help", s.handleHelp)
+	mux.HandleFunc("/api/logins", s.handleLogins)
+	mux.HandleFunc("/api/logins/reveal", post(s.handleLoginReveal))
+	mux.HandleFunc("/api/logins/change", post(s.handleLoginChange))
+	mux.HandleFunc("/api/account", s.handleAccount) // GET: the page's own login; POST: set, change or turn it off
 	mux.HandleFunc("/api/devices", s.handleDevices) // GET: Home Assistant's list; POST: also listen on the listed networks
 	mux.HandleFunc("/api/devices/add", post(s.handleDeviceAdd))
 	mux.HandleFunc("/api/help/option", post(s.handleHelpOption))

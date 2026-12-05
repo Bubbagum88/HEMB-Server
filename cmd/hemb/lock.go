@@ -19,7 +19,7 @@ func changeOf(cmd string, args []string) string {
 		sub = args[0]
 	}
 	switch cmd {
-	case "setup", "init", "add", "options", "login", "apply", "remove", "migrate", "resume":
+	case "setup", "init", "add", "options", "login", "apply", "remove", "migrate", "resume", "password":
 		return "hemb " + cmd + " in a terminal"
 	case "service":
 		if sub == "install" || sub == "remove" {
@@ -44,6 +44,10 @@ func changeOf(cmd string, args []string) string {
 	case "proxmox":
 		if slices.Contains([]string{"connect", "node", "set", "apply", "grouping", "undo"}, sub) {
 			return "hemb proxmox " + sub + " in a terminal"
+		}
+	case "logins":
+		if sub == "set" || sub == "tell" {
+			return "hemb logins " + sub + " in a terminal"
 		}
 	case "machine":
 		if slices.Contains([]string{"set", "pair"}, sub) {

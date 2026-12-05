@@ -58,6 +58,7 @@ func main() {
 	state := paths.State(path)
 	events.File = filepath.Join(state, "events.jsonl")
 	web.LastApplyFile = filepath.Join(state, "last-apply.json")
+	verbs.SentFile = filepath.Join(state, "secrets-sent.json") // fingerprints of passwords HEMB gave programs (verbs/sent.go)
 	ops.Version = version
 	if len(os.Args) < 2 {
 		usage(os.Stdout)
@@ -102,6 +103,10 @@ func main() {
 		err = cmdStacks(path, args)
 	case "link":
 		err = cmdLink(path, args)
+	case "password":
+		err = cmdPassword(path, args)
+	case "logins":
+		err = cmdLogins(path, args)
 	case "voice":
 		err = cmdVoice(path, args)
 	case "devices":
@@ -227,7 +232,11 @@ func usage(w io.Writer) {
                        [--dry-run] [--yes] [--only libraries,users,watched] [--map /old=/new] [--user old=new]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
   sudo hemb service install  run the page at boot after Docker, and again if it stops  [--listen :8780]; remove; status
-  hemb link            the sign-in link for the web page (it needs the access key)
+  hemb link            the sign-in link for the web page (it carries the access key)
+  hemb password        the user name and password for the web page, so you sign in without a link  [--user NAME] [--off]
+  hemb logins          your logins in the apps, each one checked; show <id> prints one;
+                       sudo hemb logins set <id...|all> changes them in the apps [--user NAME] [--generate];
+                       sudo hemb logins tell <id> after you changed one in the app yourself
   hemb catalog         software HEMB knows how to install and connect
   hemb howto [words]   where to change things in your apps: hemb howto change the voice
   hemb machine         what this machine is; hemb machine list / set <host> key=value: the other machines
@@ -580,6 +589,9 @@ func cmdLink(path string, args []string) error {
 		fmt.Println(" ", l)
 	}
 	fmt.Printf("\nThe key is in %s. Delete that file and restart hemb serve to sign everyone out.\n", keyPath(path))
+	if _, ok := web.ReadAccount(filepath.Dir(path)); !ok {
+		fmt.Println("Tired of links? Set a HEMB login (hemb password, or the page's Logins tab) and sign in with it from any device.")
+	}
 	return nil
 }
 

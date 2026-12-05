@@ -1,12 +1,14 @@
 services:
   # Writes the password file (a salted hash of the password HEMB made) with Mosquitto's own tool, then exits;
-  # the broker starts after it. The password reaches it only through .env.
+  # the broker starts after it. The password reaches it only through .env. The file belongs to the image's
+  # mosquitto user (1883) and group root: Mosquitto 2.1 runs as that user and refuses a file it can't read. It's
+  # written beside the old one and moved into place, since mosquitto_passwd -c won't overwrite a file.
   mosquitto-login:
     image: eclipse-mosquitto:2
     environment:
       MQTT_USER: "{mqtt_user}"
       MQTT_PASSWORD: ${MQTT_PASSWORD}
-    entrypoint: ["sh", "-c", "mosquitto_passwd -c -b /mosquitto/config/passwd \"$$MQTT_USER\" \"$$MQTT_PASSWORD\" && chmod 0600 /mosquitto/config/passwd"]
+    entrypoint: ["sh", "-c", "f=/mosquitto/config/passwd; rm -f $$f.new && mosquitto_passwd -c -b $$f.new \"$$MQTT_USER\" \"$$MQTT_PASSWORD\" && chown 1883:0 $$f.new && chmod 0600 $$f.new && mv -f $$f.new $$f"]
     volumes:
       - {data_dir}/mosquitto/config:/mosquitto/config
     restart: "no"

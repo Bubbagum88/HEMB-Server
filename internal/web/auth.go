@@ -20,9 +20,11 @@ import (
 //
 //   - Only clients on this machine or the home network are answered (loopback, private and link-local
 //     addresses). Anything else gets 403, unless the server was started with AllowRemote.
-//   - Every page and API call needs the access key: a random secret kept beside the config (web-key,
-//     mode 0600). `hemb serve` and `hemb link` print a link that carries it once; the page trades it for
-//     a cookie (HttpOnly, SameSite=Strict) and drops it from the address bar.
+//   - Every page and API call needs the access key or a HEMB login session (signin.go). The key is a random
+//     secret kept beside the config (web-key, mode 0600); `hemb serve` and `hemb link` print a link that
+//     carries it once, and the page trades it for a cookie (HttpOnly, SameSite=Strict) and drops it from the
+//     address bar. The login (a user name and password set under Logins or with hemb password) is the
+//     everyday way in, so nobody has to go to the server for a link.
 //
 // /api/mesh stays open to home-network clients without the key: another HEMB machine asks it during a
 // reinstall, and the config it hands out holds addresses and choices, never secrets.
@@ -105,6 +107,17 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// the sign-in form posts here: a plain form, so it's the one write that isn't JSON (handleSignIn
+		// checks the origin itself)
+		if r.URL.Path == "/signin" && r.Method == http.MethodPost {
+			s.handleSignIn(w, r)
+			return
+		}
+		if r.URL.Path == "/signout" && r.Method == http.MethodPost && sameOrigin(r) {
+			s.endSession(w, r)
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
 		// the link from `hemb serve` / `hemb link`: trade the key for a cookie, then drop it from the URL
 		if k := r.URL.Query().Get("key"); k != "" && r.Method == http.MethodGet {
 			if s.Key == "" || subtle.ConstantTimeCompare([]byte(k), []byte(s.Key)) != 1 {
@@ -120,12 +133,20 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Redirect(w, r, u.RequestURI(), http.StatusSeeOther)
 			return
 		}
-		if !s.keyOK(r) {
+		if !s.keyOK(r) && !s.sessionOK(w, r) {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
-				http.Error(w, "sign in first: open the link hemb link prints", http.StatusUnauthorized)
+				http.Error(w, "sign in first: your HEMB login, or the link hemb link prints", http.StatusUnauthorized)
 				return
 			}
-			s.signIn(w, "")
+			next := r.URL.RequestURI()
+			if r.Method != http.MethodGet || r.URL.Path == "/signin" {
+				next = "/"
+			}
+			s.signInFor(w, "", next)
+			return
+		}
+		if r.URL.Path == "/signin" {
+			http.Redirect(w, r, "/", http.StatusSeeOther) // signed in already
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -143,22 +164,14 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) signIn(w http.ResponseWriter, msg string) {
+func (s *Server) signIn(w http.ResponseWriter, msg string) { s.signInFor(w, msg, "/") }
+
+func (s *Server) signInFor(w http.ResponseWriter, msg, next string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+	// With no-referrer a browser sends "Origin: null" when the form is posted, which the origin check refuses:
+	// same-origin keeps the origin on the post and still sends nothing to another site.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.WriteHeader(http.StatusUnauthorized)
-	note := ""
-	if msg != "" {
-		note = `<p style="color:#B42318">` + msg + `</p>`
-	}
-	_, _ = w.Write([]byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HEMB: sign in</title></head>
-<body style="margin:0;background:#F4F6F8;font:15px/1.5 system-ui,sans-serif;color:#18202B">
-<main style="max-width:520px;margin:10vh auto;background:#fff;border:1px solid #E1E6EC;border-radius:12px;padding:32px">
-<h1 style="font-size:24px;margin:0 0 8px">Sign in to HEMB</h1>
-<p style="margin:0 0 16px;color:#3D4757">This page can change the server, so it needs the access key. On the server, run <code>hemb link</code> and open the link it prints, or paste the key here.</p>` + note + `
-<form method="get" action="/" style="display:flex;gap:8px;flex-wrap:wrap">
-<label style="flex:1 1 260px;display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600">Access key
-<input name="key" type="password" autocomplete="current-password" required style="font:inherit;min-height:44px;padding:0 12px;border:1px solid #C9D1DB;border-radius:8px"></label>
-<button style="align-self:flex-end;font:inherit;min-height:44px;padding:0 20px;border:none;border-radius:8px;background:#1D5FC4;color:#fff;font-weight:600;cursor:pointer">Sign in</button>
-</form></main></body></html>`))
+	_, _ = w.Write(s.signInPage(msg, next))
 }

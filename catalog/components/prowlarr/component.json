@@ -36,7 +36,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Prowlarr, set a login (Settings > General > Authentication), and add your indexers (Indexers > Add Indexer). HEMB adds Sonarr, Radarr and Lidarr under Settings > Apps itself, and Prowlarr then hands them the indexers."
+      "text": "Set Prowlarr's sign-in on HEMB's Logins tab (or in Prowlarr: Settings > General > Authentication), and in Prowlarr add your indexers (Indexers > Add Indexer). HEMB adds Sonarr, Radarr and Lidarr under Settings > Apps itself, and Prowlarr then hands them the indexers."
     }
   ],
   "check": {
@@ -54,6 +54,32 @@
     "base": "/api/v1",
     "secret": "api_key"
   },
+  "account": {
+    "user": "web_user",
+    "password": "web_password",
+    "method": "api",
+    "rename": true,
+    "optional": true,
+    "verify": {
+      "path": "/login",
+      "body": "username={web_user}&password={secret:consumer.web_password}",
+      "deny": "loginFailed"
+    },
+    "change": [
+      {
+        "get": "/config/host",
+        "set": {
+          "authenticationMethod": "forms",
+          "username": "{account.user}",
+          "password": "{secret:account.password}",
+          "passwordConfirmation": "{secret:account.password}"
+        },
+        "method": "PUT",
+        "path": "/config/host/{found.id}"
+      }
+    ],
+    "where": "Prowlarr: Settings > General > Authentication (Forms), then the user name and password"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -70,6 +96,21 @@
       "env": "PROWLARR__AUTH__APIKEY",
       "generate": true,
       "help": "HEMB makes it and passes it to Prowlarr before it first starts, so it can connect Prowlarr to the other programs through Prowlarr's own API without anyone copying a key."
+    },
+    {
+      "name": "web_user",
+      "label": "Prowlarr sign-in user name",
+      "type": "text",
+      "default": "admin",
+      "advanced": true,
+      "help": "The name for Prowlarr's own sign-in page, set from HEMB's Logins tab."
+    },
+    {
+      "name": "web_password",
+      "label": "Prowlarr sign-in password",
+      "type": "secret",
+      "env": "PROWLARR_WEB_PASSWORD",
+      "help": "Set from HEMB's Logins tab, which turns on Prowlarr's sign-in page (forms) with it. Kept in secrets/prowlarr.web_password beside hemb.json."
     }
   ]
 }

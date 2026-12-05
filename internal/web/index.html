@@ -97,6 +97,7 @@
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="primary" id="recheck" type="button">Check everything</button>
       <a class="btn" href="/setup">Change setup</a>
+      <form method="post" action="/signout" style="margin:0"><button type="submit">Sign out</button></form>
     </div>
   </header>
 
@@ -110,6 +111,7 @@
     <button type="button" data-tab="routes">Connections</button>
     <button type="button" data-tab="devices">Devices</button>
     <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
+    <button type="button" data-tab="logins">Logins</button>
     <button type="button" data-tab="activity">Activity</button>
     <button type="button" data-tab="help">Help</button>
   </nav>
@@ -138,6 +140,38 @@
     <div class="applist" id="devList"><div class="empty">Loading…</div></div>
   </section>
   <section id="needs" class="card" hidden><h2>Steps that need you</h2><div id="needList"></div></section>
+  <div id="logins" style="display:flex;flex-direction:column;gap:20px" hidden>
+    <section class="card" id="hembLogin"><h2>Your HEMB login</h2>
+      <p class="soft" style="margin-top:-6px">The user name and password for this page, so you can sign in from any device on your home network without fetching a link from the server. Tick "Remember this device" when you sign in and it stays signed in for a year.</p>
+      <div id="acctState" class="soft" style="font-size:14px;margin-bottom:10px">Loading…</div>
+      <div class="optform" style="align-items:flex-end">
+        <label style="display:flex;flex-direction:column;gap:4px">User name<input id="acctUser" autocomplete="username" spellcheck="false" size="18"></label>
+        <label style="display:flex;flex-direction:column;gap:4px">New password<input id="acctPw" type="password" autocomplete="new-password" size="18"></label>
+        <label id="acctCurWrap" style="display:flex;flex-direction:column;gap:4px" hidden>Current password<input id="acctCur" type="password" autocomplete="current-password" size="18"></label>
+        <button type="button" class="primary" id="acctSave">Save login</button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        <button type="button" id="acctSignOutAll" hidden>Sign out every other device</button>
+        <button type="button" id="acctOff" hidden>Turn the login off (access key only)</button>
+      </div>
+      <div id="acctMsg" style="font-size:14px;margin-top:8px"></div>
+    </section>
+    <section class="card"><h2>Your apps' logins</h2>
+      <p class="soft" style="margin-top:-6px">The user names and passwords for the apps HEMB set up, as HEMB keeps them. HEMB uses them to connect the apps to each other, so change them here rather than in the app: HEMB changes the app, then gives the new login to everything that uses it. Your machines' own logins (Proxmox, SSH) are never touched.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><button type="button" id="loginsCheck">Check every login</button></div>
+      <div id="loginList" class="applist"><div class="empty">Loading…</div></div>
+      <h3 style="font-size:16px;margin:18px 0 6px">Change the ticked apps' logins</h3>
+      <div class="optform" style="align-items:flex-end">
+        <label style="display:flex;flex-direction:column;gap:4px">User name<input id="lgUser" placeholder="keep each app's own" spellcheck="false" size="18"></label>
+        <label style="display:flex;flex-direction:column;gap:4px">Password<input id="lgPw" type="password" autocomplete="new-password" size="18"></label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lgGen"> Make a strong password for each app instead</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lgTell"> I already changed it in the app: just tell HEMB</label>
+        <button type="button" class="primary" id="lgGo">Change logins</button>
+      </div>
+      <div class="muted" style="font-size:13px;margin-top:6px">One login for everything: tick every app, type the user name and password once. Apps whose own rules don't allow it are skipped and say why. The apps start again with their new logins, like an install, and the steps show above.</div>
+      <div id="lgMsg" style="font-size:14px;margin-top:8px"></div>
+    </section>
+  </div>
   <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
   <div id="help" class="two" hidden>
     <section class="card"><h2>How do I…</h2>
@@ -158,12 +192,13 @@ const local = (u) => { try { const x = new URL(u); if (["127.0.0.1", "localhost"
 const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(local(u)) : "";
 const kinds = { satellite:"Speaker", stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
   recipes:"Recipes", calendar:"Calendar", "system-stats":"System stats", "voice-hub":"Voice assistant", backups:"Backups", "file-sync":"File sync" };
-const TABS = ["overview", "add", "routes", "devices", "needs", "activity", "help"];
+const TABS = ["overview", "add", "routes", "devices", "needs", "logins", "activity", "help"];
 let last = null;
 
 function showTab(id) {
   document.querySelectorAll("nav button").forEach((x) => x.dataset.tab === id ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
   TABS.forEach((t) => $(t).hidden = t !== id);
+  if (id === "logins") { loadAccount(); loadLogins(false); }
   if (id === "help") loadHelp();
   if (id === "devices") loadDevices(false);
 }
@@ -445,6 +480,83 @@ document.addEventListener("toggle", (ev) => {
   const d = ev.target;
   if (d.matches && d.matches("details.topic")) d.open ? helpOpen.add(d.dataset.topic) : helpOpen.delete(d.dataset.topic);
 }, true);
+
+// Logins tab: the page's own login (signin.go)
+let acct = null;
+async function loadAccount() {
+  try { acct = await api("api/account"); } catch (e) { $("acctState").textContent = "Couldn't load it: " + e.message; return; }
+  $("acctState").innerHTML = acct.set
+    ? "Your login is <strong>" + esc(acct.user) + "</strong>, signed in on " + esc(acct.devices) + " device" + (acct.devices === 1 ? "" : "s") + "." + (acct.changed ? " Password set " + esc(when(acct.changed)) + "." : "")
+    : "No login yet: you came in with the access key. Pick a user name and password, and sign in with them from now on.";
+  if (!$("acctUser").value) $("acctUser").value = acct.user || "";
+  $("acctCurWrap").hidden = !acct.set || acct.via_key;
+  $("acctSignOutAll").hidden = $("acctOff").hidden = !acct.set;
+  $("acctSave").textContent = acct.set ? "Change login" : "Save login";
+}
+async function accountPost(body, done) {
+  $("acctMsg").textContent = "";
+  try { await api("api/account", Object.assign({ current: $("acctCur").value }, body)); $("acctPw").value = $("acctCur").value = ""; $("acctMsg").textContent = done; loadAccount(); }
+  catch (e) { $("acctMsg").textContent = e.message; }
+}
+$("acctSave").addEventListener("click", () => {
+  const pw = $("acctPw").value;
+  if (pw.length < ((acct && acct.min_chars) || 4)) { $("acctMsg").textContent = "The password needs at least " + ((acct && acct.min_chars) || 4) + " characters."; return; }
+  accountPost({ user: $("acctUser").value.trim(), password: pw }, "Saved. Other devices sign in again with the new password.");
+});
+$("acctSignOutAll").addEventListener("click", () => accountPost({ sign_out_others: true }, "Every other device is signed out."));
+$("acctOff").addEventListener("click", () => accountPost({ off: true }, "The login is off. Sign in with the access key (hemb link) from now on."));
+
+// Logins tab: the apps' logins (internal/ops/logins.go)
+const loginState = { ok: ["g", "signs in"], refused: ["r", "HEMB's copy doesn't sign in"], unknown: ["y", "couldn't check"], none: ["n", "no login kept"], unchecked: ["n", "not checked yet"] };
+async function loadLogins(check) {
+  if (check) $("loginList").innerHTML = '<div class="empty">Signing in to each app…</div>';
+  let r;
+  try { r = await api("api/logins" + (check ? "?check=1" : "")); } catch (e) { $("loginList").innerHTML = '<div class="empty">' + esc(e.message) + "</div>"; return; }
+  const list = r.logins || [];
+  $("loginList").innerHTML = list.length ? list.map((l) => {
+    const st = loginState[l.state] || ["n", l.state];
+    const how = { api: "HEMB changes it in the app", reinstall: "HEMB sets it when the app starts", manual: "change it in the app, then tell HEMB" }[l.method] || "";
+    const user = l.no_user ? "password only" : (l.user || "");
+    const rules = [l.fixed_user && "the user name can't change", l.min_password && l.min_password + " characters at least", l.rules].filter(Boolean).join(" · ");
+    return '<div class="appr"><input type="checkbox" class="lgPick" value="' + esc(l.id) + '" aria-label="' + esc(l.name) + '"' + (l.method === "manual" ? "" : " checked") + '>' +
+      '<span class="sdot ' + st[0] + '" aria-hidden="true"></span><div class="t"><div class="n">' + esc(l.name) + ' <span class="muted" style="font-weight:400">on ' + esc(l.where) + "</span></div>" +
+      '<div class="d">' + (user ? "User <strong>" + esc(user) + "</strong> · " : "") + '<span data-pw="' + esc(l.id) + '">' + (l.has_password ? "••••••••" : "no password kept") + "</span> · " + esc(st[1]) + (l.detail && l.state !== "ok" ? ": " + esc(l.detail) : "") + "</div>" +
+      '<div class="d">' + esc(how) + (rules ? " · " + esc(rules) : "") + (l.state === "refused" || l.method === "manual" ? " · In the app: " + esc(l.manual) : "") + "</div></div>" +
+      (l.has_password ? '<button type="button" class="small" data-reveal="' + esc(l.id) + '">Show</button>' : "") +
+      (safeURL(l.settings) ? '<a href="' + safeURL(l.settings) + '" target="_blank" rel="noopener">Open</a>' : "") + "</div>";
+  }).join("") : '<div class="empty">No app in this home has a login HEMB keeps.</div>';
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-reveal]");
+  if (!b) return;
+  const span = document.querySelector('[data-pw="' + CSS.escape(b.dataset.reveal) + '"]');
+  if (b.textContent === "Hide") { span.textContent = "••••••••"; b.textContent = "Show"; return; }
+  try { const r = await api("api/logins/reveal", { id: b.dataset.reveal }); span.textContent = r.password; b.textContent = "Hide"; } catch (e) { alertBox(e.message); }
+});
+$("loginsCheck").addEventListener("click", () => loadLogins(true));
+$("lgGen").addEventListener("change", () => { $("lgPw").disabled = $("lgGen").checked; if ($("lgGen").checked) $("lgTell").checked = false; });
+$("lgTell").addEventListener("change", () => { if ($("lgTell").checked) { $("lgGen").checked = false; $("lgPw").disabled = false; } });
+$("lgGo").addEventListener("click", async () => {
+  const ids = [...document.querySelectorAll(".lgPick:checked")].map((x) => x.value);
+  const gen = $("lgGen").checked, tell = $("lgTell").checked, pw = $("lgPw").value;
+  if (!ids.length) { $("lgMsg").textContent = "Tick at least one app."; return; }
+  if (!gen && !pw) { $("lgMsg").textContent = "Type a password, or tick \"Make a strong password\"."; return; }
+  $("lgMsg").textContent = "Working: the steps show at the top of the page.";
+  try {
+    const r = await api("api/logins/change", { ids, user: $("lgUser").value.trim(), password: gen ? "" : pw, generate: gen, tell });
+    $("lgPw").value = "";
+    if (r.mode === "terminal") $("lgMsg").textContent = "Not started: " + (r.why || "run sudo hemb logins set on the server") + ".";
+    else if (r.mode === "busy") $("lgMsg").textContent = r.why;
+    fastPoll();
+    if (!r.running) return;
+    let seen = false;
+    const wait = setInterval(() => {
+      const running = !!(last && (last.apply || {}).running);
+      seen = seen || running;
+      if (seen && !running) { clearInterval(wait); $("lgMsg").textContent = "Done: each changed login was checked (the steps at the top say how it went)."; loadLogins(true); }
+    }, 2000);
+  } catch (e) { $("lgMsg").textContent = e.message; }
+});
 
 function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML = '<div class="warnbox">' + esc(msg) + "</div>"; }
 let fast = null;

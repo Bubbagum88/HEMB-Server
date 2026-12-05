@@ -102,3 +102,50 @@ func TestSABnzbdKeyScript(t *testing.T) {
 		t.Fatalf("existing file:\n%s", read())
 	}
 }
+
+// qBittorrent's login script writes the login where the file's qBittorrent reads it: [Preferences] WebUI\... on a
+// first start (and for older qBittorrent), [WebUI] once qBittorrent 5 has moved it there. A new user name and
+// password replace the old ones, the older layout's leftovers go, and a second run changes nothing.
+func TestQBittorrentLoginScript(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	conf := filepath.Join(t.TempDir(), "qBittorrent", "qBittorrent.conf")
+	run := func(user, pw string) string {
+		cmd := exec.Command(py, "-I", "components/qbittorrent/hemb-login.py")
+		cmd.Env = append(os.Environ(), "WEBUI_USER="+user, "WEBUI_PASSWORD="+pw, "QBT_CONF="+conf)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	read := func() string { b, _ := os.ReadFile(conf); return string(b) }
+	run("admin", "first-pw")
+	if c := read(); !strings.Contains(c, "[Preferences]\nWebUI\\Username=admin\nWebUI\\Password_PBKDF2=") {
+		t.Fatalf("first start:\n%s", c)
+	}
+	if out := run("admin", "first-pw"); out != "" {
+		t.Fatalf("second run changed something: %s", out)
+	}
+	// qBittorrent 5 moved the login into [WebUI] and left the old keys behind
+	moved := "[Meta]\nMigrationVersion=12\n\n[Preferences]\nWebUI\\Username=admin\nWebUI\\Password_PBKDF2=\"@ByteArray(x:y)\"\nConnection\\ResolvePeerCountries=true\n\n[WebUI]\nAddress=*\nPassword_PBKDF2=\"@ByteArray(a:b)\"\nUsername=admin\n"
+	if err := os.WriteFile(conf, []byte(moved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run("root", "1234")
+	c := read()
+	if strings.Contains(c, "WebUI\\Username") || strings.Contains(c, "WebUI\\Password_PBKDF2") || strings.Contains(c, "Username=admin") {
+		t.Fatalf("old login left behind:\n%s", c)
+	}
+	if !strings.Contains(c, "[WebUI]\nUsername=root\nPassword_PBKDF2=") || !strings.Contains(c, "Address=*") || !strings.Contains(c, "Connection\\ResolvePeerCountries=true") {
+		t.Fatalf("[WebUI] login or other settings:\n%s", c)
+	}
+	if out := run("root", "1234"); out != "" {
+		t.Fatalf("second run changed something: %s", out)
+	}
+	if out := run("root", "5678"); out == "" {
+		t.Fatal("a new password changed nothing")
+	}
+}

@@ -47,6 +47,17 @@
   "settings": {
     "url": "http://{host}:6789/"
   },
+  "account": {
+    "user": "nzbget_user",
+    "password": "nzbget_pass",
+    "method": "reinstall",
+    "rename": true,
+    "verify": {
+      "path": "/jsonrpc/version",
+      "basic": true
+    },
+    "where": "NZBGet: Settings > Security > ControlUsername and ControlPassword"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
