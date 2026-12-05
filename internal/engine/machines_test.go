@@ -20,6 +20,7 @@ func TestPlacesAndCrossMachineRoutes(t *testing.T) {
 		"192.168.20.5": {Name: "HA VM", Platform: "haos"},
 		"old-box":      {Name: "typo"},
 		"nas.lan":      {MediaDir: "/volume1/media", PUID: 1026, PGID: 100},
+		"192.168.1.50": {Name: "Proxmox node pve1", Platform: "proxmox", ProxmoxNode: "pve1"},
 	}
 	p := Build(cfg, cat, sysinfo.Info{})
 	pl := p.Places()
@@ -49,7 +50,7 @@ func TestPlacesAndCrossMachineRoutes(t *testing.T) {
 			t.Errorf("no warning %q in:\n%s", want, all)
 		}
 	}
-	for _, not := range []string{"machines.192.168.20.5", "machines.nas.lan:"} {
+	for _, not := range []string{"machines.192.168.20.5", "machines.nas.lan:", "machines.192.168.1.50"} {
 		if strings.Contains(all, not) {
 			t.Errorf("unexpected warning about %s:\n%s", not, all)
 		}
@@ -84,5 +85,17 @@ func TestFitOnAPairedMachine(t *testing.T) {
 	}
 	if strings.Contains(all, "x86-64-v2") || strings.Contains(all, "swap") {
 		t.Errorf("unknown processor flags and swap on the NAS shouldn't warn:\n%s", all)
+	}
+}
+
+func TestPhraseWithoutName(t *testing.T) {
+	if got := phrase("hemb-media (192.168.1.239)", "this machine has", "it has"); got != "it has" {
+		t.Errorf("phrase = %q", got)
+	}
+	if got := phrase("hemb-media", "here", "on %s"); got != "on hemb-media" {
+		t.Errorf("phrase = %q", got)
+	}
+	if got := phrase(thisMachine, "here", "on %s"); got != "here" {
+		t.Errorf("phrase = %q", got)
 	}
 }
