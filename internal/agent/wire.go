@@ -21,6 +21,9 @@ type DiskUse struct {
 	Path string `json:"path"`
 	Size uint64 `json:"size"`
 	Free uint64 `json:"free"`
+	// SystemDisk: the folder is on the same filesystem as / (no separate drive or share is mounted there), so
+	// the numbers are the machine's own system disk.
+	SystemDisk bool `json:"system_disk,omitempty"`
 }
 
 // GPU sums up the graphics apps there can use, in the gpu option's values.

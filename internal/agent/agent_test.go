@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,16 @@ func TestPairOnceThenUseTheKey(t *testing.T) {
 	f, err := c.Facts(ctx(t))
 	if err != nil || f.Sys.Cores != 4 {
 		t.Fatalf("facts %+v %v", f, err)
+	}
+	if runtime.GOOS == "linux" {
+		tmp := t.TempDir()
+		d, err := c.DiskOf(ctx(t), tmp)
+		if err != nil || d == nil || d.Size == 0 || d.Path != tmp {
+			t.Errorf("disk of %s: %+v %v", tmp, d, err)
+		}
+		if d, err := c.DiskOf(ctx(t), filepath.Join(tmp, "not-there")); err != nil || d != nil {
+			t.Errorf("a missing folder should give no disk: %+v %v", d, err)
+		}
 	}
 	bad := &Client{Addr: addr, Fingerprint: fp, Token: strings.Repeat("0", 64)}
 	if _, err := bad.Facts(ctx(t)); err == nil || !strings.Contains(err.Error(), "not paired") {

@@ -191,8 +191,9 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 func (s *Server) facts(w http.ResponseWriter, r *http.Request) {
 	f := s.ReadFacts(r.Context())
 	if p := r.URL.Query().Get("disk"); strings.HasPrefix(p, "/") {
-		if size, free, _, ok := sysinfo.Disk(p); ok && size > 0 {
-			f.Disk = &DiskUse{Path: p, Size: size, Free: free}
+		if size, free, dev, ok := sysinfo.Disk(p); ok && size > 0 {
+			_, _, root, _ := sysinfo.Disk("/")
+			f.Disk = &DiskUse{Path: p, Size: size, Free: free, SystemDisk: p != "/" && dev != 0 && dev == root}
 		}
 	}
 	writeJSON(w, f)

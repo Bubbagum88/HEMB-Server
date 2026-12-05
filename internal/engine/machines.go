@@ -84,8 +84,10 @@ func machineWarnings(p *Plan) []string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		m := cfg.Machines[k]
-		// A machine that only holds the media, or a Proxmox node HEMB's agent runs on for its drives, runs no app.
-		if !used[strings.ToLower(k)] && m.MediaDir == "" && m.ProxmoxNode == "" {
+		// A machine that only holds the media, or a Proxmox node (its guests run the apps; HEMB's agent there only
+		// looks after its drives), runs no app.
+		hypervisor := m.ProxmoxNode != "" || m.Platform == "proxmox" && m.ProxmoxGuest == ""
+		if !used[strings.ToLower(k)] && m.MediaDir == "" && !hypervisor {
 			w = append(w, fmt.Sprintf("machines.%s: no component runs there (is a component's host spelled differently?)", k))
 		}
 		if m.MediaDir != "" && (m.PUID > 0 || m.PGID > 0) && (m.PUID != cfg.PUID || m.PGID != cfg.PGID) {

@@ -243,7 +243,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep,
 			"events": events.Recent(40), "catalog": cat, "last_apply": apply, "setup": setup,
-			"live": readLive(&s.cpu, s.media.withRemoteMedia(cfg, diskUsage(cfg.MediaDir, cfg.DataDir))), "apply": s.applyView()})
+			"live": readLive(&s.cpu, s.media.storage(cfg)), "apply": s.applyView()})
 	})
 	// /api/mesh hands this home's config to another HEMB (reinstall or a second machine). The config
 	// holds addresses and choices, never secrets: the Home Assistant token is a separate file.

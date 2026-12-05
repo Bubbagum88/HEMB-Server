@@ -21,6 +21,7 @@ func TestPlacesAndCrossMachineRoutes(t *testing.T) {
 		"old-box":      {Name: "typo"},
 		"nas.lan":      {MediaDir: "/volume1/media", PUID: 1026, PGID: 100},
 		"192.168.1.50": {Name: "Proxmox node pve1", Platform: "proxmox", ProxmoxNode: "pve1"},
+		"192.168.1.51": {Name: "pve2, added by hand", Platform: "proxmox"},
 	}
 	p := Build(cfg, cat, sysinfo.Info{})
 	pl := p.Places()
@@ -50,7 +51,7 @@ func TestPlacesAndCrossMachineRoutes(t *testing.T) {
 			t.Errorf("no warning %q in:\n%s", want, all)
 		}
 	}
-	for _, not := range []string{"machines.192.168.20.5", "machines.nas.lan:", "machines.192.168.1.50"} {
+	for _, not := range []string{"machines.192.168.20.5", "machines.nas.lan:", "machines.192.168.1.50", "machines.192.168.1.51"} {
 		if strings.Contains(all, not) {
 			t.Errorf("unexpected warning about %s:\n%s", not, all)
 		}

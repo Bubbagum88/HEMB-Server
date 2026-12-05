@@ -265,7 +265,10 @@ function render(st) {
   const disks = live.disks || [];
   $("disks").innerHTML = disks.length ? disks.map((d) => {
     const used = d.size_gb ? Math.round((d.size_gb - d.free_gb) / d.size_gb * 100) : 0;
-    return '<div class="disk"><div class="row"><span>' + esc(d.name) + '</span><span class="muted">' + d.free_gb + " of " + d.size_gb + ' GB free</span></div><div class="track"><div style="width:' + used + "%;" + (used > 90 ? "background:var(--bad)" : "") + '"></div></div></div>';
+    const name = esc(d.name) + (d.machine ? ' <span class="muted">on ' + esc(d.machine) + "</span>" : "");
+    const note = d.note ? '<div class="muted" style="font-size:13px">' + esc(d.note) + "</div>" : "";
+    if (!d.size_gb) return '<div class="disk"><div class="row"><span>' + name + '</span><span class="muted">Unknown</span></div>' + note + "</div>";
+    return '<div class="disk"><div class="row"><span>' + name + '</span><span class="muted">' + d.free_gb + " of " + d.size_gb + ' GB free</span></div><div class="track"><div style="width:' + used + "%;" + (used > 90 ? "background:var(--bad)" : "") + '"></div></div>' + note + "</div>";
   }).join("") : '<div class="empty">This machine doesn\'t report its drives.</div>';
   const m = st.machine || {};
   const kv = (k, v) => v ? '<div class="kv"><span>' + esc(k) + "</span><span>" + esc(v) + "</span></div>" : "";
@@ -312,7 +315,8 @@ function render(st) {
       brNeeds ? stat("Backups", "Needs you", "warnv", "Connect Backrest to the backup location") :
       stat("Backups", "Running", "good", setup.backups_to ? "To " + setup.backups_to : "Backrest")) +
     stat("Apps", checked ? up + " of " + checked + " running" : "None yet", up === checked && checked ? "good" : checked ? "badv" : "", apps.length ? apps.map((n) => n.name).slice(0, 4).join(", ") + (apps.length > 4 ? "…" : "") : "Add some under Apps") +
-    (media ? stat("Storage", media.free_gb + " GB free", media.free_gb / media.size_gb < 0.1 ? "badv" : "good", media.name + (media.machine ? " on " + media.machine : "") + " · " + media.size_gb + " GB drive") : stat("Storage", "Unknown", "", "")) +
+    (media && media.size_gb ? stat("Storage", media.free_gb + " GB free", media.free_gb / media.size_gb < 0.1 ? "badv" : "good", media.name + (media.machine ? " on " + media.machine : "") + " · " + media.size_gb + " GB drive") :
+      media ? stat("Storage", "Unknown", "warnv", media.name + (media.machine ? " on " + media.machine : "") + ": couldn't measure it") : stat("Storage", "Unknown", "", "")) +
     (!ha ? stat("Smart home", "Not linked", "", "Link Home Assistant in Change setup") :
       ha.result.ok ? stat("Smart home", "Linked", "good", "Home Assistant answers") : stat("Smart home", "Not answering", "badv", ha.result.detail));
 
