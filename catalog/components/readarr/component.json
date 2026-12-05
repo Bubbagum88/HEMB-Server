@@ -64,6 +64,32 @@
     "where": "Readarr: Settings > General > Security > API Key",
     "base": "/api/v1"
   },
+  "account": {
+    "user": "web_user",
+    "password": "web_password",
+    "method": "api",
+    "rename": true,
+    "optional": true,
+    "verify": {
+      "path": "/login",
+      "body": "username={web_user}&password={secret:consumer.web_password}",
+      "deny": "loginFailed"
+    },
+    "change": [
+      {
+        "get": "/config/host",
+        "set": {
+          "authenticationMethod": "forms",
+          "username": "{account.user}",
+          "password": "{secret:account.password}",
+          "passwordConfirmation": "{secret:account.password}"
+        },
+        "method": "PUT",
+        "path": "/config/host/{found.id}"
+      }
+    ],
+    "where": "Readarr: Settings > General > Authentication (Forms), then the user name and password"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -71,5 +97,22 @@
       "Readarr"
     ]
   },
-  "notes": "API /api/v1 with X-Api-Key. Readarr was retired on June 27, 2025 and its repository archived; HEMB still finds and checks an existing install but won't install it. Alternatives people use: LazyLibrarian, or Audiobookshelf/Kavita with manual downloads."
+  "notes": "API /api/v1 with X-Api-Key. Readarr was retired on June 27, 2025 and its repository archived; HEMB still finds and checks an existing install but won't install it. Alternatives people use: LazyLibrarian, or Audiobookshelf/Kavita with manual downloads.",
+  "options": [
+    {
+      "name": "web_user",
+      "label": "Readarr sign-in user name",
+      "type": "text",
+      "default": "admin",
+      "advanced": true,
+      "help": "The name for Readarr's own sign-in page, set from HEMB's Logins tab."
+    },
+    {
+      "name": "web_password",
+      "label": "Readarr sign-in password",
+      "type": "secret",
+      "env": "READARR_WEB_PASSWORD",
+      "help": "Set from HEMB's Logins tab, which turns on Readarr's sign-in page (forms) with it. Kept in secrets/readarr.web_password beside hemb.json."
+    }
+  ]
 }

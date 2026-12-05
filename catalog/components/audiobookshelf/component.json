@@ -113,6 +113,36 @@
       }
     }
   },
+  "account": {
+    "user": "admin_user",
+    "password": "admin_password",
+    "method": "api",
+    "rename": true,
+    "change": [
+      {
+        "find": {
+          "list": "/users",
+          "items": "users",
+          "match": {
+            "username": "{admin_user}"
+          }
+        }
+      },
+      {
+        "when": "password",
+        "method": "PATCH",
+        "path": "/users/{found.id}",
+        "body": "{\"password\": \"{secret:account.password}\"}"
+      },
+      {
+        "when": "rename",
+        "method": "PATCH",
+        "path": "/users/{found.id}",
+        "body": "{\"username\": \"{account.user}\"}"
+      }
+    ],
+    "where": "Audiobookshelf: Settings > Users > your root user"
+  },
   "identify": {
     "probe": "http",
     "path": "/",

@@ -100,6 +100,9 @@ The page can change the machine, so it is locked down:
   (`web-login`) and hashed session tokens (`web-sessions`), both mode 0600. Five wrong passwords lock that address out
   for a minute; changing the password signs every device out. The login is optional, and the key always still works
   (`hemb password` resets a forgotten password, `--off` turns the login off).
+- The **Logins** tab also lists the apps' own logins (the ones HEMB made when it installed them): check that each
+  still signs in, show a password, change one app's login or set one login for many, and HEMB changes the apps
+  and every link that uses the login. `hemb logins` does the same in a terminal. See [docs/logins.md](docs/logins.md).
 - Writes must come from the page itself (same origin, JSON only), so another website can't trigger them.
 - `/api/mesh` stays open to the home network without the key: another HEMB asks it during a reinstall, and it holds
   no secrets.

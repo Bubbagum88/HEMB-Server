@@ -95,7 +95,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Radarr and set a login (Settings > General > Authentication). HEMB has already added /data/media/movies as its root folder and connects its download client."
+      "text": "Set Radarr's sign-in on HEMB's Logins tab (or in Radarr: Settings > General > Authentication). HEMB has already added /data/media/movies as its root folder and connects its download client."
     }
   ],
   "folders": [
@@ -118,6 +118,32 @@
     "base": "/api/v3",
     "secret": "api_key"
   },
+  "account": {
+    "user": "web_user",
+    "password": "web_password",
+    "method": "api",
+    "rename": true,
+    "optional": true,
+    "verify": {
+      "path": "/login",
+      "body": "username={web_user}&password={secret:consumer.web_password}",
+      "deny": "loginFailed"
+    },
+    "change": [
+      {
+        "get": "/config/host",
+        "set": {
+          "authenticationMethod": "forms",
+          "username": "{account.user}",
+          "password": "{secret:account.password}",
+          "passwordConfirmation": "{secret:account.password}"
+        },
+        "method": "PUT",
+        "path": "/config/host/{found.id}"
+      }
+    ],
+    "where": "Radarr: Settings > General > Authentication (Forms), then the user name and password"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -134,6 +160,21 @@
       "env": "RADARR__AUTH__APIKEY",
       "generate": true,
       "help": "HEMB makes it and passes it to Radarr before it first starts, so it can connect Radarr to the other programs through Radarr's own API without anyone copying a key."
+    },
+    {
+      "name": "web_user",
+      "label": "Radarr sign-in user name",
+      "type": "text",
+      "default": "admin",
+      "advanced": true,
+      "help": "The name for Radarr's own sign-in page, set from HEMB's Logins tab."
+    },
+    {
+      "name": "web_password",
+      "label": "Radarr sign-in password",
+      "type": "secret",
+      "env": "RADARR_WEB_PASSWORD",
+      "help": "Set from HEMB's Logins tab, which turns on Radarr's sign-in page (forms) with it. Kept in secrets/radarr.web_password beside hemb.json."
     }
   ]
 }

@@ -153,15 +153,15 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 |---|---|---|---|---|---|---|---|
 | Bazarr (`bazarr`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 6/15 |
 | Jellyseerr / Seerr (`jellyseerr`) | automation | 1 · first run by hand | 1 · settings page | 3 · signs in (X-Api-Key) | 1 · by hand | 1 · 0 of 4 auto | 7/15 |
-| Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 1 option, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 11/15 |
+| Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 11/15 |
 | Ombi (`ombi`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 1 option, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 11/15 |
-| Radarr (`radarr`) | automation | 1 · first run by hand | 3 · 1 option, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 10/15 |
-| Readarr (`readarr`) | automation | 0 · connect only | 3 · API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | 9/12 |
-| Sonarr (`sonarr`) | automation | 1 · first run by hand | 3 · 1 option, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 10/15 |
+| Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 11/15 |
+| Radarr (`radarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 10/15 |
+| Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | 9/12 |
+| Sonarr (`sonarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 10/15 |
 | Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 11/15 |
 | NZBGet (`nzbget`) | downloads | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 5 of 5 auto | 9/15 |
-| qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 5 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 11/15 |
+| qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 6 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 11/15 |
 | SABnzbd (`sabnzbd`) | downloads | 2 · starting config; first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 10/15 |
 | Transmission (`transmission`) | downloads | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 10/15 |
 
@@ -850,7 +850,7 @@ Variations:
 <a id="lidarr"></a>`lidarr` · acquisition · automation · Finds, downloads and sorts music
 
 Gaps:
-- Setup: first run by hand: "Open Lidarr and set a login (Settings > General > Authentication)."
+- Setup: first run by hand: "Set Lidarr's sign-in on HEMB's Logins tab (or in Lidarr: Settings > General > Authentication)."
 - Removal: by hand (no remove command yet).
 
 Variations:
@@ -880,7 +880,7 @@ Variations:
 <a id="prowlarr"></a>`prowlarr` · acquisition · automation · One place to manage indexers for Sonarr, Radarr, Lidarr and Readarr
 
 Gaps:
-- Setup: first run by hand: "Open Prowlarr, set a login (Settings > General > Authentication), and add your indexers (Indexers > Add Indexer)."
+- Setup: first run by hand: "Set Prowlarr's sign-in on HEMB's Logins tab (or in Prowlarr: Settings > General > Authentication), and in Prowlarr add your indexers (Indexers > Add Indexer)."
 - Removal: by hand (no remove command yet).
 
 Variations:
@@ -894,7 +894,7 @@ Variations:
 <a id="radarr"></a>`radarr` · acquisition · automation · Finds, downloads, renames and sorts movies
 
 Gaps:
-- Setup: first run by hand: "Open Radarr and set a login (Settings > General > Authentication)."
+- Setup: first run by hand: "Set Radarr's sign-in on HEMB's Logins tab (or in Radarr: Settings > General > Authentication)."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `bazarr` (movie-manager/arr): connection made by hand.
 - Integration: used by `jellyseerr` (movie-manager/arr): connection made by hand.
@@ -923,7 +923,7 @@ Variations:
 <a id="sonarr"></a>`sonarr` · acquisition · automation · Finds, downloads, renames and sorts TV shows
 
 Gaps:
-- Setup: first run by hand: "Open Sonarr and set a login (Settings > General > Authentication)."
+- Setup: first run by hand: "Set Sonarr's sign-in on HEMB's Logins tab (or in Sonarr: Settings > General > Authentication)."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `bazarr` (tv-manager/arr): connection made by hand.
 - Integration: used by `jellyseerr` (tv-manager/arr): connection made by hand.

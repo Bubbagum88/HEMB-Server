@@ -83,7 +83,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open Lidarr and set a login (Settings > General > Authentication). HEMB has already added /data/media/music as its root folder and connects its download client."
+      "text": "Set Lidarr's sign-in on HEMB's Logins tab (or in Lidarr: Settings > General > Authentication). HEMB has already added /data/media/music as its root folder and connects its download client."
     }
   ],
   "folders": [
@@ -106,6 +106,32 @@
     "base": "/api/v1",
     "secret": "api_key"
   },
+  "account": {
+    "user": "web_user",
+    "password": "web_password",
+    "method": "api",
+    "rename": true,
+    "optional": true,
+    "verify": {
+      "path": "/login",
+      "body": "username={web_user}&password={secret:consumer.web_password}",
+      "deny": "loginFailed"
+    },
+    "change": [
+      {
+        "get": "/config/host",
+        "set": {
+          "authenticationMethod": "forms",
+          "username": "{account.user}",
+          "password": "{secret:account.password}",
+          "passwordConfirmation": "{secret:account.password}"
+        },
+        "method": "PUT",
+        "path": "/config/host/{found.id}"
+      }
+    ],
+    "where": "Lidarr: Settings > General > Authentication (Forms), then the user name and password"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -122,6 +148,21 @@
       "env": "LIDARR__AUTH__APIKEY",
       "generate": true,
       "help": "HEMB makes it and passes it to Lidarr before it first starts, so it can connect Lidarr to the other programs through Lidarr's own API without anyone copying a key."
+    },
+    {
+      "name": "web_user",
+      "label": "Lidarr sign-in user name",
+      "type": "text",
+      "default": "admin",
+      "advanced": true,
+      "help": "The name for Lidarr's own sign-in page, set from HEMB's Logins tab."
+    },
+    {
+      "name": "web_password",
+      "label": "Lidarr sign-in password",
+      "type": "secret",
+      "env": "LIDARR_WEB_PASSWORD",
+      "help": "Set from HEMB's Logins tab, which turns on Lidarr's sign-in page (forms) with it. Kept in secrets/lidarr.web_password beside hemb.json."
     }
   ]
 }

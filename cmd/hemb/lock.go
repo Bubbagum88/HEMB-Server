@@ -45,6 +45,10 @@ func changeOf(cmd string, args []string) string {
 		if slices.Contains([]string{"connect", "node", "set", "apply", "grouping", "undo"}, sub) {
 			return "hemb proxmox " + sub + " in a terminal"
 		}
+	case "logins":
+		if sub == "set" || sub == "tell" {
+			return "hemb logins " + sub + " in a terminal"
+		}
 	case "machine":
 		if slices.Contains([]string{"set", "pair"}, sub) {
 			return "hemb machine " + sub + " in a terminal"

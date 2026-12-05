@@ -263,8 +263,9 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 		// the program (a flow can't be run again on the same object)
 		return Outcome{Status: Done, Detail: fmt.Sprintf("%s already has %s", t.name, what)}
 	}
+	sentAs := sentKey(c, s, vars, what)
 	if found != nil {
-		diff := differences(found, data, secret)
+		diff := append(differences(found, data, secret), changedSecrets(sentAs, data, secret)...)
 		if len(diff) == 0 {
 			if out, bad := api.test(ctx, x(s.Test), found, t.name, what); bad {
 				return out
@@ -273,6 +274,7 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 				if out, bad := r.save(c, s, found, vars, t.name, what); bad {
 					return out
 				}
+				noteSent(sentAs, data, secret)
 			}
 			return Outcome{Status: Done, Detail: fmt.Sprintf("%s already has %s", t.name, what)}
 		}
@@ -291,6 +293,7 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 		if _, err := api.do(ctx, "PUT", x(s.Collection)+"/"+jsonScalar(id), found); err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
+		noteSent(sentAs, data, secret)
 		return Outcome{Status: Done, Detail: fmt.Sprintf("updated %s in %s (%s)", what, t.name, strings.Join(diff, ", "))}
 	}
 	if mode == apiCheck {
@@ -334,6 +337,7 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	if err != nil {
 		return Outcome{Status: Failed, Detail: err.Error()}
 	}
+	noteSent(sentAs, data, secret)
 	if len(s.Save) > 0 {
 		// Some programs hand a new key over only in the create answer (Mealie's API tokens); others answer with
 		// nothing and list it afterwards (Jellyfin's API keys).

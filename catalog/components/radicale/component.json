@@ -55,6 +55,20 @@
   "settings": {
     "url": "http://{host}:5232/"
   },
+  "account": {
+    "user": "calendar_user",
+    "password": "calendar_password",
+    "method": "reinstall",
+    "rename": true,
+    "user_pattern": "^[A-Za-z0-9._-]+$",
+    "rules": "user names: letters, digits, dots, dashes and underscores",
+    "verify": {
+      "method": "PROPFIND",
+      "path": "/{calendar_user}/",
+      "basic": true
+    },
+    "where": "Radicale has no settings page: HEMB writes its login file. Phones and computers then need the new password in their calendar account."
+  },
   "identify": {
     "probe": "http",
     "path": "/.web/",

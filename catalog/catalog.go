@@ -49,6 +49,7 @@ type Component struct {
 	Check    *Step      `json:"check,omitempty"`   // is it up? (a probe step)
 	Settings Settings   `json:"settings,omitempty"`
 	Login    *Login     `json:"login,omitempty"`    // how HEMB signs in to its API (for one HEMB didn't install, too)
+	Account  *Account   `json:"account,omitempty"`  // the person's login in the program, as the Logins tab shows and changes it
 	Identify *Identify  `json:"identify,omitempty"` // how hemb scan recognizes it on the network
 	Options  []Option   `json:"options,omitempty"`  // choices made when installing it (folders, hardware, accounts)
 	Help     []HelpItem `json:"help,omitempty"`     // how to change things in it, one entry per help topic it answers
@@ -644,6 +645,7 @@ func (cat *Catalog) Validate() []error {
 	errs = append(errs, cat.validateVoice()...)
 	errs = append(errs, cat.validateDevices()...)
 	errs = append(errs, cat.validateTransfer()...)
+	errs = append(errs, cat.validateAccounts()...)
 	for _, c := range cat.List {
 		if c.Name == "" || c.What == "" || c.Category == "" {
 			bad(c, "name, what and category are required")

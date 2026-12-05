@@ -196,6 +196,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
 	mux.HandleFunc("/api/help", s.handleHelp)
+	mux.HandleFunc("/api/logins", s.handleLogins)
+	mux.HandleFunc("/api/logins/reveal", post(s.handleLoginReveal))
+	mux.HandleFunc("/api/logins/change", post(s.handleLoginChange))
 	mux.HandleFunc("/api/account", s.handleAccount) // GET: the page's own login; POST: set, change or turn it off
 	mux.HandleFunc("/api/devices", s.handleDevices) // GET: Home Assistant's list; POST: also listen on the listed networks
 	mux.HandleFunc("/api/devices/add", post(s.handleDeviceAdd))

@@ -47,6 +47,17 @@
   "settings": {
     "url": "http://{host}:8112/"
   },
+  "account": {
+    "password": "web_password",
+    "method": "reinstall",
+    "verify": {
+      "path": "/json",
+      "body": "{\"method\": \"auth.login\", \"params\": [\"{secret:consumer.web_password}\"], \"id\": 1}",
+      "contains": "\"result\": true"
+    },
+    "rules": "Deluge's web page has a password and no user name.",
+    "where": "Deluge's web page: Preferences > Interface > Password"
+  },
   "identify": {
     "probe": "http",
     "path": "/",

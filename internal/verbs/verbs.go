@@ -202,6 +202,23 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			_ = os.Remove(hembOverlay) // log rotation was turned off, or the daemon logs elsewhere
 		}
 		envPath := filepath.Join(dir, ".env")
+		// A secret changed (a new login from the Logins tab, hemb options): every service starts again, not only
+		// those that read it, so a one-off login container sets the new password and the program, which may keep
+		// its settings in memory and write them back, starts with it. A marker file outlasts a power cut between
+		// writing .env and starting, so the next apply still starts everything again.
+		recreate := filepath.Join(dir, ".env.changed")
+		if old, err := os.ReadFile(envPath); err == nil && string(old) != env {
+			if err := atomicfile.Write(recreate, nil, 0o600); err != nil {
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
+		}
+		if _, err := os.Stat(recreate); err == nil {
+			// Stop it first: a program that writes its settings back when it stops (qBittorrent, Deluge) must do that
+			// before the login container writes the new login, not after.
+			stop := append(append([]string(nil), args[:len(args)-3]...), "stop")
+			_, _ = r.Exec(ctx, "docker", stop...)
+			args = append(args, "--force-recreate")
+		}
 		if env != "" {
 			if err := writeIfChanged(envPath, env, 0o600); err != nil {
 				return Outcome{Status: Failed, Detail: err.Error()}
@@ -217,6 +234,7 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			}
 			return Outcome{Status: Failed, Detail: d}
 		}
+		_ = os.Remove(recreate)
 		return Outcome{Status: Done, Detail: "running (" + strings.Join(files, " + ") + ")" + logsNote}
 
 	case "template":

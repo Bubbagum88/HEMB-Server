@@ -59,6 +59,16 @@
   "settings": {
     "note": "No settings page: {data_dir}/mosquitto/config/mosquitto.conf"
   },
+  "account": {
+    "user": "mqtt_user",
+    "password": "mqtt_password",
+    "method": "reinstall",
+    "rename": true,
+    "verify": {
+      "probe": "mqtt"
+    },
+    "where": "Mosquitto has no settings page: HEMB writes its password file"
+  },
   "identify": {
     "probe": "mqtt"
   },
