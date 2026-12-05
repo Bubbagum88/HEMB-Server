@@ -97,6 +97,7 @@
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="primary" id="recheck" type="button">Check everything</button>
       <a class="btn" href="/setup">Change setup</a>
+      <form method="post" action="/signout" style="margin:0"><button type="submit">Sign out</button></form>
     </div>
   </header>
 
@@ -110,6 +111,7 @@
     <button type="button" data-tab="routes">Connections</button>
     <button type="button" data-tab="devices">Devices</button>
     <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
+    <button type="button" data-tab="logins">Logins</button>
     <button type="button" data-tab="activity">Activity</button>
     <button type="button" data-tab="help">Help</button>
   </nav>
@@ -138,6 +140,23 @@
     <div class="applist" id="devList"><div class="empty">Loading…</div></div>
   </section>
   <section id="needs" class="card" hidden><h2>Steps that need you</h2><div id="needList"></div></section>
+  <div id="logins" style="flex-direction:column;gap:20px" hidden>
+    <section class="card" id="hembLogin"><h2>Your HEMB login</h2>
+      <p class="soft" style="margin-top:-6px">The user name and password for this page, so you can sign in from any device on your home network without fetching a link from the server. Tick "Remember this device" when you sign in and it stays signed in for a year.</p>
+      <div id="acctState" class="soft" style="font-size:14px;margin-bottom:10px">Loading…</div>
+      <div class="optform" style="align-items:flex-end">
+        <label style="display:flex;flex-direction:column;gap:4px">User name<input id="acctUser" autocomplete="username" spellcheck="false" size="18"></label>
+        <label style="display:flex;flex-direction:column;gap:4px">New password<input id="acctPw" type="password" autocomplete="new-password" size="18"></label>
+        <label id="acctCurWrap" style="display:flex;flex-direction:column;gap:4px" hidden>Current password<input id="acctCur" type="password" autocomplete="current-password" size="18"></label>
+        <button type="button" class="primary" id="acctSave">Save login</button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        <button type="button" id="acctSignOutAll" hidden>Sign out every other device</button>
+        <button type="button" id="acctOff" hidden>Turn the login off (access key only)</button>
+      </div>
+      <div id="acctMsg" style="font-size:14px;margin-top:8px"></div>
+    </section>
+  </div>
   <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
   <div id="help" class="two" hidden>
     <section class="card"><h2>How do I…</h2>
@@ -158,12 +177,13 @@ const local = (u) => { try { const x = new URL(u); if (["127.0.0.1", "localhost"
 const safeURL = (u) => /^https?:\/\//i.test(u || "") ? esc(local(u)) : "";
 const kinds = { satellite:"Speaker", stt:"Speech to text", tts:"Voice", wake:"Wake word", mqtt:"Messages (MQTT)", music:"Music", "media-library":"Media library",
   recipes:"Recipes", calendar:"Calendar", "system-stats":"System stats", "voice-hub":"Voice assistant", backups:"Backups", "file-sync":"File sync" };
-const TABS = ["overview", "add", "routes", "devices", "needs", "activity", "help"];
+const TABS = ["overview", "add", "routes", "devices", "needs", "logins", "activity", "help"];
 let last = null;
 
 function showTab(id) {
   document.querySelectorAll("nav button").forEach((x) => x.dataset.tab === id ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
   TABS.forEach((t) => $(t).hidden = t !== id);
+  if (id === "logins") loadAccount();
   if (id === "help") loadHelp();
   if (id === "devices") loadDevices(false);
 }
@@ -445,6 +465,31 @@ document.addEventListener("toggle", (ev) => {
   const d = ev.target;
   if (d.matches && d.matches("details.topic")) d.open ? helpOpen.add(d.dataset.topic) : helpOpen.delete(d.dataset.topic);
 }, true);
+
+// Logins tab: the page's own login (signin.go)
+let acct = null;
+async function loadAccount() {
+  try { acct = await api("api/account"); } catch (e) { $("acctState").textContent = "Couldn't load it: " + e.message; return; }
+  $("acctState").innerHTML = acct.set
+    ? "Signed in with <strong>" + esc(acct.user) + "</strong> on " + esc(acct.devices) + " device" + (acct.devices === 1 ? "" : "s") + "." + (acct.changed ? " Password set " + esc(when(acct.changed)) + "." : "")
+    : "No login yet: you came in with the access key. Pick a user name and password, and sign in with them from now on.";
+  if (!$("acctUser").value) $("acctUser").value = acct.user || "";
+  $("acctCurWrap").hidden = !acct.set || acct.via_key;
+  $("acctSignOutAll").hidden = $("acctOff").hidden = !acct.set;
+  $("acctSave").textContent = acct.set ? "Change login" : "Save login";
+}
+async function accountPost(body, done) {
+  $("acctMsg").textContent = "";
+  try { await api("api/account", Object.assign({ current: $("acctCur").value }, body)); $("acctPw").value = $("acctCur").value = ""; $("acctMsg").textContent = done; loadAccount(); }
+  catch (e) { $("acctMsg").textContent = e.message; }
+}
+$("acctSave").addEventListener("click", () => {
+  const pw = $("acctPw").value;
+  if (pw.length < ((acct && acct.min_chars) || 4)) { $("acctMsg").textContent = "The password needs at least " + ((acct && acct.min_chars) || 4) + " characters."; return; }
+  accountPost({ user: $("acctUser").value.trim(), password: pw }, "Saved. Other devices sign in again with the new password.");
+});
+$("acctSignOutAll").addEventListener("click", () => accountPost({ sign_out_others: true }, "Every other device is signed out."));
+$("acctOff").addEventListener("click", () => accountPost({ off: true }, "The login is off. Sign in with the access key (hemb link) from now on."));
 
 function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML = '<div class="warnbox">' + esc(msg) + "</div>"; }
 let fast = null;

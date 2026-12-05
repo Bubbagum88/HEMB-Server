@@ -99,7 +99,7 @@ func TestGuardHeadersAndRemote(t *testing.T) {
 	// a wrong key in the link shows the sign-in page with a note, and sets no cookie
 	s.AllowRemote = false
 	w = do(h, "GET", "/?key=wrong", "192.168.1.2:1", nil, "")
-	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "didn't match") || len(w.Result().Cookies()) != 0 {
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "match. Run hemb link") || len(w.Result().Cookies()) != 0 {
 		t.Errorf("wrong link key: %d %v", w.Code, w.Result().Cookies())
 	}
 	// a server with no key lets nobody in

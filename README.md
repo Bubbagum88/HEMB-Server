@@ -94,6 +94,12 @@ The page can change the machine, so it is locked down:
 - Every page and API call needs the **access key**, made the first time and kept in `web-key` beside the config.
   `hemb serve` prints a sign-in link at startup and `hemb link` prints it again; the link sets a cookie and the key
   leaves the address bar. Delete `web-key` and restart to sign everyone out.
+- Or sign in with a **HEMB login**: a user name and password you set under the page's **Logins** tab (after signing
+  in once with the key) or with `hemb password` on the server. Then any device on the home network opens the plain
+  address and signs in; "Remember this device" keeps it signed in for a year. HEMB keeps only a PBKDF2 hash
+  (`web-login`) and hashed session tokens (`web-sessions`), both mode 0600. Five wrong passwords lock that address out
+  for a minute; changing the password signs every device out. The login is optional, and the key always still works
+  (`hemb password` resets a forgotten password, `--off` turns the login off).
 - Writes must come from the page itself (same origin, JSON only), so another website can't trigger them.
 - `/api/mesh` stays open to the home network without the key: another HEMB asks it during a reinstall, and it holds
   no secrets.

@@ -105,6 +105,8 @@ sudo hemb link                # the sign-in link with the access key
 - [ ] The link opens the dashboard from another device on the LAN (a phone), not only from the laptop.
 - [ ] The dashboard shows the same ✓/✗ as `hemb check`.
 - [ ] Without the link (a private window, plain address), the page asks for the access key.
+- [ ] Logins tab: set a HEMB login. In a private window, the plain address now asks for the user name and password;
+      with "Remember this device" ticked, closing and reopening the browser keeps you signed in.
 - [ ] Stop it (`kill %1`). Part A changed nothing on the laptop except `/usr/local/bin/hemb` and `/etc/hemb/`.
 
 ## Part B: the rebuilt media server (fresh install)

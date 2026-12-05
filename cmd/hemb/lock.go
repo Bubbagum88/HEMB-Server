@@ -19,7 +19,7 @@ func changeOf(cmd string, args []string) string {
 		sub = args[0]
 	}
 	switch cmd {
-	case "setup", "init", "add", "options", "login", "apply", "remove", "migrate", "resume":
+	case "setup", "init", "add", "options", "login", "apply", "remove", "migrate", "resume", "password":
 		return "hemb " + cmd + " in a terminal"
 	case "service":
 		if sub == "install" || sub == "remove" {
