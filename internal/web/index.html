@@ -166,9 +166,10 @@
         <label style="display:flex;flex-direction:column;gap:4px">Password<input id="lgPw" type="password" autocomplete="new-password" size="18"></label>
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lgGen"> Make a strong password for each app instead</label>
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lgTell"> I already changed it in the app: just tell HEMB</label>
+        <label style="display:flex;gap:6px;align-items:center" title="For a lost password or a locked account: the app stops for a moment while HEMB writes the login into it. Apps that can't be reset this way change as usual."><input type="checkbox" id="lgReset"> Reset: the password is lost or the account is locked</label>
         <button type="button" class="primary" id="lgGo">Change logins</button>
       </div>
-      <div class="muted" style="font-size:13px;margin-top:6px">One login for everything: tick every app, type the user name and password once. Apps whose own rules don't allow it are skipped and say why. The apps start again with their new logins, like an install, and the steps show above.</div>
+      <div class="muted" style="font-size:13px;margin-top:6px">One login for everything: tick every app, type the user name and password once. Apps whose own rules don't allow it are skipped and say why. The apps start again with their new logins, like an install, and the steps show above. Locked out of an app? Tick Reset: apps marked "can be reset" are stopped for a moment while HEMB writes the login straight into them; for the rest, each one's own way back in shows beside it.</div>
       <div id="lgMsg" style="font-size:14px;margin-top:8px"></div>
     </section>
   </div>
@@ -515,13 +516,14 @@ async function loadLogins(check) {
   const list = r.logins || [];
   $("loginList").innerHTML = list.length ? list.map((l) => {
     const st = loginState[l.state] || ["n", l.state];
-    const how = { api: "HEMB changes it in the app", reinstall: "HEMB sets it when the app starts", manual: "change it in the app, then tell HEMB" }[l.method] || "";
+    const how = ({ api: "HEMB changes it in the app", reinstall: "HEMB sets it when the app starts", manual: "change it in the app, then tell HEMB" }[l.method] || "") + (l.can_reset ? " · can be reset" : "");
     const user = l.no_user ? "password only" : (l.user || "");
     const rules = [l.fixed_user && "the user name can't change", l.min_password && l.min_password + " characters at least", l.rules].filter(Boolean).join(" · ");
     return '<div class="appr"><input type="checkbox" class="lgPick" value="' + esc(l.id) + '" aria-label="' + esc(l.name) + '"' + (l.method === "manual" ? "" : " checked") + '>' +
       '<span class="sdot ' + st[0] + '" aria-hidden="true"></span><div class="t"><div class="n">' + esc(l.name) + ' <span class="muted" style="font-weight:400">on ' + esc(l.where) + "</span></div>" +
       '<div class="d">' + (user ? "User <strong>" + esc(user) + "</strong> · " : "") + '<span data-pw="' + esc(l.id) + '">' + (l.has_password ? "••••••••" : "no password kept") + "</span> · " + esc(st[1]) + (l.detail && l.state !== "ok" ? ": " + esc(l.detail) : "") + "</div>" +
-      '<div class="d">' + esc(how) + (rules ? " · " + esc(rules) : "") + (l.state === "refused" || l.method === "manual" ? " · In the app: " + esc(l.manual) : "") + "</div></div>" +
+      '<div class="d">' + esc(how) + (rules ? " · " + esc(rules) : "") + (l.state === "refused" || l.method === "manual" ? " · In the app: " + esc(l.manual) : "") + "</div>" +
+      (l.state === "refused" && !l.can_reset && l.method !== "reinstall" && l.recover ? '<div class="d">Getting back in: ' + esc(l.recover) + "</div>" : "") + "</div>" +
       (l.has_password ? '<button type="button" class="small" data-reveal="' + esc(l.id) + '">Show</button>' : "") +
       (safeURL(l.settings) ? '<a href="' + safeURL(l.settings) + '" target="_blank" rel="noopener">Open</a>' : "") + "</div>";
   }).join("") : '<div class="empty">No app in this home has a login HEMB keeps.</div>';
@@ -535,15 +537,16 @@ document.addEventListener("click", async (ev) => {
 });
 $("loginsCheck").addEventListener("click", () => loadLogins(true));
 $("lgGen").addEventListener("change", () => { $("lgPw").disabled = $("lgGen").checked; if ($("lgGen").checked) $("lgTell").checked = false; });
-$("lgTell").addEventListener("change", () => { if ($("lgTell").checked) { $("lgGen").checked = false; $("lgPw").disabled = false; } });
+$("lgTell").addEventListener("change", () => { if ($("lgTell").checked) { $("lgGen").checked = false; $("lgReset").checked = false; $("lgPw").disabled = false; } });
+$("lgReset").addEventListener("change", () => { if ($("lgReset").checked) $("lgTell").checked = false; });
 $("lgGo").addEventListener("click", async () => {
   const ids = [...document.querySelectorAll(".lgPick:checked")].map((x) => x.value);
-  const gen = $("lgGen").checked, tell = $("lgTell").checked, pw = $("lgPw").value;
+  const gen = $("lgGen").checked, tell = $("lgTell").checked, reset = $("lgReset").checked, pw = $("lgPw").value;
   if (!ids.length) { $("lgMsg").textContent = "Tick at least one app."; return; }
   if (!gen && !pw) { $("lgMsg").textContent = "Type a password, or tick \"Make a strong password\"."; return; }
   $("lgMsg").textContent = "Working: the steps show at the top of the page.";
   try {
-    const r = await api("api/logins/change", { ids, user: $("lgUser").value.trim(), password: gen ? "" : pw, generate: gen, tell });
+    const r = await api("api/logins/change", { ids, user: $("lgUser").value.trim(), password: gen ? "" : pw, generate: gen, tell, reset });
     $("lgPw").value = "";
     if (r.mode === "terminal") $("lgMsg").textContent = "Not started: " + (r.why || "run sudo hemb logins set on the server") + ".";
     else if (r.mode === "busy") $("lgMsg").textContent = r.why;

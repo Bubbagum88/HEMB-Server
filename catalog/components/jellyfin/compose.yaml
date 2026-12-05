@@ -1,4 +1,19 @@
 services:
+  # Resets the admin login to the one HEMB keeps, only when HEMB asks for it (docs/login-recovery.md), then exits;
+  # Jellyfin starts after it. It needs no network, and the password reaches it only through .env.
+  jellyfin-login:
+    image: python:3-alpine
+    user: "{puid}:{pgid}"
+    network_mode: none
+    environment:
+      JELLYFIN_ADMIN_USER: "{admin_user}"
+      JELLYFIN_ADMIN_PASSWORD: ${JELLYFIN_ADMIN_PASSWORD}
+      JELLYFIN_LOGIN_RESET: ${JELLYFIN_LOGIN_RESET:-}
+    command: ["python", "/hemb-login.py"]
+    volumes:
+      - {data_dir}/jellyfin/config:/config
+      - {data_dir}/jellyfin/hemb-login.py:/hemb-login.py:ro
+    restart: "no"
   jellyfin:
     image: jellyfin/jellyfin
     user: "{puid}:{pgid}"
@@ -10,4 +25,7 @@ services:
       - {data_dir}/jellyfin/config:/config
       - {data_dir}/jellyfin/cache:/cache
       - {media_dir}:/data/media:ro
+    depends_on:
+      jellyfin-login:
+        condition: service_completed_successfully
     restart: unless-stopped

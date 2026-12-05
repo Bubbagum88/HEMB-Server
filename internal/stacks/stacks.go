@@ -186,7 +186,7 @@ func moved(c catalog.Component, s Service) map[string]int {
 	return out
 }
 
-// images maps the main image of every installable component (the first one in its compose.yaml) to it.
+// images maps the main image of every installable component (programImage, in its compose.yaml) to it.
 // Images used by more than one component (databases, Redis) match none.
 func images(cat *catalog.Catalog) map[string]catalog.Component {
 	m := map[string]catalog.Component{}
@@ -207,8 +207,8 @@ func images(cat *catalog.Catalog) map[string]catalog.Component {
 			if err != nil {
 				break
 			}
-			if imgs := cf.Images(); len(imgs) > 0 { // the first image is the program; the rest are its helpers
-				img := Normalize(imgs[0])
+			if main := programImage(cf, c.ID); main != "" {
+				img := Normalize(main)
 				if prev, ok := m[img]; ok && prev.ID != c.ID {
 					shared[img] = true
 				}
@@ -221,6 +221,20 @@ func images(cat *catalog.Catalog) map[string]catalog.Component {
 		delete(m, img)
 	}
 	return m
+}
+
+// programImage is the program's own image in its compose file: the service named after the component, else the
+// first one with an image. Helpers (a one-off login container, a database) can come before it.
+func programImage(cf catalog.Compose, id string) string {
+	for _, s := range cf.Services {
+		if s.Name == id && s.Image != "" {
+			return s.Image
+		}
+	}
+	if imgs := cf.Images(); len(imgs) > 0 {
+		return imgs[0]
+	}
+	return ""
 }
 
 // Normalize drops the tag, digest and default registry, so ghcr.io/x/y:1.2 and ghcr.io/x/y match, and so do

@@ -88,7 +88,8 @@
         "path": "/config/host/{found.id}"
       }
     ],
-    "where": "Readarr: Settings > General > Authentication (Forms), then the user name and password"
+    "where": "Readarr: Settings > General > Authentication (Forms), then the user name and password",
+    "recover": "HEMB changes Readarr's login with its API key, which never depends on the password, so a lost password is simply set again here. By hand (Readarr's FAQ): stop it, delete the AuthenticationMethod line from config.xml in its config folder, start it, and it asks for a new login."
   },
   "identify": {
     "probe": "http",

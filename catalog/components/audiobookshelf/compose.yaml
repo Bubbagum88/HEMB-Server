@@ -1,4 +1,19 @@
 services:
+  # Resets the login to the one HEMB keeps, only when HEMB asks for it (docs/login-recovery.md), then exits;
+  # Audiobookshelf starts after it. Same image (its own bcrypt and sqlite3), no network; the password comes from .env.
+  audiobookshelf-login:
+    image: ghcr.io/advplyr/audiobookshelf:latest
+    user: "{puid}:{pgid}"
+    network_mode: none
+    environment:
+      ABS_ADMIN_USER: "{admin_user}"
+      ABS_ADMIN_PASSWORD: ${ABS_ADMIN_PASSWORD}
+      ABS_LOGIN_RESET: ${ABS_LOGIN_RESET:-}
+    entrypoint: ["node", "/hemb-login.js"]
+    volumes:
+      - {data_dir}/audiobookshelf/config:/config
+      - {data_dir}/audiobookshelf/hemb-login.js:/hemb-login.js:ro
+    restart: "no"
   audiobookshelf:
     image: ghcr.io/advplyr/audiobookshelf:latest
     user: "{puid}:{pgid}"
@@ -11,4 +26,7 @@ services:
       - {podcasts_dir}:/podcasts
       - {data_dir}/audiobookshelf/config:/config
       - {data_dir}/audiobookshelf/metadata:/metadata
+    depends_on:
+      audiobookshelf-login:
+        condition: service_completed_successfully
     restart: unless-stopped

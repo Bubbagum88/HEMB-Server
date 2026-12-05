@@ -23,6 +23,7 @@ takes it where the app does, and says which apps don't.
 | Show one password | Show | `hemb logins show <app>` |
 | Change one app's login, or set one login for many | tick the apps, type a user name (blank keeps each app's own) and a password, or let HEMB make a strong one for each | `sudo hemb logins set <app...\|all> [--user NAME] [--generate]` |
 | You changed it in the app yourself: give HEMB the new one | tick "I already changed it in the app" | `sudo hemb logins tell <app> [--user NAME]` |
+| The password is lost or the account is locked | tick "Reset" | `sudo hemb logins set <app> --reset` |
 
 A change runs as a job, like an install, and its steps show at the top of the page:
 
@@ -41,9 +42,16 @@ app was set up again over old data (its first run was skipped, so the password H
 links that use the login break too. Two ways out:
 
 - **Change it from HEMB**. For apps HEMB changes through their API, HEMB's own API key does it without the old
-  password (Jellyfin, Audiobookshelf, the *arr apps). For apps that take their login at start, the new one is
-  written before the app starts.
+  password (Jellyfin, Audiobookshelf, the *arr apps); Jellyfin's account is turned on again too, if a lockout
+  turned it off. When the key was deleted in the app, HEMB signs in with the password it keeps instead and makes a
+  new key. For apps that take their login at start, the new one is written before the app starts.
+- **Reset it** when HEMB has neither a working key nor the password (both lost, or the account is locked): HEMB
+  stops the app, a one-off login container writes the login into the app's own user store, and the app starts
+  again (Jellyfin, Audiobookshelf). Apps without a reset change as usual.
 - **Tell HEMB** the login that works now, when you know it.
+
+Every app's own way back in, for when HEMB can't help (and what each one does with passwords):
+[login-recovery.md](login-recovery.md). The Logins tab shows it beside a login that doesn't sign in.
 
 `hemb logins` and the tab's "Check every login" sign in once per app. The five-minute background check doesn't, so
 apps don't fill their logs with sign-ins.
@@ -88,6 +96,10 @@ In `component.json`:
 | `verify` | one sign-in with the kept login: `path`, `method`, `body` (JSON or form fields), `basic` (HTTP basic auth), `header` (the login header's value), `expect`, `contains`, `deny` (a Location that means no: the *arr apps' `loginFailed`), `refuse` (a body that means no: older qBittorrent's `Fails.`), or `probe` (`mqtt`). Left out: the app's `login.session` |
 | `change` | `api` calls, run in order with HEMB's key: `find` (a list and match; later calls use `{found.<field>}`), `get` + `set` (read an object, change fields, send it back to `path`, which can use the object's own `{found.id}`), or `method` + `path` + `body`. `when: rename` runs only when the name changes. `{account.user}` and `{secret:account.password}` are the new login; the options are still the old one |
 | `where` | where to change it by hand |
+| `change[].part` | with `get`: send only this field of the object, with `set` applied to it (Jellyfin's user `Policy`, to turn a locked-out account on again) |
+| `reset` | a secret option (with `env`, not generated or required) asking for an offline reset. The app's compose file has a one-off login container, run before the app with the app's config folder, that does each new request once: it keeps a digest of the last one it did. HEMB sets a new random request and applies; the changed `.env` stops the app first. The container must exit 0 even when it can't reset, so the app still starts |
+| `recover` | the app's own way back in, in words, shown when HEMB's copy doesn't sign in and HEMB can't reset it |
+| `locked` | the HTTP status the app answers when the account is locked or turned off (Jellyfin: 403), so the tab says so |
 
 `go test ./catalog` checks the block (options exist and have the right types, calls are complete, a method's
 needs are met).
@@ -96,15 +108,16 @@ needs are met).
 
 | App | Method | Notes |
 |---|---|---|
-| Jellyfin | api | name and password; the API key changes it even when the old password is lost |
-| Audiobookshelf | api | name and password |
+| Jellyfin | api, reset | name and password; the API key changes it even when the old password is lost, and turns a locked-out account on again |
+| Audiobookshelf | api, reset | name and password |
 | Sonarr, Radarr, Lidarr, Prowlarr, Readarr | api | sets their sign-in page (Forms) with the login; none until one is set |
 | qBittorrent | reinstall | name and password; its own 6-character minimum is only on its settings page |
 | Deluge | reinstall | password only |
 | Mosquitto (container) | reinstall | name and password |
 | Radicale | reinstall | name and password; phones need the new password in their calendar account |
 | NZBGet | reinstall | name and password |
-| Music Assistant, Immich | manual | HEMB checks the login it keeps; change it in the app, then tell HEMB |
+| Music Assistant, Immich | manual | HEMB checks the login it keeps; change it in the app, then tell HEMB. Music Assistant takes 8 characters at least |
 
-Next: Home Assistant users, Immich, Mealie, Nextcloud, PhotoPrism, Duplicati, SABnzbd and the other apps with a
-login of their own.
+Next: Music Assistant and Immich through their APIs, then Home Assistant users, Mealie, Nextcloud, PhotoPrism,
+Duplicati, SABnzbd and the other apps with a login of their own. What each needs is in
+[login-recovery.md](login-recovery.md).

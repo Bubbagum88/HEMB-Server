@@ -235,7 +235,7 @@ func usage(w io.Writer) {
   hemb link            the sign-in link for the web page (it carries the access key)
   hemb password        the user name and password for the web page, so you sign in without a link  [--user NAME] [--off]
   hemb logins          your logins in the apps, each one checked; show <id> prints one;
-                       sudo hemb logins set <id...|all> changes them in the apps [--user NAME] [--generate];
+                       sudo hemb logins set <id...|all> changes them in the apps [--user NAME] [--generate] [--reset];
                        sudo hemb logins tell <id> after you changed one in the app yourself
   hemb catalog         software HEMB knows how to install and connect
   hemb howto [words]   where to change things in your apps: hemb howto change the voice

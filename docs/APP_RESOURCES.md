@@ -46,7 +46,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 
 | App | RAM typical / peak | Machine (upstream) | CPU | Disk at start / grows with | GPU | Profile | Ports | Writes | Reads only |
 |---|---|---|---|---|---|---|---|---|---|
-| Audiobookshelf | 200 MB / 600 MB | – | light | 100 MB / metadata and podcast downloads | none | streaming | 13378 | `{audiobooks_dir}`, `{podcasts_dir}`, config, metadata | – |
+| Audiobookshelf | 200 MB / 600 MB | – | light | 100 MB / metadata and podcast downloads | none | streaming | 13378 | config, `{audiobooks_dir}`, `{podcasts_dir}`, metadata | hemb-login.js |
 | Calibre-Web | 200 MB / 400 MB | – | light | 50 MB / its database (books stay in the Calibre library) | none | normal | 8083 | own state, `{calibre_library}` | – |
 | Echo speech bridge | 400 MB / 700 MB | – | burst | 250 MB / models: 100 MB (Parakeet 110M) or 460 MB (0.6B), 65 MB per Piper voice, 130 MB for Kokoro | none | interactive | 10300 | own state | – |
 | Emby | 500 MB / 2000 MB | – | burst | 300 MB / metadata and cache | recommended | streaming | 8096 | own state | `{media_dir}` |
@@ -54,7 +54,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 | Gerbera | 150 MB / 400 MB | – | burst | 50 MB / its media database | none | streaming | 49152, (host network) | own state | `{media_dir}` |
 | Grocy | 150 MB / 300 MB | – | idle | 50 MB / product images | none | normal | 9283 | own state | – |
 | Immich | 1500 MB / 3000 MB | 4 GB RAM, 2 cores | heavy | 1000 MB / thumbnails and transcodes add 10-20% of the photo library; machine learning models 1-2 GB | optional | normal | 2283 | `{photos_dir}`, postgres, model-cache (with `machine_learning=true`) | – |
-| Jellyfin | 450 MB / 2000 MB | 4 GB RAM | burst | 300 MB / metadata and images (1-5 GB per few thousand titles); transcode cache = largest file x streams | recommended | streaming | 8096, (host network) | config, cache | `{media_dir}` |
+| Jellyfin | 450 MB / 2000 MB | 4 GB RAM | burst | 300 MB / metadata and images (1-5 GB per few thousand titles); transcode cache = largest file x streams | recommended | streaming | 8096, (host network) | config, cache | hemb-login.py, `{media_dir}` |
 | Kavita | 200 MB / 800 MB | – | burst | 100 MB / cover cache | none | normal | 5000 | own state, `{books_dir}` | – |
 | Komga | 500 MB / 1500 MB | – | burst | 200 MB / thumbnails and its database | none | normal | 25600 | own state, `{comics_dir}` | – |
 | Lyrion Music Server | 400 MB / 800 MB | – | light | 200 MB / artwork cache | none | streaming | 9000, 3483, (host network) | own state, playlists | `{music_dir}` |

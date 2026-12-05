@@ -22,7 +22,7 @@ import (
 //
 //	hemb logins                       every app's login, each one checked
 //	hemb logins show <id>             the user name and password HEMB keeps for it
-//	sudo hemb logins set <id...|all>  a new login, changed in the app and kept by HEMB  [--user NAME] [--generate]
+//	sudo hemb logins set <id...|all>  a new login, changed in the app and kept by HEMB  [--user NAME] [--generate] [--reset]
 //	sudo hemb logins tell <id>        you changed it in the app yourself: give HEMB the new one  [--user NAME]
 func cmdLogins(path string, args []string) error {
 	sub := ""
@@ -67,7 +67,14 @@ func loginsList(path string) error {
 	fmt.Println("\nhemb logins show <id> prints a password; sudo hemb logins set <id|all> changes logins.")
 	if bad > 0 {
 		fmt.Printf("%d login(s) HEMB keeps don't sign in any more: someone changed them in the app, or the app was set up again.\n", bad)
-		fmt.Println("If you know the login that works: hemb logins tell <id>. Otherwise: sudo hemb logins set <id> makes a new one (for apps HEMB can change).")
+		fmt.Println("If you know the login that works: hemb logins tell <id>. Otherwise: sudo hemb logins set <id> makes a new one (for apps HEMB can change),")
+		fmt.Println("and sudo hemb logins set <id> --reset writes it into an app whose password is lost or whose account is locked.")
+		for _, l := range list {
+			if l.State == "refused" && !l.CanReset && l.Method != "reinstall" && l.Recover != "" {
+				fmt.Printf("\n%s, getting back in: %s\n", l.Name, l.Recover)
+			}
+		}
+		fmt.Println("Every app's own way back in: docs/login-recovery.md")
 	}
 	return nil
 }
@@ -99,6 +106,10 @@ func loginsSet(path string, args []string, tell bool) error {
 	fs := flag.NewFlagSet("logins "+name, flag.ContinueOnError)
 	user := fs.String("user", "", "the new user name (default: keep each app's own)")
 	generate := fs.Bool("generate", false, "make a new strong password for each app instead of asking for one")
+	reset := false
+	if !tell {
+		fs.BoolVar(&reset, "reset", false, "for a lost password or a locked account: stop the app and write the login into it (apps that can; others change as usual)")
+	}
 	// flags may come before or after the app names: hemb logins set all --user root
 	var ids []string
 	for {
@@ -133,7 +144,7 @@ func loginsSet(path string, args []string, tell bool) error {
 			}
 		}
 	}
-	ch := ops.LoginChange{IDs: ids, User: *user, Generate: *generate && !tell, Tell: tell}
+	ch := ops.LoginChange{IDs: ids, User: *user, Generate: *generate && !tell, Tell: tell, Reset: reset}
 	if !ch.Generate {
 		in := bufio.NewReader(os.Stdin)
 		what := "New password"

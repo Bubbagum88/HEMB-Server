@@ -93,6 +93,8 @@ func (r *Runner) VerifyAccount(ctx context.Context, c catalog.Component, vars ma
 		return Outcome{Status: Failed, Detail: fmt.Sprintf("%s refused the login HEMB keeps (%s)", c.Name, why)}
 	}
 	switch {
+	case a.Locked != 0 && resp.StatusCode == a.Locked:
+		return Outcome{Status: Failed, Detail: fmt.Sprintf("%s's account is locked or turned off (it answered %d), often after too many wrong passwords", c.Name, resp.StatusCode)}
 	case resp.StatusCode == 401 || resp.StatusCode == 403:
 		return refused(fmt.Sprintf("it answered %d", resp.StatusCode))
 	case v.Deny != "" && strings.Contains(resp.Header.Get("Location"), v.Deny):
@@ -191,9 +193,16 @@ func (r *Runner) ChangeAccount(ctx context.Context, c catalog.Component, vars ma
 			for k, x := range call.Set {
 				set[k] = r.fillSecrets(engine.Expand(x, v), v)
 			}
+			v = withFound(v, obj) // the path can name the object's own id: /config/host/{found.id}
+			if call.Part != "" {
+				part, ok := obj[call.Part].(map[string]any)
+				if !ok {
+					return Outcome{Status: Failed, Detail: fmt.Sprintf("%s: %s has no %s", c.Name, call.Get, call.Part)}
+				}
+				obj = part
+			}
 			apply(obj, set)
 			payload = obj
-			v = withFound(v, obj) // the path can name the object's own id: /config/host/{found.id}
 		} else if call.Body != "" {
 			if err := json.Unmarshal([]byte(r.fillSecrets(engine.Expand(call.Body, v), v)), &payload); err != nil {
 				return Outcome{Status: Failed, Detail: c.Name + ": change body: " + err.Error()}
