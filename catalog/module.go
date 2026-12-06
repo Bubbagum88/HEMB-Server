@@ -219,8 +219,9 @@ func (cat *Catalog) BlueprintGaps(c Component) []string {
 		}
 	}
 	// Its links into the hubs belong in its own module: a hub need that only c can meet, written in the hub.
+	// (Another app using it, like Jellyseerr using Jellyfin, keeps that need in its own module: it's the consumer.)
 	for _, h := range cat.List {
-		if h.ID == c.ID {
+		if h.ID == c.ID || h.Tier != "hub" {
 			continue
 		}
 		for _, n := range h.Needs {

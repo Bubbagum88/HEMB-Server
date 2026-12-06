@@ -286,9 +286,7 @@ Gaps:
 - Setup: HEMB doesn't install it; it only connects to one that's running.
 - Integration: used by `music-assistant` (voice-hub/http): connection made by hand.
 - Integration: used by `tandoor` (voice-hub/http): connection made by hand.
-- Module: integrations: its Rooted Echo Dot link (voice-hub/http) is still written in echo-dot's module.
 - Module: integrations: its Music Assistant link (voice-hub/http) is still written in music-assistant's module.
-- Module: integrations: its Tandoor Recipes link (voice-hub/http) is still written in tandoor's module.
 
 Variations:
 - Docker, installed by HEMB: no.
@@ -593,12 +591,8 @@ Gaps:
 - Integration: used by `tunarr` (media-library/jellyfin): connection made by hand.
 - Module: data: which folders hold what (state, database, cache, user).
 - Module: update: its update policy.
-- Module: integrations: its ErsatzTV link (media-library/jellyfin) is still written in ersatztv's module.
 - Module: integrations: its Home Assistant link (media-library/jellyfin) is still written in home-assistant's module.
-- Module: integrations: its Jellyseerr / Seerr link (media-library/jellyfin) is still written in jellyseerr's module.
-- Module: integrations: its Jellystat link (media-library/jellyfin) is still written in jellystat's module.
 - Module: integrations: its Music Assistant link (media-library/jellyfin) is still written in music-assistant's module.
-- Module: integrations: its Tunarr link (media-library/jellyfin) is still written in tunarr's module.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -654,12 +648,8 @@ Gaps:
 - Integration: used by `tunarr` (media-library/plex): connection made by hand.
 - Module: data: which folders hold what (state, database, cache, user).
 - Module: update: its update policy.
-- Module: integrations: its ErsatzTV link (media-library/plex) is still written in ersatztv's module.
 - Module: integrations: its Home Assistant link (media-library/plex) is still written in home-assistant's module.
-- Module: integrations: its Jellyseerr / Seerr link (media-library/plex) is still written in jellyseerr's module.
 - Module: integrations: its Music Assistant link (media-library/plex) is still written in music-assistant's module.
-- Module: integrations: its Tautulli link (media-library/plex) is still written in tautulli's module.
-- Module: integrations: its Tunarr link (media-library/plex) is still written in tunarr's module.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -998,9 +988,7 @@ Gaps:
 - Integration: used by `jellyseerr` (movie-manager/arr): connection made by hand.
 - Module: data: which folders hold what (state, database, cache, user).
 - Module: update: its update policy.
-- Module: integrations: its Bazarr link (movie-manager/arr) is still written in bazarr's module.
 - Module: integrations: its Home Assistant link (movie-manager/arr) is still written in home-assistant's module.
-- Module: integrations: its Jellyseerr / Seerr link (movie-manager/arr) is still written in jellyseerr's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1032,9 +1020,7 @@ Gaps:
 - Integration: used by `jellyseerr` (tv-manager/arr): connection made by hand.
 - Module: data: which folders hold what (state, database, cache, user).
 - Module: update: its update policy.
-- Module: integrations: its Bazarr link (tv-manager/arr) is still written in bazarr's module.
 - Module: integrations: its Home Assistant link (tv-manager/arr) is still written in home-assistant's module.
-- Module: integrations: its Jellyseerr / Seerr link (tv-manager/arr) is still written in jellyseerr's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
