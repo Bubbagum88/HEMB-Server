@@ -2,11 +2,13 @@ package ops
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
@@ -100,4 +102,17 @@ func writeInstalled(cfg config.Config, in Installed) error {
 		return err
 	}
 	return atomicfile.Write(p, append(b, '\n'), 0o644)
+}
+
+// FixedChange says why an option can't take a new value: it's marked change: fixed in the module (it can't change
+// after the first start) and HEMB has installed the app. nil: the change is fine.
+func FixedChange(cfg config.Config, c catalog.Component, option, current, value string) error {
+	o, ok := c.Option(option)
+	if !ok || o.Change != "fixed" || value == current {
+		return nil
+	}
+	if in, ok := ReadInstalled(cfg, c.ID); !ok || in.Removed != nil {
+		return nil
+	}
+	return fmt.Errorf("%s's %s can't change once it has started (%s keeps it as it was first set); to use another value, remove %s, keep or move its data, and add it again", c.Name, o.Label, c.Name, c.ID)
 }

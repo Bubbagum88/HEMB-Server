@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Support is how fully HEMB handles one program, read from its manifest: five areas, each a level from 0 to 3.
+// Support is how fully HEMB handles one program, read from its manifest: eight areas, each a level from 0 to 3.
 // docs/APP_SUPPORT.md is generated from this (go test ./catalog -run TestSupportDoc -update), and the test fails
 // when a manifest changes and the document doesn't, so the tracker can't drift from what the catalog does.
 type Support struct {
@@ -15,9 +15,12 @@ type Support struct {
 	API          Level
 	Removal      Level // Applies false: HEMB didn't install it, so there's nothing of HEMB's to remove
 	Integration  Level
-	Routes       int // connections to other programs, as either side
-	AutoRoutes   int // of those, ones HEMB makes itself
-	ManualRoutes int // ones the person makes by hand, following HEMB's instructions
+	Modify       Level // the module blueprint (docs/APP_MODULE.md): how changes reach the running app
+	Update       Level // how it takes new versions
+	Reinstall    Level // whether installing it again (or on another machine) keeps it as it was
+	Routes       int   // connections to other programs, as either side
+	AutoRoutes   int   // of those, ones HEMB makes itself
+	ManualRoutes int   // ones the person makes by hand, following HEMB's instructions
 }
 
 // Level is one area's score and a few words on why.
@@ -63,7 +66,7 @@ func (cat *Catalog) routes() []route {
 	for _, c := range cat.List {
 		for _, n := range c.Needs {
 			for _, p := range cat.Providers(n.Kind, n.Protocol) {
-				if p.ID != c.ID {
+				if p.ID != c.ID && (n.From == "" || p.ID == n.From) {
 					out = append(out, route{c.ID, p.ID, n})
 				}
 			}
@@ -127,6 +130,7 @@ func (cat *Catalog) Support() map[string]Support {
 		}
 		s.Integration = integrationLevel(s)
 		s.Removal = removalLevel(c, haLinks)
+		s.Modify, s.Update, s.Reinstall = modifyLevel(c), updateLevel(c), reinstallLevel(c)
 		out[c.ID] = s
 	}
 	return out
@@ -257,6 +261,63 @@ func removalLevel(c Component, haLinks int) Level {
 	return Level{1, true, d}
 }
 
+// Modify: 0 nothing HEMB can change, 1 install options that HEMB applies by recreating the app, 2 the options
+// say how each change lands (change) or HEMB changes the login through the API, 3 configure steps keep settings
+// right inside the running app on every apply.
+func modifyLevel(c Component) Level {
+	if !installs(c) {
+		return Level{}
+	}
+	declared := c.Account != nil && len(c.Account.Change) > 0
+	for _, o := range c.Options {
+		declared = declared || o.Change != ""
+	}
+	switch {
+	case len(c.Configure) > 0:
+		return Level{3, true, plural(len(c.Configure), "configure step")}
+	case declared:
+		return Level{2, true, "how changes land"}
+	case len(c.Options) > 0:
+		return Level{1, true, "options re-applied"}
+	}
+	return Level{0, true, "nothing to change"}
+}
+
+// Update: 0 no update policy, 1 a policy, 2 a policy and what to do first (backup, stop) or a manual policy with
+// its release notes, 3 that and its data described, so a backup before the update knows what to keep.
+func updateLevel(c Component) Level {
+	if !installs(c) {
+		return Level{}
+	}
+	u := c.Update
+	switch {
+	case u == nil:
+		return Level{0, true, "no policy"}
+	case u.Before == "" && !(u.Policy == "manual" && u.Notes != ""):
+		return Level{1, true, u.Policy}
+	case len(c.Data) == 0:
+		return Level{2, true, u.Policy}
+	}
+	return Level{3, true, u.Policy + ", data known"}
+}
+
+// Reinstall: 1 a first-run call would run twice, 2 safe to run again but its data isn't described (so it can't
+// be moved or restored), 3 safe to run again and its data described.
+func reinstallLevel(c Component) Level {
+	if !installs(c) {
+		return Level{}
+	}
+	for _, s := range c.Install {
+		if s.Verb == "http" && s.Method != "" && s.Method != "GET" && s.Unless == nil && s.Already == 0 && s.When == "" {
+			return Level{1, true, "a first-run call runs twice"}
+		}
+	}
+	if len(c.Data) == 0 {
+		return Level{2, true, "data not described"}
+	}
+	return Level{3, true, "data known"}
+}
+
 // Integration: 0 no connections, 1 connections exist but the person makes them, 2 HEMB makes some, 3 HEMB
 // makes all of them.
 func integrationLevel(s Support) Level {
@@ -283,8 +344,13 @@ func plural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
+// levels are the areas in the order the tracker shows them.
+func (s Support) levels() []Level {
+	return []Level{s.Setup, s.Settings, s.API, s.Removal, s.Integration, s.Modify, s.Update, s.Reinstall}
+}
+
 func (s Support) score() (got, max int) {
-	for _, l := range []Level{s.Setup, s.Settings, s.API, s.Removal, s.Integration} {
+	for _, l := range s.levels() {
 		if l.Applies {
 			got += l.N
 			max += SupportMax
@@ -301,7 +367,7 @@ func (cat *Catalog) SupportMarkdown() string {
 	p := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
 
 	installed, auto, manual, routes := 0, 0, 0, 0
-	areas := []string{"Setup", "Settings", "API", "Removal", "Integration"}
+	areas := []string{"Setup", "Settings", "API", "Removal", "Integration", "Modify", "Update", "Reinstall"}
 	counts := map[string]*[SupportMax + 1]int{}
 	for _, a := range areas {
 		counts[a] = &[SupportMax + 1]int{}
@@ -311,7 +377,7 @@ func (cat *Catalog) SupportMarkdown() string {
 		if installs(c) {
 			installed++
 		}
-		for i, l := range []Level{s.Setup, s.Settings, s.API, s.Removal, s.Integration} {
+		for i, l := range s.levels() {
 			if l.Applies {
 				counts[areas[i]][l.N]++
 			}
@@ -362,12 +428,15 @@ func (cat *Catalog) SupportMarkdown() string {
 			p(" None in the catalog yet.\n")
 			continue
 		}
-		p("\n\n| Program | Category | Setup | Settings | API | Removal | Integration | Score |\n|---|---|---|---|---|---|---|---|\n")
+		p("\n\n| Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, c := range rows {
 			s := sup[c.ID]
 			got, max := s.score()
-			p("| %s (`%s`) | %s | %s | %s | %s | %s | %s | %d/%d |\n", c.Name, c.ID, c.Category,
-				s.Setup.cell(), s.Settings.cell(), s.API.cell(), s.Removal.cell(), s.Integration.cell(), got, max)
+			p("| %s (`%s`) | %s |", c.Name, c.ID, c.Category)
+			for _, l := range s.levels() {
+				p(" %s |", l.cell())
+			}
+			p(" %d/%d |\n", got, max)
 		}
 	}
 
@@ -489,6 +558,9 @@ func (cat *Catalog) gaps(c Component, s Support) []string {
 			what = "no link steps written"
 		}
 		out = append(out, fmt.Sprintf("Integration: %s `%s` (%s/%s): %s.", dir, other, r.need.Kind, r.need.Protocol, what))
+	}
+	for _, g := range cat.BlueprintGaps(c) {
+		out = append(out, "Module: "+g+".")
 	}
 	return out
 }

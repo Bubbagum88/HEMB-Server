@@ -1,6 +1,7 @@
 # The app module blueprint
 
-Design for review, not built yet. Written 2026-12-06 in answer to isaac: "a standard blueprint where there are
+Design approved by isaac 2026-12-06; the schema, the blueprint test, the tracker areas, `change: fixed` and
+`remove` steps are built (see Build order). Written 2026-12-06 in answer to isaac: "a standard blueprint where there are
 modules for each app and how it is configured, set up, modified, reinstalled, removed, and integrated in other
 systems like HA."
 
@@ -54,6 +55,10 @@ Each option gets an optional `change`:
 | `restart` | `compose restart` (the files didn't change, the `.env` did) | logins with `account.method: reinstall` |
 | `steps` | run the module's `configure` steps that use the option; no restart | a library path Jellyfin keeps in its database |
 | `fixed` | refuse: "can't change after the first start", with what to do instead (reinstall, move data) | Immich's upload folder, a database's folder |
+
+Built: `fixed` (`hemb options` and the Help tab refuse a new value once HEMB has installed the app). `recreate`,
+`restart` and `steps` are recorded for the tracker; apply already re-runs every step and Compose recreates a
+container whose files or `.env` changed, so they behave the same today.
 
 Settings HEMB keeps inside the running app (Jellyfin's libraries, an *arr app's root folder) are `api-ensure`
 steps at the end of `install` today. The blueprint names them: they move to a `configure` list, which runs on every
@@ -179,12 +184,15 @@ Small PRs, each one keeping every existing manifest valid. The shared files that
 (`internal/ha/hatest/hatest.go`, `docs/APP_SUPPORT.md`, the catalog loader) are touched by as few of them as
 possible, and each is brought up to date with `main` before it's called ready.
 
-1. **This document** (review).
-2. **Schema**: `integrations`, `configure`, option `change`, `data`, `update`, `remove` in the catalog loader, with
+1. **This document** (review). Done.
+2. **Schema** (done): `integrations`, `configure`, option `change`, `data`, `update`, `remove` in the catalog loader, with
    validation and `integrations` turned into hub needs at load. No manifest changes yet. Includes the blueprint
    test with every app on the allow-list.
-3. **Tracker**: the three new areas and the per-hub breakdown.
-4. **Engine**: apply runs `configure` after `install`, and `hemb options` uses `change` (restart, steps, fixed).
+3. **Tracker** (done): the three new areas, and "Module:" gaps per program. The per-hub breakdown comes with the
+   first apps whose links move.
+4. **Engine** (done): `configure` is folded in after `install` when the catalog loads, `hemb options` and the Help
+   tab refuse a `fixed` option's change, and `hemb remove` runs the module's `remove` steps before the containers
+   go down.
 5. **First app, end to end: Jellyfin** (the center of the media preset, and not one the voice thread is
    rebuilding right now): its HA and Music Assistant links move into its module, `configure`, `data`, `update`,
    off the allow-list.
