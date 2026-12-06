@@ -1,0 +1,114 @@
+package verbs
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/Bubbagum88/hemb-server/catalog"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
+)
+
+// A Home Assistant restored from a backup made elsewhere still points Music Assistant at the old add-on. The new
+// server is another one, so the entry can't follow it: HEMB adds a new entry, signing in to Music Assistant
+// itself for HA's sign-in page, and removes the broken one.
+func TestHAIntegrationReplacesBrokenEntry(t *testing.T) {
+	ma := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if r.URL.Path == "/auth/login" && b["username"] == "admin" && b["password"] == "pw" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "ma-session"})
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer ma.Close()
+	var calls []string
+	removed := false
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		switch {
+		case r.URL.Path == "/api/config/config_entries/entry":
+			if removed {
+				reply([]any{})
+				return
+			}
+			reply([]map[string]any{{"entry_id": "old", "domain": "music_assistant", "title": "Music Assistant", "state": "setup_retry",
+				"reason": "Failed to connect to music assistant server http://d5369777-music-assistant:8094", "supports_reconfigure": true}})
+		case r.Method == "POST" && r.URL.Path == "/api/config/config_entries/flow" && body["entry_id"] == "old":
+			reply(map[string]any{"type": "form", "flow_id": "rc", "data_schema": []map[string]any{{"name": "url", "required": true}}})
+		case r.URL.Path == "/api/config/config_entries/flow/rc" && r.Method == "POST":
+			reply(map[string]any{"type": "abort", "reason": "unique_id_mismatch"})
+		case r.Method == "POST" && r.URL.Path == "/api/config/config_entries/flow":
+			reply(map[string]any{"type": "form", "flow_id": "new", "data_schema": []map[string]any{{"name": "url", "required": true}}})
+		case r.Method == "POST" && r.URL.Path == "/api/config/config_entries/flow/new" && body["url"] != nil:
+			reply(map[string]any{"type": "external", "flow_id": "new"})
+		case r.Method == "POST" && r.URL.Path == "/api/config/config_entries/flow/new" && body["code"] == "ma-session":
+			reply(map[string]any{"type": "external_done", "flow_id": "new"})
+		case r.Method == "GET" && r.URL.Path == "/api/config/config_entries/flow/new":
+			reply(map[string]any{"type": "create_entry", "title": "Music Assistant"})
+		case r.Method == "DELETE" && r.URL.Path == "/api/config/config_entries/entry/old":
+			removed = true
+			reply(map[string]any{"require_restart": false})
+		default:
+			reply(map[string]any{"type": "abort", "reason": "unexpected " + r.Method + " " + r.URL.Path})
+		}
+	}))
+	defer haSrv.Close()
+	u, _ := url.Parse(ma.URL)
+	host, port, _ := net.SplitHostPort(u.Host)
+	vars := map[string]string{"provider.host": host, "provider.port": port, "ha_url": haSrv.URL,
+		"provider.login.session.path": "/auth/login", "provider.login.session.token": "token",
+		"provider.login.session.body":                      `{"username": "{admin_user}", "password": "{secret:consumer.admin_password}"}`,
+		"provider.opt.admin_user":                          "admin",
+		engine.SecretKey("secret:provider.admin_password"): "pw",
+	}
+	s := catalog.Step{Verb: "ha-integration", Domain: "music_assistant",
+		Data: map[string]string{"url": "http://{provider.host}:{provider.port}", ha.ExternalCode: "sign in"}}
+	o := (&Runner{HA: ha.New(haSrv.URL, "tok")}).Run(context.Background(), catalog.Component{}, s, vars)
+	if o.Status != Done || !removed || !strings.Contains(o.Detail, "removed the old entry") {
+		t.Fatalf("%+v removed=%v calls %v", o, removed, calls)
+	}
+}
+
+// A broken entry the program's new address belongs to (the same server, moved) is reconfigured in place.
+func TestHAIntegrationReconfiguresInPlace(t *testing.T) {
+	var calls []string
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		switch {
+		case r.URL.Path == "/api/config/config_entries/entry":
+			reply([]map[string]any{{"entry_id": "old", "domain": "jellyfin", "title": "hemb-media", "state": "setup_retry", "supports_reconfigure": true}})
+		case r.Method == "POST" && r.URL.Path == "/api/config/config_entries/flow" && body["entry_id"] == "old":
+			reply(map[string]any{"type": "form", "flow_id": "rc", "data_schema": []map[string]any{{"name": "url", "required": true}}})
+		case r.URL.Path == "/api/config/config_entries/flow/rc":
+			reply(map[string]any{"type": "abort", "reason": "reconfigure_successful"})
+		default:
+			reply(map[string]any{"type": "abort", "reason": "unexpected"})
+		}
+	}))
+	defer haSrv.Close()
+	s := catalog.Step{Verb: "ha-integration", Domain: "jellyfin", Data: map[string]string{"url": "http://{provider.host}:8096"}}
+	vars := map[string]string{"provider.host": "10.0.0.5", "ha_url": haSrv.URL}
+	o := (&Runner{HA: ha.New(haSrv.URL, "tok")}).Run(context.Background(), catalog.Component{}, s, vars)
+	if o.Status != Done || !strings.Contains(o.Detail, "new address") {
+		t.Fatalf("%+v calls %v", o, calls)
+	}
+	for _, c := range calls {
+		if strings.HasPrefix(c, "DELETE") {
+			t.Fatalf("nothing should be removed: %v", calls)
+		}
+	}
+}

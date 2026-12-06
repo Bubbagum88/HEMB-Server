@@ -75,7 +75,15 @@ type Entry struct {
 	Domain  string `json:"domain"`
 	Title   string `json:"title"`
 	State   string `json:"state"`
+	// Reason is why Home Assistant couldn't set it up ("Failed to connect to ..."), when it couldn't.
+	Reason string `json:"reason"`
+	// SupportsReconfigure: the integration can be pointed at a new address in place (its Reconfigure menu item).
+	SupportsReconfigure bool `json:"supports_reconfigure"`
 }
+
+// Broken says Home Assistant has the entry but can't set it up: the program it points at doesn't answer
+// (setup_retry: HA keeps trying) or refused it (setup_error). A disabled entry isn't broken.
+func (e Entry) Broken() bool { return e.State == "setup_retry" || e.State == "setup_error" }
 
 // Entries lists the integrations set up in HA (only one domain if domain isn't empty).
 func (c *Client) Entries(ctx context.Context, domain string) ([]Entry, error) {
@@ -162,6 +170,21 @@ func fillForm(schema []formField, data map[string]any) (fields map[string]any, m
 	return fields, ""
 }
 
+const alreadySetUp = "already set up in Home Assistant"
+
+// ExternalCode is the data key for what HEMB answers an external sign-in step with. Some setups send the person
+// to the program's own sign-in page, which hands Home Assistant a token as "code" (Music Assistant). When HEMB
+// has the program's login it signs in itself and gives Home Assistant that token, the same way the page would.
+const ExternalCode = "_code"
+
+// ErrOtherServer means a reconfigure found another instance of the program at the new address (Home Assistant
+// aborted with unique_id_mismatch): the entry can't follow it, a new entry is needed.
+type ErrOtherServer struct{ Domain string }
+
+func (e ErrOtherServer) Error() string {
+	return fmt.Sprintf("the %s at the new address is another server than the one Home Assistant had", e.Domain)
+}
+
 // ErrNeedsPerson means HA wants something HEMB can't fill in (a login, a choice, a device button):
 // the step becomes a manual one with a link to HA's integrations page.
 type ErrNeedsPerson struct{ Why string }
@@ -178,6 +201,29 @@ func (c *Client) AddIntegration(ctx context.Context, domain string, data map[str
 	return c.drive(ctx, r, domain, data, true)
 }
 
+// Reconfigure points an existing entry at the data given, through the integration's own reconfigure flow (the
+// entry's Reconfigure menu item), so its devices, entities and their names stay as they are. ErrOtherServer
+// means the program at that address isn't the one the entry was made for.
+func (c *Client) Reconfigure(ctx context.Context, entryID, domain string, data map[string]any) (string, error) {
+	var r flowResult
+	if err := c.do(ctx, "POST", "/api/config/config_entries/flow",
+		map[string]any{"handler": domain, "show_advanced_options": false, "entry_id": entryID}, &r); err != nil {
+		return "", err
+	}
+	msg, err := c.drive(ctx, r, domain, data, true)
+	if err == nil && msg == alreadySetUp {
+		// Home Assistant has a flow going for the server at the new address (its discovery card for it):
+		// that server isn't the one this entry was made for, or HA wouldn't be offering it as new.
+		return "", ErrOtherServer{domain}
+	}
+	return msg, err
+}
+
+// RemoveEntry deletes an integration entry from Home Assistant (its devices and entities go with it).
+func (c *Client) RemoveEntry(ctx context.Context, entryID string) error {
+	return c.do(ctx, "DELETE", "/api/config/config_entries/entry/"+entryID, nil, nil)
+}
+
 // drive answers a flow's steps from data until HA makes the entry or asks for something HEMB can't fill in.
 // abortOnStop removes a flow HEMB started when it stops; a flow HA started itself (a discovered device) is left
 // in place instead, so its card stays on HA's integrations page for the person to finish.
@@ -192,8 +238,13 @@ func (c *Client) drive(ctx context.Context, r flowResult, domain string, data ma
 		case "create_entry":
 			return fmt.Sprintf("added %q to Home Assistant", r.Title), nil
 		case "abort":
-			if r.Reason == "already_configured" || r.Reason == "already_in_progress" || r.Reason == "single_instance_allowed" {
-				return "already set up in Home Assistant", nil
+			switch r.Reason {
+			case "already_configured", "already_in_progress", "single_instance_allowed":
+				return alreadySetUp, nil
+			case "reconfigure_successful":
+				return "pointed Home Assistant's entry at the new address", nil
+			case "unique_id_mismatch":
+				return "", ErrOtherServer{domain}
 			}
 			return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant stopped the %s setup: %s", domain, r.Reason)}
 		case "menu":
@@ -227,6 +278,27 @@ func (c *Client) drive(ctx context.Context, r flowResult, domain string, data ma
 			if r.Type == "form" && len(r.Errors) > 0 {
 				stop(r.FlowID)
 				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant couldn't connect: %v", r.Errors)}
+			}
+		case "external":
+			// a sign-in page of the program's own: HEMB answers it with a token when it could sign in itself
+			code, _ := data[ExternalCode].(string)
+			if code == "" {
+				stop(r.FlowID)
+				return "", ErrNeedsPerson{fmt.Sprintf("Home Assistant's %s setup asks you to sign in to the program", domain)}
+			}
+			id := r.FlowID
+			r = flowResult{}
+			if err := c.do(ctx, "POST", "/api/config/config_entries/flow/"+id, map[string]any{"code": code}, &r); err != nil {
+				stop(id)
+				return "", err
+			}
+			if r.Type == "external_done" {
+				// what the page does next: ask the flow for its next step
+				r = flowResult{}
+				if err := c.do(ctx, "GET", "/api/config/config_entries/flow/"+id, nil, &r); err != nil {
+					stop(id)
+					return "", err
+				}
 			}
 		default:
 			stop(r.FlowID)

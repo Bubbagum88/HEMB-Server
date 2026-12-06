@@ -7,7 +7,7 @@ still open. HEMB itself is developed separately; this page is for keeping the cu
 
 ```
 Echo Dot (rooted, ESPHome satellite)
-   │ ESPHome API (6053)
+   │ ESPHome API (26053 on the rooted Echo's firmware; its own web page is on 28931)
    ▼
 Home Assistant OS ── VM "haos" in libvirt on the N5050 laptop (Arch), NAT address 192.168.122.93
    │ Wyoming (TCP 10300)                    │ conversation agent
@@ -82,6 +82,8 @@ Actions: `tts.clear_cache`), or HA keeps playing the old recordings.
 | Voice had a lisp ("herro") | the lisp option was on | removed; installer forces normal settings |
 | `install: cannot create ... File exists` | old service file in place | installer v37 removes it first |
 | "I can't play that" when asking for music | no music source or player provider in HA | install Music Assistant and add a music library (below) |
+| Replies took 20 s to 3 min after the move to Proxmox (logs: `-> 21.5 s` for speech-to-text, `starts after 176 s` for a voice) | the `hemb-voice` container (Home Assistant + echo-stt) had 960 MB, so both were pushed into swap on pve2's 5400 rpm laptop disk; installing another app pushed them out again | container raised to 1536 MB with **swap 0** (`pct set 103 -memory 1536 -swap 0`), zram swap on pve2 for the other guests; HEMB now sizes guests holding voice apps with no swap (2026-12-06) |
+| Music Assistant "Failed to connect to ... d5369777-music-assistant:8094" | Home Assistant restored from the HAOS backup still pointed at the old add-on, which a container setup doesn't have | `hemb add music-assistant --on <guest>` and apply: HEMB installs it, adds it to HA (signing in to Music Assistant itself) and removes the dead entry (2026-12-06) |
 
 ## What the assistant can do beyond the house
 

@@ -74,7 +74,7 @@ func TestRecordKeepsThePipelineAndConnectsProgramsWhereTheyRun(t *testing.T) {
 	cfg.Components = []config.Instance{{ID: "wyoming-whisper", Install: true}}
 	did := Record(&cfg, cat, inv, p, []Program{
 		{Component: "echo-stt", Host: "192.168.1.222", Port: 10301, Kind: "stt", Roles: []string{"stt", "tts"}},
-		{Component: "echo-dot", Host: "192.168.1.50", Port: 6053, Kind: "satellite"},
+		{Component: "echo-dot", Host: "192.168.1.50", Port: 26053, Kind: "satellite"},
 	})
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)

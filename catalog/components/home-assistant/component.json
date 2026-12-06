@@ -25,7 +25,7 @@
     },
     {
       "verb": "manual",
-      "url": "http://{host}:8123/",
+      "url": "http://{host}:{port}/",
       "text": "Open Home Assistant and make your account (its first-run page asks for a name, login and password: that account is yours). Then, so HEMB can add the integrations itself: your profile (bottom left) > Security > Long-lived access tokens > Create token, name it HEMB, and paste it on HEMB's setup page at the Smart home step (or save it in ha-token beside hemb.json). Run apply again after."
     }
   ],
@@ -169,7 +169,8 @@
           "verb": "ha-integration",
           "domain": "music_assistant",
           "data": {
-            "url": "http://{provider.host}:{provider.port}"
+            "url": "http://{provider.host}:{provider.port}",
+            "_code": "HEMB signs in to Music Assistant with its admin login for Home Assistant's sign-in page"
           },
           "text": "In Home Assistant, add the Music Assistant integration with URL http://{provider.host}:{provider.port}. When it opens Music Assistant's sign-in page, sign in as {provider.opt.admin_user} with the password HEMB keeps in secrets/music-assistant.admin_password beside hemb.json (or your own Music Assistant account)."
         },
@@ -590,7 +591,7 @@
     "path": "/api/"
   },
   "settings": {
-    "url": "http://{host}:8123/config/dashboard"
+    "url": "http://{host}:{port}/config/dashboard"
   },
   "identify": {
     "probe": "http",
@@ -698,14 +699,14 @@
     }
   ],
   "requires": {
-    "ram_mb": 350,
+    "ram_mb": 450,
     "docker": true,
-    "ram_peak_mb": 700,
+    "ram_peak_mb": 800,
     "cpu": "light",
     "disk_mb": 1500,
     "grows": "history database and backups",
     "gpu": "none",
-    "source": "estimate: Home Assistant Container idle with a few integrations"
+    "source": "measured 2026-12-06: Home Assistant Container 2026.11 with Assist, ESPHome, Wyoming, Anthropic, Jellyfin, CalDAV and Glances: 446 MB anonymous, 773 MB peak with its file cache"
   },
   "guest": {
     "important": true

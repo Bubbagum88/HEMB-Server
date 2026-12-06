@@ -47,7 +47,7 @@ func TestVoiceAdopt(t *testing.T) {
 		"",                  // keep the preferred pipeline (Awexa)
 		"192.168.1.5",       // a different speech service: refused, asked again
 		"192.168.1.222",     // the bridge
-		"192.168.1.50:6053", // the Echo
+		"192.168.1.50:26053", // the Echo (a rooted Echo serves the ESPHome API on 26053)
 		"y",                 // adopt
 	}, "\n") + "\n"
 	if err := voiceAdopt(bufio.NewReader(strings.NewReader(input)), path, cfg, cat, name, identify); err != nil {

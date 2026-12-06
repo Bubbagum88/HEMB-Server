@@ -416,11 +416,32 @@ func cmdCheck(path string, args []string) error {
 			fmt.Printf("  • %s: %s\n      %s\n", l.ID, l.Why, l.Fix)
 		}
 	}
+	if len(rep.HABroken) > 0 {
+		fmt.Println("\nHome Assistant integrations that don't work (hemb apply points the ones HEMB links at the program again):")
+		for _, e := range rep.HABroken {
+			why := e.Reason
+			if why == "" {
+				why = e.State
+			}
+			fmt.Printf("  ✗ %s (%s): %s\n", e.Title, e.Domain, why)
+			bad++
+		}
+	}
 	for _, w := range rep.Warnings {
 		fmt.Println("\nwarning:", w)
 	}
 	if bad > 0 {
 		return fmt.Errorf("%d problem(s)", bad)
+	}
+	optional := 0
+	for _, rt := range rep.Routes {
+		if !rt.OK {
+			optional++
+		}
+	}
+	if optional > 0 {
+		fmt.Printf("\nEverything needed is connected; %d optional connection(s) above still need you.\n", optional)
+		return nil
 	}
 	fmt.Println("\nEverything is connected.")
 	return nil

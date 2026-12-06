@@ -92,6 +92,13 @@ func TestPlanTightPacking(t *testing.T) {
 		if g.Blocked() {
 			t.Errorf("%s blocked: %s", g.Name, dump(p))
 		}
+		if g.Name == "hemb-voice" {
+			// voice never waits on swap: its peak stays in RAM (whisper 400 + 200 peak + 160, rounded to 64)
+			if g.SwapMB != 0 || g.RAMMB != 768 || !hasText(g.Why, "no swap: whisper") {
+				t.Errorf("%s: swap %d ram %d why %v", g.Name, g.SwapMB, g.RAMMB, g.Why)
+			}
+			continue
+		}
 		if g.SwapMB != tightSwap || g.RAMMB%tightRoundMB != 0 || !hasText(g.Why, "tight packing") {
 			t.Errorf("%s: swap %d ram %d why %v", g.Name, g.SwapMB, g.RAMMB, g.Why)
 		}

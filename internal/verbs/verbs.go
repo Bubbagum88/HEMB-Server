@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -324,7 +325,7 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 	case "ha-integration":
 		haPage := x("{ha_url}/config/integrations/dashboard/add?domain=" + s.Domain)
 		manual := func(why string) Outcome {
-			text := s.Text
+			text := x(s.Text)
 			if text == "" {
 				text = fmt.Sprintf("In Home Assistant, add the %s integration.", s.Domain)
 				if len(s.Data) > 0 {
@@ -333,6 +334,9 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 						if k == ha.MenuChoice {
 							kv = append(kv, "choose "+v)
 							continue
+						}
+						if k == ha.ExternalCode {
+							continue // the program's own sign-in page: Home Assistant opens it during the setup
 						}
 						// a secret is never written into instructions: say where HEMB keeps it instead
 						kv = append(kv, k+": "+secretRef.ReplaceAllStringFunc(x(v), secretHint(vars)))
@@ -350,6 +354,13 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		}
 		data := map[string]any{}
 		for k, v := range s.Data {
+			if k == ha.ExternalCode {
+				// HEMB signs in to the program, when it has its login, and answers the sign-in page with that
+				if code, ok := r.providerToken(ctx, c, vars); ok {
+					data[k] = code
+				}
+				continue
+			}
 			if missing := missingIn(x(v), vars); len(missing) > 0 {
 				// A key HEMB was never given (an agent's API key the person typed into Home Assistant before
 				// HEMB) isn't needed when Home Assistant already has the integration set up.
@@ -372,12 +383,45 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 				return Outcome{Status: Done, Detail: detail}
 			}
 		}
+		// An entry that no longer works (the program moved: a new machine, another port, a Home Assistant
+		// restored from a backup made elsewhere) is pointed at the program's address instead of left broken.
+		entries, err := r.HA.Entries(ctx, s.Domain)
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		broken := brokenOnly(entries)
+		for _, e := range broken {
+			if !e.SupportsReconfigure {
+				continue
+			}
+			msg, err := r.HA.Reconfigure(ctx, e.EntryID, s.Domain, data)
+			if err == nil {
+				return Outcome{Status: Done, Detail: fmt.Sprintf("%s: %s (it was failing: %s)", e.Title, msg, reasonOf(e))}
+			}
+			if _, other := err.(ha.ErrOtherServer); !other {
+				if _, ok := err.(ha.ErrNeedsPerson); ok {
+					return manual(fmt.Sprintf("Home Assistant's %s entry %q doesn't work (%s), and pointing it at the new address needs you: %v", s.Domain, e.Title, reasonOf(e), err))
+				}
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
+		}
 		msg, err := r.HA.AddIntegration(ctx, s.Domain, data)
 		if err != nil {
 			if _, ok := err.(ha.ErrNeedsPerson); ok {
 				return manual(err.Error())
 			}
 			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		if len(broken) > 0 && len(broken) == len(entries) && strings.HasPrefix(msg, "added") {
+			// The only entry Home Assistant had was broken, it couldn't follow the program (another server, or
+			// no reconfigure), and the new one works: the old one is only an error on HA's integrations page.
+			for _, e := range broken {
+				if err := r.HA.RemoveEntry(ctx, e.EntryID); err != nil {
+					msg += fmt.Sprintf("; the old entry %q (%s) is still there: %v", e.Title, reasonOf(e), err)
+					continue
+				}
+				msg += fmt.Sprintf("; removed the old entry %q, which pointed at a server that's gone (%s)", e.Title, reasonOf(e))
+			}
 		}
 		return Outcome{Status: Done, Detail: msg}
 
@@ -626,3 +670,49 @@ func isPassing(out string) bool {
 	}
 	return false
 }
+
+// brokenOnly are the entries Home Assistant has but can't set up (ha.Entry.Broken).
+func brokenOnly(entries []ha.Entry) []ha.Entry {
+	var out []ha.Entry
+	for _, e := range entries {
+		if e.Broken() {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func reasonOf(e ha.Entry) string {
+	if e.Reason != "" {
+		return e.Reason
+	}
+	return e.State
+}
+
+// providerToken signs in to a link's provider with the login HEMB keeps for it (a saved API key, or else its
+// user and password through login.session) and returns the token, for a Home Assistant setup that would send
+// the person to that program's sign-in page.
+func (r *Runner) providerToken(ctx context.Context, c catalog.Component, vars map[string]string) (string, bool) {
+	if key, ok := vars[engine.SecretKey("provider.login.key")]; ok && key != "" {
+		return key, true
+	}
+	// The provider's sign-in body is written from its own side ({admin_user}, {secret:consumer.admin_password}):
+	// seen from the consumer, those are its provider.opt.* values and provider secrets.
+	own := make(map[string]string, len(vars))
+	for k, v := range vars {
+		own[k] = v
+	}
+	body := strings.ReplaceAll(vars["provider.login.session.body"], "{secret:consumer.", "{secret:provider.")
+	own["provider.login.session.body"] = ownOption.ReplaceAllStringFunc(body, func(ref string) string {
+		if v, ok := vars["provider.opt."+ref[1:len(ref)-1]]; ok {
+			return v
+		}
+		return ref
+	})
+	t, _ := r.apiTarget(ctx, c, catalog.Step{On: "provider"}, own, true)
+	token, _, ok := r.session(ctx, t, "provider.", own)
+	return token, ok
+}
+
+// ownOption is a plain option placeholder ({admin_user}) in a program's own template.
+var ownOption = regexp.MustCompile(`\{[a-z_][a-z0-9_]*\}`)

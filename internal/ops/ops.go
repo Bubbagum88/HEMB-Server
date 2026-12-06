@@ -13,6 +13,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
@@ -210,6 +211,9 @@ type Report struct {
 	Recovery *Recovery `json:"recovery,omitempty"`
 	Warnings []string  `json:"warnings"`
 	Unknown  []string  `json:"unknown"`
+	// HABroken are Home Assistant's integrations that it has but can't set up (they point at a program that's
+	// gone or moved), whether HEMB made them or not: hemb apply repairs the ones HEMB links.
+	HABroken []ha.Entry `json:"ha_broken,omitempty"`
 }
 
 // Check tests every component and route (in parallel; a slow machine doesn't hold up the rest).
@@ -253,6 +257,19 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 		defer wg.Done()
 		rep.Host = hostChecks(ctx, p)
 	}()
+	if r.HA.HasToken() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if entries, err := r.HA.Entries(ctx, ""); err == nil {
+				for _, e := range entries {
+					if e.Broken() {
+						rep.HABroken = append(rep.HABroken, e)
+					}
+				}
+			}
+		}()
+	}
 	var projects []stacks.Project
 	var stacksErr error
 	wg.Add(1)

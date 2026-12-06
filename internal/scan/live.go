@@ -16,7 +16,7 @@ import (
 // discoveryPorts are knocked on to learn which addresses have a machine behind them. A refused connection
 // counts as much as an open one: only silence means nobody's there. Then the ARP table (filled by these
 // very knocks) adds machines that answer ARP but drop every port, like a firewalled Windows PC.
-var discoveryPorts = []int{80, 443, 22, 445, 139, 135, 53, 8123, 8096, 32400, 8080, 6053, 1883, 5000, 9000, 10300, 548, 7000, 8009, 62078}
+var discoveryPorts = []int{80, 443, 22, 445, 139, 135, 53, 8123, 8096, 32400, 8080, 6053, 26053, 1883, 5000, 9000, 10300, 548, 7000, 8009, 62078}
 
 // liveHosts returns the addresses that have a machine behind them.
 func liveHosts(ctx context.Context, hosts []string, progress func(done, total int)) []string {
