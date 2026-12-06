@@ -29,32 +29,6 @@
   ],
   "needs": [
     {
-      "kind": "media-library",
-      "protocol": "jellyfin",
-      "optional": true,
-      "why": "Play your own music library",
-      "link": [
-        {
-          "verb": "api-ensure",
-          "collection": "/config/providers?provider_domain=jellyfin",
-          "match": {
-            "domain": "jellyfin"
-          },
-          "create": "/config/providers/setup?provider_domain=jellyfin",
-          "flow": "/config/flows/submit",
-          "delete": "/config/providers/remove?instance_id={found.instance_id}",
-          "data": {
-            "auth_method": "password",
-            "url": "http://{provider.host}:{provider.port}",
-            "username": "{provider.opt.admin_user}",
-            "password": "{secret:provider.admin_password}"
-          },
-          "url": "http://{host}:8095/#/settings/providers",
-          "text": "In Music Assistant: Settings > Providers > Add > Jellyfin. Server: http://{provider.host}:{provider.port}, then your Jellyfin login."
-        }
-      ]
-    },
-    {
       "kind": "voice-hub",
       "protocol": "http",
       "optional": true,

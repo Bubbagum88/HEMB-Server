@@ -11,7 +11,7 @@ var blueprintPending = map[string]bool{
 	"anthropic": true, "audiobookshelf": true, "backrest": true, "bazarr": true, "calibre-web": true,
 	"deluge": true, "diun": true, "duplicati": true, "echo-stt": true, "emby": true, "ersatztv": true,
 	"gerbera": true, "glances": true, "gonic": true, "grocy": true, "home-assistant": true, "immich": true,
-	"jellyfin": true, "jellyseerr": true, "jellystat": true, "kavita": true, "kodi": true, "komga": true,
+	"jellyseerr": true, "jellystat": true, "kavita": true, "kodi": true, "komga": true,
 	"lidarr": true, "lyrion": true, "mealie": true, "mosquitto-docker": true, "mpd": true,
 	"music-assistant": true, "navidrome": true, "nextcloud": true, "nzbget": true, "ombi": true,
 	"owncast": true, "owntone": true, "photoprism": true, "plex": true, "prowlarr": true, "qbittorrent": true,
