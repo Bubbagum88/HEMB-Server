@@ -68,7 +68,8 @@ Built once while doing the first *arr app, it then turns most manual connections
 Suggested order, each app done fully (setup, settings, API, links, variations) before the next:
 
 1. **Jellyfin**: the center of the media preset. Done: first run (admin and API key) by its startup API, libraries
-   by API, Home Assistant's integration with the admin HEMB made, and rescans from Sonarr and Radarr. Next:
+   by API, Home Assistant's integration with the admin HEMB made, and rescans from Sonarr and Radarr. Its module is
+   complete ([APP_MODULE.md](APP_MODULE.md)): links into the hubs in its own `integrations`, data and update policy. Next:
    Jellyseerr, Jellystat and Music Assistant links (their apps' turns).
 2. **qBittorrent**: every *arr app uses it. Its login is set before first start and its save path is
    `/data/downloads/torrents` (done); it's connected to every *arr app automatically (done).
@@ -94,9 +95,9 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 48 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 11 | 31 | 6 | 0 |
-| Update | 48 | 0 | 0 | 0 |
-| Reinstall | 0 | 0 | 48 | 0 |
+| Modify | 11 | 31 | 5 | 1 |
+| Update | 47 | 0 | 0 | 1 |
+| Reinstall | 0 | 0 | 47 | 1 |
 
 ## Every program, by tier
 
@@ -134,7 +135,7 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 | Tandoor Recipes (`tandoor`) | home | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 10/24 |
 | Emby (`emby`) | media | 1 · first run by hand | 2 · 1 option | 3 · signs in (X-Emby-Token) | 1 · by hand; leaves 1 HA entry | 3 · 3 of 3 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
 | Gerbera (`gerbera`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
-| Jellyfin (`jellyfin`) | media | 3 · ready to use | 3 · 4 options, 3 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file, 1 HA entry | 2 · 4 of 8 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 16/24 |
+| Jellyfin (`jellyfin`) | media | 3 · ready to use | 3 · 4 options, 3 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file, 1 HA entry | 2 · 4 of 8 auto | 3 · 5 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
 | ReadyMedia (MiniDLNA) (`minidlna`) | media | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 0 · none | n/a | n/a | n/a | 3/12 |
 | Owncast (`owncast`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
 | Plex Media Server (`plex`) | media | 1 · first run by hand | 2 · 2 options, 3 help topics | 3 · signs in (X-Plex-Token) | 1 · by hand; leaves 1 HA entry | 2 · 1 of 6 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
@@ -217,7 +218,7 @@ Programs that most others depend on come first (connections, either side), then 
 2. [Radarr](#radarr): 14/24, 11 connections
 3. [Sonarr](#sonarr): 14/24, 11 connections
 4. [Music Assistant](#music-assistant): 13/24, 9 connections
-5. [Jellyfin](#jellyfin): 16/24, 8 connections
+5. [Jellyfin](#jellyfin): 21/24, 8 connections
 6. [Plex Media Server](#plex): 12/24, 6 connections
 7. [Lidarr](#lidarr): 15/24, 6 connections
 8. [Readarr](#readarr): 9/12, 6 connections
@@ -589,10 +590,6 @@ Gaps:
 - Integration: used by `jellyseerr` (media-library/jellyfin): connection made by hand.
 - Integration: used by `jellystat` (media-library/jellyfin): connection made by hand.
 - Integration: used by `tunarr` (media-library/jellyfin): connection made by hand.
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
-- Module: integrations: its Home Assistant link (media-library/jellyfin) is still written in home-assistant's module.
-- Module: integrations: its Music Assistant link (media-library/jellyfin) is still written in music-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).

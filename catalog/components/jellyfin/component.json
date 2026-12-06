@@ -85,7 +85,9 @@
       },
       "url": "http://{host}:8096/web/#/dashboard/keys",
       "text": "Jellyfin was already set up, so HEMB can't sign in with its own admin: make an API key (Dashboard > API Keys > +, name it HEMB) and save it with: hemb login jellyfin. HEMB then adds the libraries itself."
-    },
+    }
+  ],
+  "configure": [
     {
       "verb": "api-ensure",
       "collection": "/Library/VirtualFolders",
@@ -372,5 +374,76 @@
         "Pick Intel QuickSync (QSV) or VA-API for Intel and AMD, NVENC for NVIDIA, then Save."
       ]
     }
-  ]
+  ],
+  "integrations": {
+    "home-assistant": {
+      "why": "Browse and control the media library",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "jellyfin",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "username": "{provider.opt.admin_user}",
+            "password": "{secret:provider.admin_password}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "jellyfin"
+      },
+      "voice": [
+        "play the movie Up on the living room TV (home-assistant/packages/hemb_media.yaml)"
+      ]
+    },
+    "music-assistant": {
+      "why": "Play your own music library",
+      "link": [
+        {
+          "verb": "api-ensure",
+          "collection": "/config/providers?provider_domain=jellyfin",
+          "match": {
+            "domain": "jellyfin"
+          },
+          "create": "/config/providers/setup?provider_domain=jellyfin",
+          "flow": "/config/flows/submit",
+          "delete": "/config/providers/remove?instance_id={found.instance_id}",
+          "data": {
+            "auth_method": "password",
+            "url": "http://{provider.host}:{provider.port}",
+            "username": "{provider.opt.admin_user}",
+            "password": "{secret:provider.admin_password}"
+          },
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Jellyfin. Server: http://{provider.host}:{provider.port}, then your Jellyfin login."
+        }
+      ]
+    }
+  },
+  "data": [
+    {
+      "path": "{data_dir}/jellyfin/config",
+      "is": "state",
+      "why": "settings, users, libraries and watch history; its SQLite database is in here too, so it's backed up with Jellyfin stopped"
+    },
+    {
+      "path": "{data_dir}/jellyfin/cache",
+      "is": "cache",
+      "why": "images and transcodes Jellyfin makes again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "path": [
+      {
+        "from": "<10.10.7",
+        "to": "10.10.7",
+        "why": "10.11 and 12.0 rewrite the database on first start and only upgrade from 10.10.7 or later; there's no going back except from the backup"
+      }
+    ],
+    "notes": "https://jellyfin.org/posts/"
+  }
 }

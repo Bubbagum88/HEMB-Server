@@ -330,3 +330,30 @@ func TestResourceWarnings(t *testing.T) {
 		t.Errorf("4 GB of swap covers the peak: %s", joined)
 	}
 }
+
+// Jellyfin's Home Assistant and Music Assistant links are written in Jellyfin's own module (integrations) and
+// still make routes from both hubs to Jellyfin, even when the hub's use picks another media server.
+func TestIntegrationRoutes(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Build(home(
+		config.Instance{ID: "home-assistant", Host: "192.168.1.60", Use: map[string]string{"media-library": "plex"}},
+		config.Instance{ID: "music-assistant", Host: "192.168.1.61"},
+		config.Instance{ID: "jellyfin", Host: "192.168.1.62"},
+		config.Instance{ID: "plex", Host: "192.168.1.63"},
+	), cat, sysinfo.Info{})
+	got := map[string]string{}
+	for _, r := range p.Routes {
+		if r.Need.Protocol == "jellyfin" && r.Provider != nil {
+			got[r.Consumer.Component.ID] = r.Provider.Component.ID
+			if r.Need.From != "jellyfin" || len(r.Candidates) != 1 {
+				t.Errorf("%s: need from %q, candidates %v", r.Name(), r.Need.From, r.Candidates)
+			}
+		}
+	}
+	if got["home-assistant"] != "jellyfin" || got["music-assistant"] != "jellyfin" {
+		t.Errorf("jellyfin routes: %v", got)
+	}
+}

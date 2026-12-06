@@ -160,28 +160,6 @@
       }
     },
     {
-      "kind": "media-library",
-      "protocol": "jellyfin",
-      "optional": true,
-      "why": "Browse and control the media library",
-      "link": [
-        {
-          "verb": "ha-integration",
-          "domain": "jellyfin",
-          "data": {
-            "url": "http://{provider.host}:{provider.port}",
-            "username": "{provider.opt.admin_user}",
-            "password": "{secret:provider.admin_password}"
-          }
-        }
-      ],
-      "verify": {
-        "verb": "test",
-        "probe": "ha-entry",
-        "domain": "jellyfin"
-      }
-    },
-    {
       "kind": "recipes",
       "protocol": "http",
       "optional": true,

@@ -193,16 +193,16 @@ possible, and each is brought up to date with `main` before it's called ready.
 4. **Engine** (done): `configure` is folded in after `install` when the catalog loads, `hemb options` and the Help
    tab refuse a `fixed` option's change, and `hemb remove` runs the module's `remove` steps before the containers
    go down.
-5. **First app, end to end: Jellyfin** (the center of the media preset, and not one the voice thread is
-   rebuilding right now): its HA and Music Assistant links move into its module, `configure`, `data`, `update`,
-   off the allow-list.
+5. **First app, end to end: Jellyfin** (done): the center of the media preset. Its Home Assistant and Music
+   Assistant links moved into its `integrations`, its libraries are `configure` steps, and it has `data` and an
+   `update` policy with the 10.10.7 stop. It's off the pending list.
 6. Then one app at a time in the tracker's order. Update, purge and move become commands when their app turns need
    them ([lifecycle-and-data.md](lifecycle-and-data.md) order).
 
 **With the voice thread:** it's encoding the Music Assistant, Home Assistant and Echo fixes as catalog steps right
-now. Those steps stay valid as they are; this work doesn't touch `home-assistant/component.json`,
-`music-assistant/component.json` or the voice components until that thread has merged, and moving their links into
-`integrations` is their own app turn afterwards.
+now. Those steps stay valid as they are. The only change in `home-assistant/component.json` and
+`music-assistant/component.json` is Jellyfin's turn taking out the two Jellyfin needs it moved; the voice components
+and the hubs' other links wait until that thread has merged, and moving them is their own app turn.
 
 ## 5. Questions for isaac
 
