@@ -1,7 +1,8 @@
 # Awexa: the running Echo setup (maintenance notes)
 
 How the home's voice assistant is put together today, how to restart and recover it, what has been fixed, and what's
-still open. HEMB itself is developed separately; this page is for keeping the current setup working.
+still open. HEMB itself is developed separately; this page is for keeping the current setup working. To build the
+same setup from nothing: [awexa-replicate.md](awexa-replicate.md).
 
 ## The pieces
 
