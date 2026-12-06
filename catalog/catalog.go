@@ -67,6 +67,18 @@ type Component struct {
 	// Guest is what it needs from a Proxmox guest, when it differs from Docker in a shared LXC container (guest.go).
 	Guest *Guest `json:"guest,omitempty"`
 
+	// The module blueprint (module.go, docs/APP_MODULE.md).
+	// Configure: settings HEMB keeps right inside the running app (api-ensure steps), run after install on every apply.
+	Configure []Step `json:"configure,omitempty"`
+	// Integrations: how this app joins each hub, keyed by the hub's id (home-assistant, music-assistant).
+	Integrations map[string]Integration `json:"integrations,omitempty"`
+	// Data: its data folders and what each holds (backup, update, reinstall, move, purge).
+	Data []DataFolder `json:"data,omitempty"`
+	// Update: how it takes new versions.
+	Update *Update `json:"update,omitempty"`
+	// Remove: steps for what lives outside its containers (a file it put in another program, a system unit).
+	Remove []Step `json:"remove,omitempty"`
+
 	dir string
 }
 
@@ -262,6 +274,8 @@ type Need struct {
 	// Template is the connection template the link, verify and undo steps came from (catalog/connections/),
 	// filled in when the catalog loads; empty for a need that spells out its own steps.
 	Template string `json:"-"`
+	// From is the one app that meets this need, when it came from that app's integrations (module.go).
+	From string `json:"-"`
 }
 
 // Tiers are the roles a program plays in a home, from the bottom of the stack up. Connection templates match on
@@ -311,6 +325,7 @@ type Option struct {
 	Advanced bool              `json:"advanced,omitempty"` // not asked during setup; default used
 	When     string            `json:"when,omitempty"`     // only asked when another option has a value: "vpn=true"
 	Required bool              `json:"required,omitempty"` // secret: install waits ("needs you") until it's set
+	Change   string            `json:"change,omitempty"`   // how a new answer reaches the running app: recreate (default), restart, steps, fixed (ChangeKinds)
 }
 
 // OptionTypes are the kinds of answer an option takes.
@@ -526,6 +541,9 @@ func load(fsys fs.FS) (*Catalog, error) {
 		return nil, err
 	}
 	cat.Connections = conns
+	if err := cat.applyModules(); err != nil {
+		return nil, err
+	}
 	if err := cat.applyConnections(); err != nil {
 		return nil, err
 	}
@@ -650,6 +668,7 @@ func (cat *Catalog) Validate() []error {
 	errs = append(errs, cat.validateDevices()...)
 	errs = append(errs, cat.validateTransfer()...)
 	errs = append(errs, cat.validateAccounts()...)
+	errs = append(errs, cat.validateModules()...)
 	for _, c := range cat.List {
 		if c.Name == "" || c.What == "" || c.Category == "" {
 			bad(c, "name, what and category are required")
@@ -683,6 +702,9 @@ func (cat *Catalog) Validate() []error {
 		}
 		for i, s := range c.Install {
 			checkStep(c, fmt.Sprintf("install[%d]", i), s)
+		}
+		for i, s := range c.Remove {
+			checkStep(c, fmt.Sprintf("remove[%d]", i), s)
 		}
 		if c.Check != nil {
 			if !Probes[c.Check.Probe] {
@@ -811,6 +833,11 @@ func (cat *Catalog) Validate() []error {
 			}
 		}
 		for _, n := range c.Needs {
+			if n.From != "" {
+				if _, ok := cat.Get(n.From); !ok {
+					bad(c, "needs %s/%s from %s, which isn't in the catalog", n.Kind, n.Protocol, n.From)
+				}
+			}
 			if len(cat.Providers(n.Kind, n.Protocol)) == 0 {
 				bad(c, "needs %s/%s but no component provides it", n.Kind, n.Protocol)
 			}

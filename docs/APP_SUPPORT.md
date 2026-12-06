@@ -1,6 +1,6 @@
 # App support tracker
 
-How fully HEMB handles each program in the catalog, in five areas, so it's clear where work pays off. Each
+How fully HEMB handles each program in the catalog, in eight areas, so it's clear where work pays off. Each
 program gets a level from 0 to 3 per area. The table, totals, per-program gaps and the computed order below are
 **generated from the manifests** in `catalog/components/` by `catalog/support.go`, and `go test ./catalog`
 fails when they're out of date, so this page always says what the code does today. After changing a manifest:
@@ -22,8 +22,12 @@ are explained in [APP_STANDARD.md](APP_STANDARD.md), the standard every app is b
 | **API** (backend) | nothing | HEMB checks it's up | `hemb scan` recognizes it, so HEMB can find and adopt an existing one | HEMB can sign in to its API (`hemb login`), or its protocol needs no login (Wyoming, ESPHome) |
 | **Removal** (takedown and cleanup) | | the person stops HEMB's Compose project `hemb-<id>` by hand | HEMB removes it and keeps the data | HEMB removes it and its links in other programs, and asks about the data |
 | **Integration** (with other programs) | no connections | connections exist, all made by hand from HEMB's instructions | HEMB makes some | HEMB makes all of them |
+| **Modify** (changing it later) | nothing HEMB can change | install options, applied by recreating the app | the options say how each change lands (`change`), or HEMB changes the login by API | `configure` steps keep settings right inside the running app on every apply |
+| **Update** (new versions) | no update policy | a policy (`auto`, `ask`, `manual`) | and what to do first (`before`), or a manual policy with its release notes | and its `data` described, so the backup before an update knows what to keep |
+| **Reinstall** (same machine, a rebuilt one, or another node) | | a first-run call would run twice | safe to run again, but its data isn't described | safe to run again and its `data` described, so it can be moved and restored |
 
-Removal is "n/a" for programs HEMB doesn't install. A connection counts for both programs in it: Sonarr using
+Removal, Modify, Update and Reinstall are "n/a" for programs HEMB doesn't install. The last three are the module
+blueprint's ([APP_MODULE.md](APP_MODULE.md)); each program's "Module:" gaps below list what its module still owes. A connection counts for both programs in it: Sonarr using
 qBittorrent shows up under both. Score is the sum of the levels over the areas that apply.
 
 How the levels are read from a manifest: a `manual` install step without `when` means the first run is by hand;
@@ -64,7 +68,8 @@ Built once while doing the first *arr app, it then turns most manual connections
 Suggested order, each app done fully (setup, settings, API, links, variations) before the next:
 
 1. **Jellyfin**: the center of the media preset. Done: first run (admin and API key) by its startup API, libraries
-   by API, Home Assistant's integration with the admin HEMB made, and rescans from Sonarr and Radarr. Next:
+   by API, Home Assistant's integration with the admin HEMB made, and rescans from Sonarr and Radarr. Its module is
+   complete ([APP_MODULE.md](APP_MODULE.md)): links into the hubs in its own `integrations`, data and update policy. Next:
    Jellyseerr, Jellystat and Music Assistant links (their apps' turns).
 2. **qBittorrent**: every *arr app uses it. Its login is set before first start and its save path is
    `/data/downloads/torrents` (done); it's connected to every *arr app automatically (done).
@@ -90,6 +95,9 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
+| Modify | 12 | 31 | 5 | 1 |
+| Update | 48 | 0 | 0 | 1 |
+| Reinstall | 0 | 0 | 48 | 1 |
 
 ## Every program, by tier
 
@@ -101,96 +109,96 @@ What everything else runs on: a hypervisor, a NAS system, Home Assistant OS. Non
 
 Ties the other programs together: Home Assistant, the MQTT broker, Music Assistant.
 
-| Program | Category | Setup | Settings | API | Removal | Integration | Score |
-|---|---|---|---|---|---|---|---|
-| Home Assistant (`home-assistant`) | hub | 1 · first run by hand | 3 · 10 help topics, API | 3 · signs in (long-lived token in hemb.json) | 1 · by hand; leaves 1 HA entry | 2 · 32 of 34 auto | 10/15 |
-| Mosquitto (Home Assistant add-on) (`mosquitto`) | hub | 0 · connect only; install steps written out | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | 6/12 |
-| Mosquitto (container) (`mosquitto-docker`) | hub | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 11/15 |
-| Music Assistant (`music-assistant`) | media | 1 · first run by hand | 3 · 2 options, 2 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 2 · 3 of 9 auto | 10/15 |
-| Snapcast (`snapcast`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 2 · 1 of 2 auto | 5/12 |
+| Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Home Assistant (`home-assistant`) | hub | 1 · first run by hand | 3 · 10 help topics, API | 3 · signs in (long-lived token in hemb.json) | 1 · by hand; leaves 1 HA entry | 2 · 32 of 34 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 12/24 |
+| Mosquitto (Home Assistant add-on) (`mosquitto`) | hub | 0 · connect only; install steps written out | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
+| Mosquitto (container) (`mosquitto-docker`) | hub | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| Music Assistant (`music-assistant`) | media | 1 · first run by hand | 3 · 2 options, 2 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 2 · 3 of 9 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
+| Snapcast (`snapcast`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 2 · 1 of 2 auto | n/a | n/a | n/a | 5/12 |
 
 ### Service
 
 A program people use directly: media servers, photos, files, recipes, voice services.
 
-| Program | Category | Setup | Settings | API | Removal | Integration | Score |
-|---|---|---|---|---|---|---|---|
-| Audiobookshelf (`audiobookshelf`) | books | 3 · ready to use | 3 · 5 options, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file | 3 · 1 of 1 auto | 13/15 |
-| Calibre-Web (`calibre-web`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Kavita (`kavita`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Komga (`komga`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Nextcloud (`nextcloud`) | files | 1 · first run by hand | 2 · 4 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 9/15 |
-| Grocy (`grocy`) | home | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Mealie (`mealie`) | home | 1 · first run by hand | 3 · API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 11/15 |
-| Radicale (`radicale`) | home | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 11/15 |
-| Syncthing (`syncthing`) | home | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 7/15 |
-| Tandoor Recipes (`tandoor`) | home | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 7/15 |
-| Emby (`emby`) | media | 1 · first run by hand | 2 · 1 option | 3 · signs in (X-Emby-Token) | 1 · by hand; leaves 1 HA entry | 3 · 3 of 3 auto | 10/15 |
-| Gerbera (`gerbera`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Jellyfin (`jellyfin`) | media | 3 · ready to use | 3 · 4 options, 3 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file, 1 HA entry | 2 · 4 of 8 auto | 12/15 |
-| ReadyMedia (MiniDLNA) (`minidlna`) | media | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 0 · none | 3/12 |
-| Owncast (`owncast`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Plex Media Server (`plex`) | media | 1 · first run by hand | 2 · 2 options, 3 help topics | 3 · signs in (X-Plex-Token) | 1 · by hand; leaves 1 HA entry | 2 · 1 of 6 auto | 9/15 |
-| gonic (`gonic`) | music | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 7/15 |
-| Lyrion Music Server (`lyrion`) | music | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 8/15 |
-| Navidrome (`navidrome`) | music | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 7/15 |
-| Immich (`immich`) | photos | 1 · first run by hand | 3 · 5 options, API | 3 · signs in (x-api-key) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 11/15 |
-| PhotoPrism (`photoprism`) | photos | 1 · first run by hand | 2 · 5 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 9/15 |
-| ErsatzTV (`ersatztv`) | tv | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 7/15 |
-| Tunarr (`tunarr`) | tv | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 1 · 0 of 2 auto | 4/12 |
-| Tvheadend (`tvheadend`) | tv | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Claude (Anthropic) (`anthropic`) | voice | 0 · connect only | 2 · 1 option, 1 help topic | 1 · up check | n/a | 3 · 1 of 1 auto | 6/12 |
-| Echo speech bridge (`echo-stt`) | voice | 3 · ready to use | 2 · 4 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 2 HA entries | 3 · 2 of 2 auto | 12/15 |
-| openWakeWord (`wyoming-openwakeword`) | voice | 3 · ready to use | 2 · 1 help topic | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 12/15 |
-| Piper (`wyoming-piper`) | voice | 3 · ready to use | 2 · 1 option, 2 help topics | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 12/15 |
-| Whisper (`wyoming-whisper`) | voice | 3 · ready to use | 2 · 2 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 12/15 |
+| Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Audiobookshelf (`audiobookshelf`) | books | 3 · ready to use | 3 · 5 options, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file | 3 · 1 of 1 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 17/24 |
+| Calibre-Web (`calibre-web`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Kavita (`kavita`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Komga (`komga`) | books | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Nextcloud (`nextcloud`) | files | 1 · first run by hand | 2 · 4 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
+| Grocy (`grocy`) | home | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
+| Mealie (`mealie`) | home | 1 · first run by hand | 3 · API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 13/24 |
+| Radicale (`radicale`) | home | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| Syncthing (`syncthing`) | home | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 9/24 |
+| Tandoor Recipes (`tandoor`) | home | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 10/24 |
+| Emby (`emby`) | media | 1 · first run by hand | 2 · 1 option | 3 · signs in (X-Emby-Token) | 1 · by hand; leaves 1 HA entry | 3 · 3 of 3 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
+| Gerbera (`gerbera`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
+| Jellyfin (`jellyfin`) | media | 3 · ready to use | 3 · 4 options, 3 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves config file, 1 HA entry | 2 · 4 of 8 auto | 3 · 5 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
+| ReadyMedia (MiniDLNA) (`minidlna`) | media | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 0 · none | n/a | n/a | n/a | 3/12 |
+| Owncast (`owncast`) | media | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
+| Plex Media Server (`plex`) | media | 1 · first run by hand | 2 · 2 options, 3 help topics | 3 · signs in (X-Plex-Token) | 1 · by hand; leaves 1 HA entry | 2 · 1 of 6 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
+| gonic (`gonic`) | music | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 10/24 |
+| Lyrion Music Server (`lyrion`) | music | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 11/24 |
+| Navidrome (`navidrome`) | music | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 10/24 |
+| Immich (`immich`) | photos | 1 · first run by hand | 3 · 5 options, API | 3 · signs in (x-api-key) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| PhotoPrism (`photoprism`) | photos | 1 · first run by hand | 2 · 5 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
+| ErsatzTV (`ersatztv`) | tv | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 10/24 |
+| Tunarr (`tunarr`) | tv | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 1 · 0 of 2 auto | n/a | n/a | n/a | 4/12 |
+| Tvheadend (`tvheadend`) | tv | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Claude (Anthropic) (`anthropic`) | voice | 0 · connect only | 2 · 1 option, 1 help topic | 1 · up check | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
+| Echo speech bridge (`echo-stt`) | voice | 3 · ready to use | 2 · 4 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 2 HA entries | 3 · 2 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
+| openWakeWord (`wyoming-openwakeword`) | voice | 3 · ready to use | 2 · 1 help topic | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 14/24 |
+| Piper (`wyoming-piper`) | voice | 3 · ready to use | 2 · 1 option, 2 help topics | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
+| Whisper (`wyoming-whisper`) | voice | 3 · ready to use | 2 · 2 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
 
 ### Acquisition
 
 Fetches media for the services: download clients, the *arr apps, request apps.
 
-| Program | Category | Setup | Settings | API | Removal | Integration | Score |
-|---|---|---|---|---|---|---|---|
-| Bazarr (`bazarr`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 6/15 |
-| Jellyseerr / Seerr (`jellyseerr`) | automation | 1 · first run by hand | 1 · settings page | 3 · signs in (X-Api-Key) | 1 · by hand | 1 · 0 of 4 auto | 7/15 |
-| Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 11/15 |
-| Ombi (`ombi`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 5/15 |
-| Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 11/15 |
-| Radarr (`radarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 10/15 |
-| Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | 9/12 |
-| Sonarr (`sonarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 10/15 |
-| Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 11/15 |
-| NZBGet (`nzbget`) | downloads | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 5 of 5 auto | 9/15 |
-| qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 6 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 11/15 |
-| SABnzbd (`sabnzbd`) | downloads | 2 · starting config; first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 10/15 |
-| Transmission (`transmission`) | downloads | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 10/15 |
+| Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Bazarr (`bazarr`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 8/24 |
+| Jellyseerr / Seerr (`jellyseerr`) | automation | 1 · first run by hand | 1 · settings page | 3 · signs in (X-Api-Key) | 1 · by hand | 1 · 0 of 4 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 9/24 |
+| Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
+| Ombi (`ombi`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
+| Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
+| Radarr (`radarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 14/24 |
+| Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | n/a | n/a | n/a | 9/12 |
+| Sonarr (`sonarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 14/24 |
+| Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| NZBGet (`nzbget`) | downloads | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 5 of 5 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
+| qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 6 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| SABnzbd (`sabnzbd`) | downloads | 2 · starting config; first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
+| Transmission (`transmission`) | downloads | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 12/24 |
 
 ### Utility
 
 Helps around the others: statistics, transcoding, backups, system monitoring.
 
-| Program | Category | Setup | Settings | API | Removal | Integration | Score |
-|---|---|---|---|---|---|---|---|
-| Jellystat (`jellystat`) | automation | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 8/15 |
-| Tautulli (`tautulli`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 8/15 |
-| Tdarr (`tdarr`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Unmanic (`unmanic`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Backrest (`backrest`) | backup | 3 · ready to use | 2 · 7 options | 2 · recognized by scan | 1 · by hand; leaves config file | 0 · none | 8/15 |
-| Duplicati (`duplicati`) | backup | 1 · first run by hand | 2 · 3 options | 2 · recognized by scan | 1 · by hand | 0 · none | 6/15 |
-| Diun (`diun`) | system | 3 · ready to use | 2 · 5 options | 0 | 1 · by hand | 0 · none | 6/15 |
-| Glances (`glances`) | system | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 10/15 |
+| Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Jellystat (`jellystat`) | automation | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 11/24 |
+| Tautulli (`tautulli`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 2 · 1 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 11/24 |
+| Tdarr (`tdarr`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Unmanic (`unmanic`) | automation | 1 · first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Backrest (`backrest`) | backup | 3 · ready to use | 2 · 7 options | 2 · recognized by scan | 1 · by hand; leaves config file | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 11/24 |
+| Duplicati (`duplicati`) | backup | 1 · first run by hand | 2 · 3 options | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Diun (`diun`) | system | 3 · ready to use | 2 · 5 options | 0 | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
+| Glances (`glances`) | system | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 12/24 |
 
 ### Device
 
 A player or speaker in a room: a voice satellite, Kodi, MPD.
 
-| Program | Category | Setup | Settings | API | Removal | Integration | Score |
-|---|---|---|---|---|---|---|---|
-| Rooted Echo Dot (`echo-dot`) | device | 0 · connect only | 3 · 1 help topic, API | 3 · own protocol, no login | n/a | 3 · 1 of 1 auto | 9/12 |
-| Kodi (`kodi`) | media | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | 6/12 |
-| Mopidy (`mopidy`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 0 · none | 3/12 |
-| MPD (`mpd`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | 6/12 |
-| OwnTone (`owntone`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | 6/12 |
+| Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rooted Echo Dot (`echo-dot`) | device | 0 · connect only | 3 · 1 help topic, API | 3 · own protocol, no login | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 9/12 |
+| Kodi (`kodi`) | media | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
+| Mopidy (`mopidy`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 0 · none | n/a | n/a | n/a | 3/12 |
+| MPD (`mpd`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
+| OwnTone (`owntone`) | music | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
 
 ## Connection templates
 
@@ -206,66 +214,66 @@ One template per type of connection (catalog/connections/), covering every pair 
 
 Programs that most others depend on come first (connections, either side), then the lowest score. This is the computed order; the hand-written order above it wins where they differ.
 
-1. [Home Assistant](#home-assistant): 10/15, 34 connections
-2. [Radarr](#radarr): 10/15, 11 connections
-3. [Sonarr](#sonarr): 10/15, 11 connections
-4. [Music Assistant](#music-assistant): 10/15, 9 connections
-5. [Jellyfin](#jellyfin): 12/15, 8 connections
-6. [Plex Media Server](#plex): 9/15, 6 connections
-7. [Lidarr](#lidarr): 11/15, 6 connections
+1. [Home Assistant](#home-assistant): 12/24, 34 connections
+2. [Radarr](#radarr): 14/24, 11 connections
+3. [Sonarr](#sonarr): 14/24, 11 connections
+4. [Music Assistant](#music-assistant): 13/24, 9 connections
+5. [Jellyfin](#jellyfin): 21/24, 8 connections
+6. [Plex Media Server](#plex): 12/24, 6 connections
+7. [Lidarr](#lidarr): 15/24, 6 connections
 8. [Readarr](#readarr): 9/12, 6 connections
-9. [NZBGet](#nzbget): 9/15, 5 connections
-10. [SABnzbd](#sabnzbd): 10/15, 5 connections
-11. [Transmission](#transmission): 10/15, 5 connections
-12. [qBittorrent](#qbittorrent): 11/15, 5 connections
-13. [Jellyseerr / Seerr](#jellyseerr): 7/15, 4 connections
-14. [Prowlarr](#prowlarr): 11/15, 4 connections
-15. [Deluge](#deluge): 11/15, 4 connections
-16. [Emby](#emby): 10/15, 3 connections
+9. [NZBGet](#nzbget): 12/24, 5 connections
+10. [Transmission](#transmission): 12/24, 5 connections
+11. [SABnzbd](#sabnzbd): 13/24, 5 connections
+12. [qBittorrent](#qbittorrent): 14/24, 5 connections
+13. [Jellyseerr / Seerr](#jellyseerr): 9/24, 4 connections
+14. [Deluge](#deluge): 14/24, 4 connections
+15. [Prowlarr](#prowlarr): 15/24, 4 connections
+16. [Emby](#emby): 13/24, 3 connections
 17. [Tunarr](#tunarr): 4/12, 2 connections
-18. [Bazarr](#bazarr): 6/15, 2 connections
+18. [Bazarr](#bazarr): 8/24, 2 connections
 19. [Snapcast](#snapcast): 5/12, 2 connections
-20. [ErsatzTV](#ersatztv): 7/15, 2 connections
-21. [Lyrion Music Server](#lyrion): 8/15, 2 connections
-22. [Jellystat](#jellystat): 8/15, 2 connections
-23. [Tautulli](#tautulli): 8/15, 2 connections
-24. [Echo speech bridge](#echo-stt): 12/15, 2 connections
-25. [Tandoor Recipes](#tandoor): 7/15, 1 connection
-26. [gonic](#gonic): 7/15, 1 connection
-27. [Navidrome](#navidrome): 7/15, 1 connection
+20. [ErsatzTV](#ersatztv): 10/24, 2 connections
+21. [Lyrion Music Server](#lyrion): 11/24, 2 connections
+22. [Jellystat](#jellystat): 11/24, 2 connections
+23. [Tautulli](#tautulli): 11/24, 2 connections
+24. [Echo speech bridge](#echo-stt): 15/24, 2 connections
+25. [Tandoor Recipes](#tandoor): 10/24, 1 connection
+26. [gonic](#gonic): 10/24, 1 connection
+27. [Navidrome](#navidrome): 10/24, 1 connection
 28. [Mosquitto (Home Assistant add-on)](#mosquitto): 6/12, 1 connection
-29. [Claude (Anthropic)](#anthropic): 6/12, 1 connection
-30. [Kodi](#kodi): 6/12, 1 connection
-31. [MPD](#mpd): 6/12, 1 connection
-32. [OwnTone](#owntone): 6/12, 1 connection
-33. [Nextcloud](#nextcloud): 9/15, 1 connection
-34. [PhotoPrism](#photoprism): 9/15, 1 connection
-35. [Glances](#glances): 10/15, 1 connection
-36. [Mosquitto (container)](#mosquitto-docker): 11/15, 1 connection
-37. [Mealie](#mealie): 11/15, 1 connection
-38. [Radicale](#radicale): 11/15, 1 connection
-39. [Immich](#immich): 11/15, 1 connection
-40. [Rooted Echo Dot](#echo-dot): 9/12, 1 connection
-41. [openWakeWord](#wyoming-openwakeword): 12/15, 1 connection
-42. [Piper](#wyoming-piper): 12/15, 1 connection
-43. [Whisper](#wyoming-whisper): 12/15, 1 connection
-44. [Audiobookshelf](#audiobookshelf): 13/15, 1 connection
+29. [Nextcloud](#nextcloud): 12/24, 1 connection
+30. [PhotoPrism](#photoprism): 12/24, 1 connection
+31. [Claude (Anthropic)](#anthropic): 6/12, 1 connection
+32. [Glances](#glances): 12/24, 1 connection
+33. [Kodi](#kodi): 6/12, 1 connection
+34. [MPD](#mpd): 6/12, 1 connection
+35. [OwnTone](#owntone): 6/12, 1 connection
+36. [Mealie](#mealie): 13/24, 1 connection
+37. [Mosquitto (container)](#mosquitto-docker): 14/24, 1 connection
+38. [Radicale](#radicale): 14/24, 1 connection
+39. [Immich](#immich): 14/24, 1 connection
+40. [openWakeWord](#wyoming-openwakeword): 14/24, 1 connection
+41. [Piper](#wyoming-piper): 15/24, 1 connection
+42. [Whisper](#wyoming-whisper): 15/24, 1 connection
+43. [Audiobookshelf](#audiobookshelf): 17/24, 1 connection
+44. [Rooted Echo Dot](#echo-dot): 9/12, 1 connection
 45. [ReadyMedia (MiniDLNA)](#minidlna): 3/12, 0 connections
 46. [Mopidy](#mopidy): 3/12, 0 connections
-47. [Grocy](#grocy): 5/15, 0 connections
-48. [Gerbera](#gerbera): 5/15, 0 connections
-49. [Owncast](#owncast): 5/15, 0 connections
-50. [Ombi](#ombi): 5/15, 0 connections
-51. [Calibre-Web](#calibre-web): 6/15, 0 connections
-52. [Kavita](#kavita): 6/15, 0 connections
-53. [Komga](#komga): 6/15, 0 connections
-54. [Tvheadend](#tvheadend): 6/15, 0 connections
-55. [Tdarr](#tdarr): 6/15, 0 connections
-56. [Unmanic](#unmanic): 6/15, 0 connections
-57. [Duplicati](#duplicati): 6/15, 0 connections
-58. [Diun](#diun): 6/15, 0 connections
-59. [Syncthing](#syncthing): 7/15, 0 connections
-60. [Backrest](#backrest): 8/15, 0 connections
+47. [Grocy](#grocy): 7/24, 0 connections
+48. [Gerbera](#gerbera): 7/24, 0 connections
+49. [Owncast](#owncast): 7/24, 0 connections
+50. [Ombi](#ombi): 7/24, 0 connections
+51. [Calibre-Web](#calibre-web): 9/24, 0 connections
+52. [Kavita](#kavita): 9/24, 0 connections
+53. [Komga](#komga): 9/24, 0 connections
+54. [Syncthing](#syncthing): 9/24, 0 connections
+55. [Tvheadend](#tvheadend): 9/24, 0 connections
+56. [Tdarr](#tdarr): 9/24, 0 connections
+57. [Unmanic](#unmanic): 9/24, 0 connections
+58. [Duplicati](#duplicati): 9/24, 0 connections
+59. [Diun](#diun): 9/24, 0 connections
+60. [Backrest](#backrest): 11/24, 0 connections
 
 ## Per program: gaps and variations
 
@@ -280,6 +288,9 @@ Gaps:
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `music-assistant` (voice-hub/http): connection made by hand.
 - Integration: used by `tandoor` (voice-hub/http): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Music Assistant link (voice-hub/http) is still written in music-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -310,6 +321,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: HEMB checks it but can't sign in.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -330,6 +343,9 @@ Gaps:
 - Integration: uses `plex` (media-library/plex): connection made by hand.
 - Integration: uses `lyrion` (music-library/lms): connection made by hand.
 - Integration: uses `snapcast` (player-hub/snapcast): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (music/music-assistant) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -346,6 +362,8 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Integration: used by `music-assistant` (player-hub/snapcast): connection made by hand.
+- Module: integrations: its Home Assistant link (player-hub/snapcast) is still written in home-assistant's module.
+- Module: integrations: its Music Assistant link (player-hub/snapcast) is still written in music-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: no.
@@ -359,6 +377,9 @@ Variations:
 
 Gaps:
 - Removal: by hand; leaves config file (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Music Assistant link (audiobooks/http) is still written in music-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -375,6 +396,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -391,6 +414,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -407,6 +432,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -423,6 +450,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -439,6 +468,8 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -453,6 +484,9 @@ Variations:
 Gaps:
 - Setup: first run by hand: "Open Mealie and sign in with changeme@example.com / MyPassword."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (recipes/http) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -468,6 +502,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -483,6 +519,8 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -500,6 +538,8 @@ Gaps:
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
 - Integration: uses `home-assistant` (voice-hub/http): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -515,6 +555,9 @@ Gaps:
 - Setup: first run by hand: "Open Emby, create your account, and add libraries from /data/media (movies, tv, music)."
 - Settings: HEMB doesn't change settings in the running program yet.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (media-library/emby) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -531,6 +574,8 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -579,6 +624,8 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -599,6 +646,10 @@ Gaps:
 - Integration: used by `music-assistant` (media-library/plex): connection made by hand.
 - Integration: used by `tautulli` (media-library/plex): connection made by hand.
 - Integration: used by `tunarr` (media-library/plex): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (media-library/plex) is still written in home-assistant's module.
+- Module: integrations: its Music Assistant link (media-library/plex) is still written in music-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -616,6 +667,8 @@ Gaps:
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
 - Integration: used by `music-assistant` (music-library/subsonic): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -633,6 +686,10 @@ Gaps:
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `music-assistant` (music-library/lms): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (music-library/lms) is still written in home-assistant's module.
+- Module: integrations: its Music Assistant link (music-library/lms) is still written in music-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -650,6 +707,8 @@ Gaps:
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
 - Integration: used by `music-assistant` (music-library/subsonic): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -664,6 +723,8 @@ Variations:
 Gaps:
 - Setup: first run by hand: "Sign in to Immich as {admin_email} with the password in secrets/immich.admin_password beside hemb.json, and make an account for each person under Administration > Users."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for machine_learning (true).
@@ -680,6 +741,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for allow_uploads (true).
@@ -698,6 +761,8 @@ Gaps:
 - Removal: by hand (no remove command yet).
 - Integration: uses `jellyfin` (media-library/jellyfin): connection made by hand.
 - Integration: uses `plex` (media-library/plex): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -731,6 +796,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for tuner (true).
@@ -746,6 +813,7 @@ Gaps:
 - Setup: HEMB doesn't install it; it only connects to one that's running.
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
+- Module: integrations: its Home Assistant link (agent/anthropic) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: no.
@@ -760,6 +828,8 @@ Variations:
 Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - Removal: by hand; leaves 2 HA entries (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -774,6 +844,9 @@ Variations:
 Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (wake/wyoming) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -788,6 +861,8 @@ Variations:
 Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -802,6 +877,8 @@ Variations:
 Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -820,6 +897,8 @@ Gaps:
 - Removal: by hand (no remove command yet).
 - Integration: uses `sonarr` (tv-manager/arr): connection made by hand.
 - Integration: uses `radarr` (movie-manager/arr): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -839,6 +918,8 @@ Gaps:
 - Integration: uses `plex` (media-library/plex): connection made by hand.
 - Integration: uses `sonarr` (tv-manager/arr): connection made by hand.
 - Integration: uses `radarr` (movie-manager/arr): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -853,6 +934,8 @@ Variations:
 Gaps:
 - Setup: first run by hand: "Set Lidarr's sign-in on HEMB's Logins tab (or in Lidarr: Settings > General > Authentication)."
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -869,6 +952,8 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -883,6 +968,8 @@ Variations:
 Gaps:
 - Setup: first run by hand: "Set Prowlarr's sign-in on HEMB's Logins tab (or in Prowlarr: Settings > General > Authentication), and in Prowlarr add your indexers (Indexers > Add Indexer)."
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -899,6 +986,9 @@ Gaps:
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `bazarr` (movie-manager/arr): connection made by hand.
 - Integration: used by `jellyseerr` (movie-manager/arr): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (movie-manager/arr) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -928,6 +1018,9 @@ Gaps:
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `bazarr` (tv-manager/arr): connection made by hand.
 - Integration: used by `jellyseerr` (tv-manager/arr): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (tv-manager/arr) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -943,6 +1036,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -959,6 +1054,9 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (download-client/nzbget) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -974,6 +1072,9 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (download-client/qbittorrent) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for vpn (true).
@@ -990,6 +1091,9 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (download-client/sabnzbd) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1005,6 +1109,9 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (download-client/transmission) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1022,6 +1129,8 @@ Gaps:
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: uses `jellyfin` (media-library/jellyfin): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1039,6 +1148,8 @@ Gaps:
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: uses `plex` (media-library/plex): connection made by hand.
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1055,6 +1166,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -1071,6 +1184,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for gpu (intel-amd, nvidia).
@@ -1086,6 +1201,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1102,6 +1219,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1117,6 +1236,8 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: HEMB checks it but can't sign in.
 - Removal: by hand (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes; extra compose files for notify (home-assistant, ntfy).
@@ -1132,6 +1253,9 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
+- Module: data: which folders hold what (state, database, cache, user).
+- Module: update: its update policy.
+- Module: integrations: its Home Assistant link (system-stats/http) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
@@ -1160,6 +1284,7 @@ Gaps:
 - Setup: HEMB doesn't install it; it only connects to one that's running.
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
+- Module: integrations: its Home Assistant link (player/kodi) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: no.
@@ -1190,6 +1315,7 @@ Gaps:
 - Setup: HEMB doesn't install it; it only connects to one that's running.
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
+- Module: integrations: its Home Assistant link (music-player/mpd) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: no.
@@ -1205,6 +1331,7 @@ Gaps:
 - Setup: HEMB doesn't install it; it only connects to one that's running.
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
+- Module: integrations: its Home Assistant link (music-player/owntone) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: no.

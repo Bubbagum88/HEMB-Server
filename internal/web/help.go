@@ -9,6 +9,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/help"
+	"github.com/Bubbagum88/hemb-server/internal/ops"
 )
 
 // handleHelp is the Help tab: the catalog's help topics answered by the programs in this home, filtered
@@ -97,6 +98,14 @@ func (s *Server) handleHelpOption(w http.ResponseWriter, r *http.Request) {
 	bare := engine.Node{Instance: *in, Component: c}
 	bare.Instance.Vars = nil
 	def := (&engine.Plan{Cfg: cfg}).Vars(&bare, nil, nil)[o.Name]
+	current := in.Vars[o.Name]
+	if current == "" {
+		current = def
+	}
+	if err := ops.FixedChange(cfg, c, o.Name, current, v); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if v == def {
 		delete(in.Vars, o.Name)
 	} else {

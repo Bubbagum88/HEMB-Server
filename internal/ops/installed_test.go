@@ -54,3 +54,35 @@ func TestApplyRecordsTheFoldersItMade(t *testing.T) {
 		t.Errorf("ledger %v is missing %v", in.FoldersCreated, want)
 	}
 }
+
+// An option marked change: fixed can't take a new value once HEMB has installed the app; before that, after a
+// remove, and for other options it can.
+func TestFixedChange(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.Default().WithPath(filepath.Join(root, "etc", "hemb.json"))
+	c := catalog.Component{ID: "app", Name: "App", Options: []catalog.Option{
+		{Name: "dir", Label: "Its folder", Type: "path", Change: "fixed"},
+		{Name: "gpu", Label: "Graphics", Type: "text"},
+	}}
+	if err := FixedChange(cfg, c, "dir", "/a", "/b"); err != nil {
+		t.Errorf("not installed yet: %v", err)
+	}
+	if err := recordInstalled(cfg, "app", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := FixedChange(cfg, c, "dir", "/a", "/b"); err == nil {
+		t.Error("installed: a fixed option changed")
+	}
+	if err := FixedChange(cfg, c, "dir", "/a", "/a"); err != nil {
+		t.Errorf("same value: %v", err)
+	}
+	if err := FixedChange(cfg, c, "gpu", "none", "intel-amd"); err != nil {
+		t.Errorf("an ordinary option: %v", err)
+	}
+	if err := markRemoved(cfg, "app"); err != nil {
+		t.Fatal(err)
+	}
+	if err := FixedChange(cfg, c, "dir", "/a", "/b"); err != nil {
+		t.Errorf("removed: %v", err)
+	}
+}
