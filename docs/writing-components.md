@@ -114,6 +114,22 @@ needs nobody can meet), and CI runs it on every push.
     passwords first and add it to [login-recovery.md](login-recovery.md): its `recover` text, and a `reset` login
     container when its user store can be written safely while it's stopped.
 
+19. **The module blueprint** ([APP_MODULE.md](APP_MODULE.md)): the answers every app's module owes, checked by
+    `TestBlueprint` (`catalog/module_test.go`; apps whose turn hasn't come are on its `blueprintPending` list):
+    - `integrations`: how it joins each hub, keyed by the hub's id (`home-assistant`, `music-assistant`): `why`,
+      `link`, optional `verify`, `undo`, `provides` (which of its endpoints, default the first) and `voice` (what
+      people can say once it's linked). It becomes a need on the hub that only this app meets, so the link is
+      written in the app's module, never also in the hub's.
+    - `configure`: steps that keep settings right inside the running app (`api-ensure` libraries, root folders),
+      run after `install` on every apply.
+    - an option's `change`: `recreate` (default), `restart`, `steps` (its `configure` steps apply it) or `fixed`
+      (can't change after the first start; `hemb options` refuses).
+    - `data`: each data folder's `path` and what it `is`: `state`, `database` (with the compose `service` and a
+      `dump` command), `cache` or `user`.
+    - `update`: `policy` (`auto`, `ask`, `manual`), `before` (`backup`, `stop`), `path` (versions an upgrade must
+      stop at: `from`, `to`, `why`) and `notes` (the release notes page).
+    - `remove`: steps for what lives outside its containers, run by `hemb remove`.
+
 `go test ./internal/verbs` renders every install, with every overlay, and runs `docker compose config` on it
 when Docker is available (it is in CI).
 
