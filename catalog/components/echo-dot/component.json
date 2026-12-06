@@ -26,6 +26,21 @@
             "port": "{port}"
           },
           "text": "In Home Assistant, add the ESPHome integration with host {host}; enter the device's encryption key if asked."
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "esphome",
+          "expose": [
+            "light",
+            "media_player"
+          ],
+          "hide": [
+            "button.*_identify",
+            "button.*_factory_reset",
+            "switch.*_bluetooth_pairing",
+            "select.*_assistant",
+            "select.*_assistant_2"
+          ]
         }
       ],
       "verify": {

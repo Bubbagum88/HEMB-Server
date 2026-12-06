@@ -112,3 +112,20 @@ func TestHAIntegrationReconfiguresInPlace(t *testing.T) {
 		}
 	}
 }
+
+// Music Assistant 2.10 answers its first-admin call, once an admin exists, with 400 "Setup already completed".
+func TestHTTPAlreadySays(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte(`{"success": false, "error": "Setup already completed"}`))
+	}))
+	defer srv.Close()
+	s := catalog.Step{Verb: "http", Method: "POST", URL: srv.URL, Already: 409, AlreadySays: "Setup already completed"}
+	if o := (&Runner{}).Run(context.Background(), catalog.Component{}, s, map[string]string{}); o.Status != Done {
+		t.Fatalf("%+v", o)
+	}
+	s.AlreadySays = "something else"
+	if o := (&Runner{}).Run(context.Background(), catalog.Component{}, s, map[string]string{}); o.Status != Failed {
+		t.Fatalf("other 400: %+v", o)
+	}
+}

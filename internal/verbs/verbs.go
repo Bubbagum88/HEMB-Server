@@ -312,7 +312,11 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
+		answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		resp.Body.Close()
+		if s.AlreadySays != "" && resp.StatusCode/100 != 2 && strings.Contains(string(answer), s.AlreadySays) {
+			return Outcome{Status: Done, Detail: fmt.Sprintf("already done (%s %s answered %d %q)", method, u, resp.StatusCode, s.AlreadySays)}
+		}
 		if s.Already != 0 && resp.StatusCode == s.Already {
 			// the program says it has this already (a first admin made before): nothing to do
 			return Outcome{Status: Done, Detail: fmt.Sprintf("already done (%s %s answered %d)", method, u, resp.StatusCode)}
@@ -615,6 +619,22 @@ func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Out
 		return Outcome{Status: Failed, Detail: err.Error()}
 	}
 	defer ws.Close()
+	var hidden []string
+	if len(s.Hide) > 0 {
+		ids, err := ws.MatchingEntities(ctx, s.Domain, s.Hide)
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		if hidden, err = ws.EnsureHidden(ctx, ha.Assist, ids); err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		if len(s.Expose) == 0 {
+			if len(hidden) == 0 {
+				return Outcome{Status: Done, Detail: fmt.Sprintf("already kept from Assist: %d %s entities", len(ids), s.Domain)}
+			}
+			return Outcome{Status: Done, Detail: "kept from Assist: " + strings.Join(hidden, ", ")}
+		}
+	}
 	var ids []string
 	for _, k := range s.Expose {
 		got, err := ws.IntegrationEntities(ctx, s.Domain, k)
@@ -631,10 +651,14 @@ func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Out
 	if err != nil {
 		return Outcome{Status: Failed, Detail: err.Error()}
 	}
-	if len(changed) == 0 {
-		return Outcome{Status: Done, Detail: fmt.Sprintf("already shared with Assist: %d %s entities", len(ids), kinds)}
+	detail := fmt.Sprintf("already shared with Assist: %d %s entities", len(ids), kinds)
+	if len(changed) > 0 {
+		detail = "shared with Assist: " + strings.Join(changed, ", ")
 	}
-	return Outcome{Status: Done, Detail: "shared with Assist: " + strings.Join(changed, ", ")}
+	if len(hidden) > 0 {
+		detail += "; kept from Assist: " + strings.Join(hidden, ", ")
+	}
+	return Outcome{Status: Done, Detail: detail}
 }
 
 // ComposeRetry is how long to wait before each new try of a docker compose up that failed on the way (the network

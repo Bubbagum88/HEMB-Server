@@ -51,3 +51,30 @@ func TestHAExpose(t *testing.T) {
 		t.Fatalf("no token: %+v", o)
 	}
 }
+
+// The Echo's Identify, Bluetooth pairing and assistant choice are kept away from the agent; its light ring and
+// player are shared.
+func TestHAExposeHides(t *testing.T) {
+	f := hatest.Start(t, &hatest.HA{Entities: []map[string]any{
+		{"entity_id": "light.echo_dot_3_ab_light_ring", "platform": "esphome", "config_entry_id": "e1", "disabled_by": ""},
+		{"entity_id": "button.echo_dot_3_ab_identify", "platform": "esphome", "config_entry_id": "e1", "disabled_by": ""},
+		{"entity_id": "switch.echo_dot_3_ab_bluetooth_pairing", "platform": "esphome", "config_entry_id": "e1", "disabled_by": ""},
+		{"entity_id": "select.echo_dot_3_ab_assistant", "platform": "esphome", "config_entry_id": "e1", "disabled_by": ""},
+		{"entity_id": "button.tv_identify", "platform": "cast", "config_entry_id": "e2", "disabled_by": ""},
+	}, Exposed: map[string]map[string]bool{
+		"button.echo_dot_3_ab_identify":  {"conversation": true},
+		"select.echo_dot_3_ab_assistant": {"conversation": true},
+		"button.tv_identify":             {"conversation": true},
+	}})
+	r := New(ha.New(f.URL, hatest.Token), t.TempDir(), false)
+	s := catalog.Step{Verb: "ha-expose", Domain: "esphome", Expose: []string{"light"},
+		Hide: []string{"button.*_identify", "switch.*_bluetooth_pairing", "select.*_assistant"}}
+	o := r.Run(context.Background(), catalog.Component{ID: "echo-dot"}, s, map[string]string{"ha_url": f.URL})
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if o.Status != Done || !strings.Contains(o.Detail, "kept from Assist") || f.Exposed["button.echo_dot_3_ab_identify"]["conversation"] ||
+		f.Exposed["select.echo_dot_3_ab_assistant"]["conversation"] || !f.Exposed["button.tv_identify"]["conversation"] ||
+		!f.Exposed["light.echo_dot_3_ab_light_ring"]["conversation"] {
+		t.Fatalf("%+v exposed %v", o, f.Exposed)
+	}
+}

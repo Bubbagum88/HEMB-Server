@@ -239,7 +239,7 @@ func (c *Client) drive(ctx context.Context, r flowResult, domain string, data ma
 			return fmt.Sprintf("added %q to Home Assistant", r.Title), nil
 		case "abort":
 			switch r.Reason {
-			case "already_configured", "already_in_progress", "single_instance_allowed":
+			case "already_configured", "already_configured_updates", "already_in_progress", "single_instance_allowed":
 				return alreadySetUp, nil
 			case "reconfigure_successful":
 				return "pointed Home Assistant's entry at the new address", nil

@@ -13,8 +13,8 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
-	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
@@ -335,9 +335,16 @@ func checkRoute(ctx context.Context, p *engine.Plan, r *verbs.Runner, rt engine.
 		run   func() probe.Result
 		fix   string
 	}
-	links := []link{{fmt.Sprintf("%s answers (%s on %s:%d)", rt.Provider.Component.Name, ep.Protocol, rt.Provider.Host, ep.Port),
+	answers := link{fmt.Sprintf("%s answers (%s on %s:%d)", rt.Provider.Component.Name, ep.Protocol, rt.Provider.Host, ep.Port),
 		func() probe.Result { return probe.Run(ctx, r.Target(engine.ProbeFor(ep), vars)) },
-		engine.Expand(rt.Provider.Component.Settings.URL, providerVars)}}
+		engine.Expand(rt.Provider.Component.Settings.URL, providerVars)}
+	if c := rt.Provider.Component; c.Tier == "service" && c.Check != nil && rt.Provider.Instance.Local() {
+		// a cloud service (an AI agent's API) has no address in the home: its own check names where it answers
+		check := *c.Check
+		answers.label = fmt.Sprintf("%s answers (%s)", c.Name, check.Host)
+		answers.run = func() probe.Result { return probe.Run(ctx, r.Target(check, providerVars)) }
+	}
+	links := []link{answers}
 	for _, v := range rt.Need.VerifySteps() {
 		v := v
 		links = append(links, link{fmt.Sprintf("%s is connected to it", rt.Consumer.Component.Name), func() probe.Result {
