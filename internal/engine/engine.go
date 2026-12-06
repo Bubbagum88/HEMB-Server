@@ -96,12 +96,14 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 		for _, need := range n.Component.Needs {
 			r := Route{Consumer: n, Need: need}
 			for _, cand := range cat.Providers(need.Kind, need.Protocol) {
-				r.Candidates = append(r.Candidates, cand.ID)
+				if need.From == "" || cand.ID == need.From {
+					r.Candidates = append(r.Candidates, cand.ID)
+				}
 			}
 			var found []*Node
 			for _, other := range p.Nodes {
-				if other == n {
-					continue
+				if other == n || (need.From != "" && other.Component.ID != need.From) {
+					continue // a need from an app's integrations is met by that app only
 				}
 				if ep, ok := endpoint(other.Component, need.Kind, need.Protocol); ok {
 					_ = ep
@@ -110,6 +112,9 @@ func Build(cfg config.Config, cat *catalog.Catalog, sys sysinfo.Info) *Plan {
 				}
 			}
 			pick := n.Instance.Use[need.Kind]
+			if need.From != "" {
+				pick = "" // use picks among programs of one kind; an integration's need has only its own app
+			}
 			for _, f := range found {
 				if pick == "" || f.Component.ID == pick {
 					r.Provider = f

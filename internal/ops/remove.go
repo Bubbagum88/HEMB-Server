@@ -120,6 +120,22 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 	// Its containers and network. Only for an app HEMB installed here: a connected one (native, another stack) is
 	// never stopped, only dropped from the config.
 	installedHere := (inst != nil && inst.Install && inst.Local() && inst.Stack == "") || (inst == nil && ledger)
+	// What it put outside its containers (its module's remove steps), while it's still there to read from.
+	if installedHere {
+		for _, n := range before.Nodes {
+			if n.Component.ID != id {
+				continue
+			}
+			vars := before.Vars(n, nil, nil)
+			for i, s := range n.Component.Remove {
+				if !s.Applies(vars) {
+					continue
+				}
+				o := r.Run(ctx, n.Component, s, vars)
+				emit(StepResult{id, fmt.Sprintf("remove step %d (%s)", i+1, s.Verb), o})
+			}
+		}
+	}
 	if installedHere || (inst == nil && leftoverStackDir(before.Cfg, id)) {
 		args := []string{"compose", "-p", "hemb-" + id, "down"}
 		if r.DryRun {

@@ -224,7 +224,15 @@ func cmdOptions(path string, args []string) error {
 		if opt.Type == "bool" && value != "true" && value != "false" {
 			return fmt.Errorf("%s: true or false", name)
 		}
-		setVar(inst, name, value, optionDefault(cfg, cat, *inst, *opt))
+		def := optionDefault(cfg, cat, *inst, *opt)
+		current := inst.Vars[name]
+		if current == "" {
+			current = def
+		}
+		if err := ops.FixedChange(cfg, c, name, current, value); err != nil {
+			return err
+		}
+		setVar(inst, name, value, def)
 	}
 	if err := cfg.Save(path); err != nil {
 		return err
