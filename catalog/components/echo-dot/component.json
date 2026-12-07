@@ -8,7 +8,7 @@
     {
       "kind": "satellite",
       "protocol": "esphome",
-      "port": 6053
+      "port": 26053
     }
   ],
   "needs": [
@@ -23,9 +23,24 @@
           "domain": "esphome",
           "data": {
             "host": "{host}",
-            "port": "6053"
+            "port": "{port}"
           },
           "text": "In Home Assistant, add the ESPHome integration with host {host}; enter the device's encryption key if asked."
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "esphome",
+          "expose": [
+            "light",
+            "media_player"
+          ],
+          "hide": [
+            "button.*_identify",
+            "button.*_factory_reset",
+            "switch.*_bluetooth_pairing",
+            "select.*_assistant",
+            "select.*_assistant_2"
+          ]
         }
       ],
       "verify": {
@@ -40,7 +55,7 @@
     "probe": "esphome"
   },
   "settings": {
-    "url": "http://{host}/",
+    "url": "http://{host}:28931/",
     "note": "The Echo's own settings page: voice reply volume, end-of-request timing, mic level, light ring designs"
   },
   "identify": {

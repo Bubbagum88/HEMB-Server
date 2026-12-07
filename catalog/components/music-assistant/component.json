@@ -173,7 +173,22 @@
       "url": "http://{host}:{port}/setup",
       "body": "{\"username\": \"{admin_user}\", \"password\": \"{secret:consumer.admin_password}\", \"display_name\": \"Admin\", \"device_name\": \"HEMB\"}",
       "already": 409,
+      "already_says": "Setup already completed",
       "text": "Music Assistant's first run didn't take HEMB's admin. Open Music Assistant and create the first admin yourself, then save a long-lived token for HEMB with: hemb login music-assistant."
+    },
+    {
+      "verb": "api-ensure",
+      "collection": "/config/providers?provider_domain=filesystem_local",
+      "match": {
+        "domain": "filesystem_local"
+      },
+      "create": "/config/providers/setup?provider_domain=filesystem_local",
+      "flow": "/config/flows/submit",
+      "data": {
+        "path": "/media/music"
+      },
+      "url": "http://{host}:{port}/#/settings/providers",
+      "text": "In Music Assistant: Settings > Providers > Add > Filesystem (local disk), folder /media/music: the music folder HEMB gives it ({media_dir}/music). A network share (SMB) can't be mounted from inside its container; HEMB mounts the media folder for it instead."
     },
     {
       "verb": "manual",

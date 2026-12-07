@@ -352,17 +352,24 @@ var IdentifyProbes = map[string]bool{"http": true, "line": true, "wyoming": true
 
 // Step is one action with one of HEMB's verbs. Fields are used per verb; {vars} are expanded first.
 type Step struct {
-	Verb    string            `json:"verb"`              // install, template, run, http, ha-integration, wait-for, test, manual
-	File    string            `json:"file,omitempty"`    // install: compose file in the component folder; template: source file
-	Dest    string            `json:"dest,omitempty"`    // template: where to write
-	Cmd     []string          `json:"cmd,omitempty"`     // run
-	Method  string            `json:"method,omitempty"`  // http
-	URL     string            `json:"url,omitempty"`     // http, manual (the settings page to open)
-	Body    string            `json:"body,omitempty"`    // http
-	Expect  int               `json:"expect,omitempty"`  // http: status wanted (default: any 2xx)
-	Already int               `json:"already,omitempty"` // http: the status a program answers when it's done already (Music Assistant's first-admin call: 409)
-	Domain  string            `json:"domain,omitempty"`  // ha-integration, ha-expose (the integration), probe ha-entry
-	Expose  []string          `json:"expose,omitempty"`  // ha-expose: entity domains to share with Assist (media_player, todo, calendar)
+	Verb    string   `json:"verb"`              // install, template, run, http, ha-integration, wait-for, test, manual
+	File    string   `json:"file,omitempty"`    // install: compose file in the component folder; template: source file
+	Dest    string   `json:"dest,omitempty"`    // template: where to write
+	Cmd     []string `json:"cmd,omitempty"`     // run
+	Method  string   `json:"method,omitempty"`  // http
+	URL     string   `json:"url,omitempty"`     // http, manual (the settings page to open)
+	Body    string   `json:"body,omitempty"`    // http
+	Expect  int      `json:"expect,omitempty"`  // http: status wanted (default: any 2xx)
+	Already int      `json:"already,omitempty"` // http: the status a program answers when it's done already (Music Assistant's first-admin call: 409)
+	// http: text in the answer that says it's done already, whatever the status (Music Assistant 2.10 answers its
+	// first-admin call with 400 "Setup already completed", later versions with 409)
+	AlreadySays string   `json:"already_says,omitempty"`
+	Domain      string   `json:"domain,omitempty"` // ha-integration, ha-expose (the integration), probe ha-entry
+	Expose      []string `json:"expose,omitempty"` // ha-expose: entity domains to share with Assist (media_player, todo, calendar)
+	// ha-expose: the integration's entities to keep away from Assist, as patterns ("button.*_identify"): controls
+	// that make no sense by voice or confuse the agent (an Echo's Identify, Bluetooth pairing, its own assistant
+	// choice). Every exposed entity is also more text the agent reads on every request.
+	Hide    []string          `json:"hide,omitempty"`
 	Data    map[string]string `json:"data,omitempty"`    // ha-integration form fields
 	Probe   string            `json:"probe,omitempty"`   // test/wait-for/check: tcp, http, wyoming, mqtt, ha, ha-entry
 	Host    string            `json:"host,omitempty"`    // probe target (default {host})

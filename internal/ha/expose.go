@@ -2,6 +2,7 @@ package ha
 
 import (
 	"context"
+	"path"
 	"sort"
 	"strings"
 )
@@ -66,4 +67,52 @@ func (ws *WS) EnsureExposed(ctx context.Context, assistant string, ids []string)
 		return nil, err
 	}
 	return missing, nil
+}
+
+// EnsureHidden keeps these entities away from an assistant, check-first: it changes only the ones that are
+// exposed and returns them (none: nothing changed).
+func (ws *WS) EnsureHidden(ctx context.Context, assistant string, ids []string) ([]string, error) {
+	have, err := ws.Exposed(ctx, assistant)
+	if err != nil {
+		return nil, err
+	}
+	var shown []string
+	for _, id := range ids {
+		if have[id] {
+			shown = append(shown, id)
+		}
+	}
+	if len(shown) == 0 {
+		return nil, nil
+	}
+	err = ws.Call(ctx, "homeassistant/expose_entity", map[string]any{
+		"assistants": []string{assistant}, "entity_ids": shown, "should_expose": false,
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return shown, nil
+}
+
+// MatchingEntities lists the enabled entities an integration (platform) made whose id matches one of the
+// patterns (path.Match, like "button.*_identify"), sorted.
+func (ws *WS) MatchingEntities(ctx context.Context, platform string, patterns []string) ([]string, error) {
+	all, err := ws.Entities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range all {
+		if e.Platform != platform || e.DisabledBy != "" {
+			continue
+		}
+		for _, p := range patterns {
+			if ok, _ := path.Match(p, e.EntityID); ok {
+				out = append(out, e.EntityID)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }

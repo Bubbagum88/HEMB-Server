@@ -39,7 +39,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 
 | App | RAM typical / peak | Machine (upstream) | CPU | Disk at start / grows with | GPU | Profile | Ports | Writes | Reads only |
 |---|---|---|---|---|---|---|---|---|---|
-| Home Assistant | 350 MB / 700 MB | – | light | 1500 MB / history database and backups | none | normal | 8123, (host network) | own state | – |
+| Home Assistant | 450 MB / 800 MB | – | light | 1500 MB / history database and backups | none | normal | 8123, (host network) | own state | – |
 | Mosquitto (container) | 30 MB / 50 MB | – | idle | 1 MB / retained messages | none | interactive | 1883 | `{data_dir}/mosquitto/config`, `{data_dir}/mosquitto/data` | – |
 | Music Assistant | 500 MB / 1000 MB | – | light | 200 MB / library cache and artwork | none | interactive | 8095, (host network) | own state | `{media_dir}/music` |
 
@@ -116,6 +116,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 
 ### Where the figures come from
 
+- **Home Assistant**: measured 2026-12-06: Home Assistant Container 2026.11 with Assist, ESPHome, Wyoming, Anthropic, Jellyfin, CalDAV and Glances: 446 MB anonymous, 773 MB peak with its file cache
 - **Immich**: upstream: machine with 6 GB of memory minimum (8 recommended), 4 GB only with machine learning off, 2 cores minimum (4 recommended), machine learning on amd64 needs x86-64-v2 (https://docs.immich.app/install/requirements)
 - **Jellyfin**: upstream: 4 GB machine without a desktop, 8 GB recommended, a GPU recommended (https://jellyfin.org/docs/general/administration/hardware-selection); peak is an estimate
 - **Nextcloud**: upstream: 512 MB per PHP process recommended (https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html); totals are an estimate

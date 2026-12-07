@@ -287,7 +287,15 @@ func sizeGuest(name string, apps []App, big, tight bool) GuestPlan {
 	ram, extraPeak, diskMB, cores := 0, 0, 0, 2
 	heavy := false
 	var vmWhy string
+	var voice []string // apps someone waits on while they talk: never on swap
 	for _, a := range apps {
+		if a.Category == "voice" {
+			name := a.Name
+			if name == "" {
+				name = a.ID
+			}
+			voice = append(voice, name)
+		}
 		g.Apps = append(g.Apps, a.ID)
 		ram += a.Req.RAMMB
 		extraPeak = max(extraPeak, a.Req.RAMPeakMB-a.Req.RAMMB)
@@ -321,8 +329,17 @@ func sizeGuest(name string, apps []App, big, tight bool) GuestPlan {
 	if tight {
 		peak = 0 // the peak goes to swap: slower for a moment, but the memory stays free for other guests
 	}
+	if len(voice) > 0 {
+		// A voice reply waits on speech-to-text, the agent and the voice in turn. A page of them on swap is a
+		// read from disk, and on an old laptop drive a reply took minutes (2026-12-06, pve2): the guest gets
+		// its peak in RAM and no swap, so the node swaps other guests instead.
+		g.SwapMB, peak = 0, extraPeak
+	}
 	g.RAMMB = roundUp(ram+peak+base, round)
 	g.minRAMMB = roundUp(ram+base, round)
+	if len(voice) > 0 {
+		g.minRAMMB = g.RAMMB // with no swap, less than the peak means an app is killed mid-reply
+	}
 	if heavy {
 		cores = max(cores, 4)
 	}
@@ -335,7 +352,9 @@ func sizeGuest(name string, apps []App, big, tight bool) GuestPlan {
 		g.Why = append(g.Why, "LXC: no app here needs its own kernel, and a container needs the least RAM")
 	}
 	g.Why = append(g.Why, fmt.Sprintf("%d MB RAM: the apps' usual %d MB, their largest peak (+%d MB, %d MB of it in swap) and %d MB for the system", g.RAMMB, ram, extraPeak, extraPeak-peak, base))
-	if tight {
+	if len(voice) > 0 {
+		g.Why = append(g.Why, fmt.Sprintf("no swap: %s answer while someone waits, and a reply that has to wait on the disk takes far longer than one in RAM", strings.Join(voice, ", ")))
+	} else if tight {
 		g.Why = append(g.Why, fmt.Sprintf("tight packing: peaks go to its %d MB of swap, so a busy moment is slower but the RAM stays free for other guests", g.SwapMB))
 	}
 	if big {

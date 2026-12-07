@@ -37,6 +37,9 @@ func cmdVoice(path string, args []string) error {
 	return voiceAdopt(bufio.NewReader(os.Stdin), path, cfg, cat, probeName, scan.IdentifyAt)
 }
 
+// echoAPIPort is where a rooted Echo's firmware serves the ESPHome native API (the standard is 6053).
+const echoAPIPort = 26053
+
 // probeName asks a Wyoming service its name (the title Home Assistant gave its entry).
 func probeName(ctx context.Context, host string, port int) (string, error) {
 	return probe.WyomingName(ctx, host, strconv.Itoa(port))
@@ -136,8 +139,13 @@ func voiceAdopt(in *bufio.Reader, path string, cfg config.Config, cat *catalog.C
 		if a == "" {
 			continue
 		}
-		host, port := splitAddr(a, 6053)
+		host, port := splitAddr(a, echoAPIPort)
 		found := sure(identify(ctx, cat, host, port))
+		if len(found) == 0 && !strings.Contains(a, ":") {
+			// a rooted Echo's ESPHome API is on 26053; other ESPHome devices use the standard 6053
+			port = 6053
+			found = sure(identify(ctx, cat, host, port))
+		}
 		if len(found) == 0 {
 			fmt.Printf("  %s:%d didn't answer like a device HEMB knows; skipped.\n", host, port)
 			continue
