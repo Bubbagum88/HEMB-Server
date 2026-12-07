@@ -589,7 +589,7 @@ func (cat *Catalog) Providers(kind, protocol string) []Component {
 }
 
 var Verbs = map[string]bool{"install": true, "template": true, "run": true, "http": true, "ha-integration": true,
-	"ha-expose": true, "wait-for": true, "test": true, "manual": true, "api-ensure": true}
+	"ha-expose": true, "ha-address": true, "wait-for": true, "test": true, "manual": true, "api-ensure": true}
 
 var Probes = map[string]bool{"tcp": true, "http": true, "wyoming": true, "mqtt": true, "esphome": true, "ha": true, "ha-entry": true}
 
@@ -639,6 +639,9 @@ func (cat *Catalog) Validate() []error {
 		}
 		if s.Verb != "api-ensure" && (s.On != "" || s.Collection != "" || len(s.Match) > 0 || s.Schema != "" || s.Test != "" || s.Absent || s.Items != "" || len(s.Save) > 0 || s.Flow != "") {
 			bad(c, "%s: on, collection, match, schema, test, absent, items, save and flow are for api-ensure steps", where)
+		}
+		if s.Verb == "ha-address" && s.URL == "" {
+			bad(c, "%s: ha-address needs url (the address devices reach Home Assistant at)", where)
 		}
 		if s.Unless != nil && (s.Verb != "http" || s.Unless.URL == "" || s.Unless.Field == "") {
 			bad(c, "%s: unless is for http steps, with a url and a field", where)

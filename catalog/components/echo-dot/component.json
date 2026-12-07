@@ -19,6 +19,11 @@
       "why": "Home Assistant runs its voice pipeline",
       "link": [
         {
+          "verb": "ha-address",
+          "url": "http://{provider.host}:{provider.port}",
+          "text": "The Echo fetches every spoken reply from Home Assistant's own address; after Home Assistant moves, an old one leaves it lighting up but silent."
+        },
+        {
           "verb": "ha-integration",
           "domain": "esphome",
           "data": {

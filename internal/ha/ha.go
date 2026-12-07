@@ -57,6 +57,46 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	return nil
 }
 
+// InternalURL is the address Home Assistant gives for itself on the home network (Settings > System > Network,
+// "Local network"); empty when it guesses one. Devices like voice satellites fetch spoken replies from it.
+func (c *Client) InternalURL(ctx context.Context) (string, error) {
+	var cfg struct {
+		InternalURL *string `json:"internal_url"`
+	}
+	if err := c.do(ctx, "GET", "/api/config", nil, &cfg); err != nil {
+		return "", err
+	}
+	if cfg.InternalURL == nil {
+		return "", nil
+	}
+	return *cfg.InternalURL, nil
+}
+
+// SetInternalURL changes that address (websocket config/core/update; there's no REST call for it).
+func (c *Client) SetInternalURL(ctx context.Context, u string) error {
+	ws, err := c.Dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer ws.Close()
+	return ws.Call(ctx, "config/core/update", map[string]any{"internal_url": u}, nil)
+}
+
+// SameURL says whether two addresses are the same place: case, a trailing slash and the scheme's own port
+// (80, 443) don't count.
+func SameURL(a, b string) bool {
+	norm := func(s string) string {
+		s = strings.ToLower(strings.TrimRight(strings.TrimSpace(s), "/"))
+		if strings.HasPrefix(s, "http://") {
+			s = strings.TrimSuffix(s, ":80")
+		} else if strings.HasPrefix(s, "https://") {
+			s = strings.TrimSuffix(s, ":443")
+		}
+		return s
+	}
+	return norm(a) == norm(b)
+}
+
 func (c *Client) Ping(ctx context.Context) error {
 	var r struct {
 		Message string `json:"message"`

@@ -76,6 +76,7 @@ For each need of each component in the home, the engine finds the components in 
 | `http` | `method`, `url`, `body`, `expect`, `unless`, `already` | e.g. a REST settings call, or a first-run API call skipped once the program says it's done (`unless`), or whose "done already" status is success (`already`: Music Assistant's 409); `{secret:...}` in the body |
 | `ha-integration` | `domain`, `data` | Home Assistant's own setup flow; "already configured" = done; anything it asks that isn't in `data` → needs you |
 | `ha-expose` | `domain`, `expose` | shares the entities an integration made (`expose`: entity domains such as `media_player`, `todo`, `calendar`) with Assist, Home Assistant's voice assistant, through its websocket API; only ones not shared yet are changed; with no token → needs you, with the Expose page |
+| `ha-address` | `url` | makes Home Assistant's own local address (its internal URL, Settings > System > Network) the one devices reach it at; voice satellites like the Echo fetch every spoken reply from it, so after Home Assistant moves an old one leaves them silent. Already right → nothing changes; with no token → needs you, with the Network page |
 | `wait-for` | `probe`, `timeout` | until a probe passes |
 | `test` | `probe` | one probe |
 | `manual` | `text`, `url` | a "needs you" step |

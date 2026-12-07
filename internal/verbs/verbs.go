@@ -432,6 +432,9 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 	case "ha-expose":
 		return r.haExpose(ctx, s, vars["ha_url"])
 
+	case "ha-address":
+		return r.haAddress(ctx, x(s.URL), vars["ha_url"])
+
 	case "wait-for", "test":
 		t := r.Target(s, vars)
 		if r.DryRun {
@@ -602,6 +605,37 @@ func (r *Runner) wyomingAlreadyAdded(ctx context.Context, data map[string]any) (
 // haExpose shares an integration's entities (its media players, to-do lists...) with Home Assistant's own voice
 // assistant, so Assist can act on them: "play Rumours in the kitchen" needs Music Assistant's players exposed.
 // Check-first: only entities not exposed yet are changed.
+// haAddress makes Home Assistant's own local address (its internal URL) the one devices reach it at. Voice
+// satellites fetch every spoken reply from that address, so after Home Assistant moves (a new machine, a new
+// IP) an old one leaves them lighting up but silent.
+func (r *Runner) haAddress(ctx context.Context, want, haURL string) Outcome {
+	manual := Outcome{Status: Manual, URL: haURL + "/config/network",
+		Text: fmt.Sprintf("In Home Assistant: Settings > System > Network > Home Assistant URL, set Local network to %s (turn off Automatic).", want)}
+	if r.DryRun {
+		return Outcome{Status: Planned, Detail: "make sure Home Assistant's own address is " + want}
+	}
+	if !r.HA.HasToken() {
+		manual.Detail = "HEMB has no Home Assistant token, so this is done by hand"
+		return manual
+	}
+	have, err := r.HA.InternalURL(ctx)
+	if err != nil {
+		return Outcome{Status: Failed, Detail: err.Error()}
+	}
+	if ha.SameURL(have, want) {
+		return Outcome{Status: Done, Detail: "Home Assistant already gives its address as " + have}
+	}
+	if err := r.HA.SetInternalURL(ctx, want); err != nil {
+		manual.Detail = err.Error()
+		return manual
+	}
+	was := have
+	if was == "" {
+		was = "a guessed one"
+	}
+	return Outcome{Status: Done, Detail: fmt.Sprintf("Home Assistant's own address was %s, now %s (devices fetch spoken replies from it)", was, want)}
+}
+
 func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Outcome {
 	kinds := strings.Join(s.Expose, ", ")
 	manual := func(why string) Outcome {

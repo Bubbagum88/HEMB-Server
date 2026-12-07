@@ -44,7 +44,7 @@ func (l Level) cell() string {
 const SupportMax = 3
 
 // autoVerbs are the link verbs HEMB carries out itself (manual is the person's job).
-var autoVerbs = map[string]bool{"http": true, "ha-integration": true, "ha-expose": true, "run": true, "template": true, "api-ensure": true}
+var autoVerbs = map[string]bool{"http": true, "ha-integration": true, "ha-expose": true, "ha-address": true, "run": true, "template": true, "api-ensure": true}
 
 func installs(c Component) bool {
 	for _, s := range c.Install {
@@ -185,7 +185,7 @@ func settingsLevel(c Component, onProvider bool) Level {
 	}
 	for _, n := range c.Needs {
 		for _, s := range n.Link {
-			apiChange = apiChange || s.Verb == "http" || s.Verb == "ha-integration" || s.Verb == "ha-expose" || (s.Verb == "api-ensure" && s.On != "provider")
+			apiChange = apiChange || s.Verb == "http" || s.Verb == "ha-integration" || s.Verb == "ha-expose" || s.Verb == "ha-address" || (s.Verb == "api-ensure" && s.On != "provider")
 		}
 	}
 	switch {
