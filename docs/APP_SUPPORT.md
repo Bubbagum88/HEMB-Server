@@ -148,7 +148,7 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 | Tunarr (`tunarr`) | tv | 0 · connect only | 1 · settings page | 2 · recognized by scan | n/a | 1 · 0 of 2 auto | n/a | n/a | n/a | 4/12 |
 | Tvheadend (`tvheadend`) | tv | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 0 · none | 1 · options re-applied | 0 · no policy | 2 · data not described | 9/24 |
 | Claude (Anthropic) (`anthropic`) | voice | 0 · connect only | 2 · 1 option, 1 help topic | 1 · up check | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
-| Echo speech bridge (`echo-stt`) | voice | 3 · ready to use | 2 · 4 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 2 HA entries | 3 · 2 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
+| Echo speech bridge (`echo-stt`) | voice | 3 · ready to use | 2 · 5 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 2 HA entries | 3 · 2 of 2 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
 | openWakeWord (`wyoming-openwakeword`) | voice | 3 · ready to use | 2 · 1 help topic | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 14/24 |
 | Piper (`wyoming-piper`) | voice | 3 · ready to use | 2 · 1 option, 2 help topics | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
 | Whisper (`wyoming-whisper`) | voice | 3 · ready to use | 2 · 2 options, 3 help topics | 3 · own protocol, no login | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
@@ -832,7 +832,7 @@ Gaps:
 - Module: update: its update policy.
 
 Variations:
-- Docker, installed by HEMB: yes.
+- Docker, installed by HEMB: yes; extra compose files for voices (all).
 - Existing Compose stack (hemb stacks): yes, recognized by its image.
 - Existing install elsewhere (by address): HEMB checks it and scan recognizes it.
 - Native install by HEMB: no.
