@@ -120,11 +120,25 @@
       "help": "Which voice engines the bridge loads. off: speech-to-text only (when another program, like Piper, does the voices)."
     },
     {
+      "name": "voices",
+      "label": "Which Piper voices to offer",
+      "type": "choice",
+      "choices": [
+        "one",
+        "all"
+      ],
+      "default": "all",
+      "overlay": {
+        "all": "compose.voices-all.yaml"
+      },
+      "help": "all: the US English Piper library (7 women, 11 men) and two character voices (Kronk, PDA), about 1.2 GB on disk, fetched once; only the voice in use is kept in memory. one: just the default voice."
+    },
+    {
       "name": "voice",
       "label": "Default voice",
       "type": "text",
       "default": "piper_hfc_female",
-      "help": "piper_<name> (piper_hfc_female, piper_amy, piper_ryan) or a Kokoro speaker (af_heart). Home Assistant can pick another per assistant."
+      "help": "piper_<name> (piper_hfc_female, piper_amy, piper_ryan, piper_kronk) or a Kokoro speaker (af_heart). Home Assistant can pick another per assistant."
     },
     {
       "name": "language",
