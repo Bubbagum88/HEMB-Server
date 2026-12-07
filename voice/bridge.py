@@ -702,7 +702,8 @@ class TtsHub:
         """Background: one tiny sentence per engine (the first is slow), then the phrases file in whichever
         voice Home Assistant last used, whenever the speaker has been quiet for a while; again if it changes."""
         for e in self.engines:
-            v = next(v for v in self.voices.values() if v.engine is e)
+            # the voice Home Assistant last used (else the default), so the first real answer finds it loaded
+            v = next((v for v in (self.last, self.default) if v.engine is e), None) or next(v for v in self.voices.values() if v.engine is e)
             start = time.monotonic()
             with Speaker.lock:
                 e._generate("Hi.", v.key)
