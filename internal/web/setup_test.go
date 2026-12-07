@@ -164,7 +164,7 @@ func TestSetupInfo(t *testing.T) {
 		app := a.(map[string]any)
 		apps[app["id"].(string)] = app
 	}
-	if _, ok := apps["home-assistant"]; ok {
+	if _, ok := apps["kodi"]; ok {
 		t.Error("the wizard offers an app HEMB can't install")
 	}
 	if apps["immich"]["blocked"] != true {
@@ -388,7 +388,7 @@ func TestAddApp(t *testing.T) {
 	if w := add("not-a-thing"); w.Code != http.StatusBadRequest {
 		t.Errorf("unknown app: %d", w.Code)
 	}
-	if w := add("home-assistant"); w.Code != http.StatusBadRequest {
+	if w := add("kodi"); w.Code != http.StatusBadRequest {
 		t.Errorf("app HEMB doesn't install: %d", w.Code)
 	}
 	if w := add("plex"); w.Code != http.StatusConflict {
@@ -711,5 +711,31 @@ func TestWizardHALater(t *testing.T) {
 	}
 	if cfg, _ := config.Load(s.ConfigPath); cfg.HA.Later || cfg.HA.URL != "http://192.0.2.53:8123" {
 		t.Errorf("linked: %+v", cfg.HA)
+	}
+}
+
+func TestOldProcessorBlocksOnlyAppsThatRunHere(t *testing.T) {
+	s := testServer(t)
+	s.Sys.Flags = map[string]bool{} // older than x86-64-v2
+	c, ok := s.Catalog.Get("mealie")
+	if !ok {
+		t.Fatal("no mealie in the catalog")
+	}
+	cfg := config.Default()
+	if a := s.appInfo(c, cfg); !a.Blocked {
+		t.Error("Mealie on this old processor should be blocked")
+	}
+	cfg.Proxmox = &config.Proxmox{InGuests: true}
+	if a := s.appInfo(c, cfg); a.Blocked {
+		t.Errorf("Mealie going into Proxmox guests was blocked: %s", a.Fit)
+	}
+	cfg.Proxmox = nil
+	cfg.Components = []config.Instance{{ID: "mealie", Install: true, Host: "192.168.1.30"}}
+	if a := s.appInfo(c, cfg); a.Blocked {
+		t.Errorf("Mealie on another machine was blocked: %s", a.Fit)
+	}
+	cfg.Components = []config.Instance{{ID: "mealie", Install: true, Host: "local"}}
+	if a := s.appInfo(c, cfg); !a.Blocked {
+		t.Error("Mealie with host \"local\" runs here and should be blocked")
 	}
 }

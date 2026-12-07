@@ -176,11 +176,15 @@ func TestSetVar(t *testing.T) {
 
 func TestCanInstall(t *testing.T) {
 	cat := loadCatalog(t)
-	for id, want := range map[string]bool{"jellyfin": true, "mealie": true, "home-assistant": false} {
+	for id, want := range map[string]bool{"jellyfin": true, "mealie": true, "home-assistant": true, "kodi": false} {
 		c, _ := cat.Get(id)
 		if got := canInstall(c); got != want {
 			t.Errorf("canInstall(%s) = %v, want %v", id, got, want)
 		}
+	}
+	// HEMB can install Home Assistant Container, but setup connects to the one the person has
+	if c, _ := cat.Get("home-assistant"); !c.ConnectFirst {
+		t.Error("home-assistant should be connect_first")
 	}
 }
 

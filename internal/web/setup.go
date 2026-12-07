@@ -153,6 +153,19 @@ func (s *Server) loadConfig() (config.Config, bool, error) {
 	return c, err == nil, err
 }
 
+// elsewhere: the app is installed on another machine, or into the Proxmox guests HEMB plans, not on this one.
+func elsewhere(id string, cfg config.Config) bool {
+	if cfg.Proxmox != nil && cfg.Proxmox.InGuests {
+		return true
+	}
+	for _, in := range cfg.Components {
+		if in.ID == id && !in.Local() {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) appInfo(c catalog.Component, cfg config.Config) wizApp {
 	var answers map[string]string
 	for _, in := range cfg.Components {
@@ -171,10 +184,13 @@ func (s *Server) appInfo(c catalog.Component, cfg config.Config) wizApp {
 	if len(c.Provides) > 0 {
 		a.Port = c.Provides[0].Port
 	}
+	// The processor checks are about this machine, so they only apply to an app that will run here. In Proxmox
+	// guests the planner puts it on a node whose processor fits; on another machine its own check warns.
+	here := !elsewhere(c.ID, cfg)
 	switch {
-	case len(req.Arch) > 0 && !containsStr(req.Arch, s.Sys.Arch):
+	case here && len(req.Arch) > 0 && !containsStr(req.Arch, s.Sys.Arch):
 		a.Fit, a.Blocked = "doesn't run on this kind of processor", true
-	case req.X86V2 && !s.Sys.X86V2():
+	case here && req.X86V2 && !s.Sys.X86V2():
 		a.Fit, a.Blocked = "needs a newer processor than this one", true
 	case len(off) > 0:
 		for name := range off {
@@ -228,7 +244,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	var apps []wizApp
 	for _, c := range s.Catalog.List {
-		if installable(c) {
+		if installable(c) && !c.ConnectFirst {
 			apps = append(apps, s.appInfo(c, cfg))
 		}
 	}
@@ -606,7 +622,7 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 	seen := map[string]bool{}
 	for _, id := range ans.Apps {
 		c, ok := s.Catalog.Get(id)
-		if !ok || !installable(c) || id == "backrest" || seen[id] {
+		if !ok || !installable(c) || c.ConnectFirst || id == "backrest" || seen[id] {
 			continue
 		}
 		if a := s.appInfo(c, cfg); a.Blocked {
@@ -716,7 +732,12 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		}
 		cfg.HA.URL = strings.TrimRight(u.String(), "/")
 		in := old["home-assistant"]
-		in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+		if in.Install && in.Host == "" && in.URL == "" {
+			// HEMB installed Home Assistant Container on this machine: keep it HEMB's, at the address given
+			in.ID = "home-assistant"
+		} else {
+			in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+		}
 		if len(engines) == 2 {
 			use := map[string]string{}
 			for k, v := range in.Use {

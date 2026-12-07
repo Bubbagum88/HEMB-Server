@@ -70,7 +70,7 @@ func TestSupportLevels(t *testing.T) {
 		"radicale":       {3, 2},
 		"readarr":        {0, 3},
 		"wyoming-piper":  {3, 3},
-		"home-assistant": {0, 3},
+		"home-assistant": {1, 3}, // installs as Home Assistant Container; first run (its account) by hand
 	} {
 		s := sup[id]
 		if s.Setup.N != want[0] || s.API.N != want[1] {
