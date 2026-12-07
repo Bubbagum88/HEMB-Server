@@ -306,7 +306,14 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
 		if s.Body != "" {
-			req.Header.Set("Content-Type", "application/json")
+			ct := s.ContentType
+			if ct == "" {
+				ct = "application/json"
+			}
+			req.Header.Set("Content-Type", ct)
+		}
+		if s.User != "" {
+			req.SetBasicAuth(x(s.User), r.fillSecrets(x(s.Password), vars))
 		}
 		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 		if err != nil {

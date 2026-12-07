@@ -387,6 +387,14 @@
             "username": "{provider.opt.admin_user}",
             "password": "{secret:provider.admin_password}"
           }
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "jellyfin",
+          "expose": [
+            "sensor"
+          ],
+          "text": "Lets Awexa answer whether Jellyfin is up and who's watching (its Active clients sensor)."
         }
       ],
       "verify": {

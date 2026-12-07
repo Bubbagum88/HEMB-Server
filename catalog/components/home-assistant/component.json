@@ -234,6 +234,14 @@
           }
         },
         {
+          "verb": "ha-expose",
+          "domain": "caldav",
+          "expose": [
+            "calendar",
+            "todo"
+          ]
+        },
+        {
           "verb": "ha-integration",
           "domain": "caldav",
           "when": "provider.id!=radicale",

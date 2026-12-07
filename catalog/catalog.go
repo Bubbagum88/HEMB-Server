@@ -352,15 +352,20 @@ var IdentifyProbes = map[string]bool{"http": true, "line": true, "wyoming": true
 
 // Step is one action with one of HEMB's verbs. Fields are used per verb; {vars} are expanded first.
 type Step struct {
-	Verb    string   `json:"verb"`              // install, template, run, http, ha-integration, wait-for, test, manual
-	File    string   `json:"file,omitempty"`    // install: compose file in the component folder; template: source file
-	Dest    string   `json:"dest,omitempty"`    // template: where to write
-	Cmd     []string `json:"cmd,omitempty"`     // run
-	Method  string   `json:"method,omitempty"`  // http
-	URL     string   `json:"url,omitempty"`     // http, manual (the settings page to open)
-	Body    string   `json:"body,omitempty"`    // http
-	Expect  int      `json:"expect,omitempty"`  // http: status wanted (default: any 2xx)
-	Already int      `json:"already,omitempty"` // http: the status a program answers when it's done already (Music Assistant's first-admin call: 409)
+	Verb   string   `json:"verb"`             // install, template, run, http, ha-integration, wait-for, test, manual
+	File   string   `json:"file,omitempty"`   // install: compose file in the component folder; template: source file
+	Dest   string   `json:"dest,omitempty"`   // template: where to write
+	Cmd    []string `json:"cmd,omitempty"`    // run
+	Method string   `json:"method,omitempty"` // http
+	URL    string   `json:"url,omitempty"`    // http, manual (the settings page to open)
+	Body   string   `json:"body,omitempty"`   // http
+	// http: a basic-auth login (password may be {secret:consumer.<option>}) and the body's type when it isn't
+	// JSON (CalDAV's MKCALENDAR takes XML)
+	User        string `json:"user,omitempty"`
+	Password    string `json:"password,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Expect      int    `json:"expect,omitempty"`  // http: status wanted (default: any 2xx)
+	Already     int    `json:"already,omitempty"` // http: the status a program answers when it's done already (Music Assistant's first-admin call: 409)
 	// http: text in the answer that says it's done already, whatever the status (Music Assistant 2.10 answers its
 	// first-admin call with 400 "Setup already completed", later versions with 409)
 	AlreadySays string   `json:"already_says,omitempty"`
