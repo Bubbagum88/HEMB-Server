@@ -9,9 +9,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
+	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
 // HostCheck is one thing about this machine that the programs HEMB installs here depend on.
@@ -78,6 +82,8 @@ func dockerCheck(d sysinfo.Docker) HostCheck {
 		c.Detail, c.Fix = "Docker isn't installed", "install Docker Engine: https://docs.docker.com/engine/install/"
 	case d.Compose == "":
 		c.Detail, c.Fix = "the Docker Compose v2 plugin is missing (HEMB uses \"docker compose\")", "install the docker-compose-plugin package: https://docs.docker.com/compose/install/linux/"
+	case !d.Reachable && dockerStarting(d.Problem):
+		c.Detail, c.Fix = "Docker is installed but isn't running", "sudo systemctl enable --now docker, which also starts it at every boot"
 	case !d.Reachable:
 		c.Detail, c.Fix = "Docker didn't answer: "+d.Problem, "start Docker (sudo systemctl start docker), or run HEMB with sudo"
 	default:
@@ -147,4 +153,70 @@ func tryHardlink(from, to string) error {
 		return err
 	}
 	return os.Remove(dst)
+}
+
+// DockerCheck says whether Docker on this machine can run HEMB's apps, and what to do when it can't.
+func DockerCheck(d sysinfo.Docker) HostCheck { return dockerCheck(d) }
+
+// DockerSettle is how long apply waits for a Docker daemon that is installed but not answering yet: right after
+// a boot or a power cut, hemb serve (and a resumed apply) can start before Docker has. Tests shorten it.
+var DockerSettle = 90 * time.Second
+
+// dockerGate is asked once per apply, before the first app is installed here: is Docker there and answering?
+// A daemon that is still starting is waited for (DockerSettle); then every app that needs Docker gets one
+// clear "needs you" step with the fix, instead of each failing with the same raw docker compose error.
+// Plans not read from a real machine (tests) and dry runs skip it.
+func dockerGate(ctx context.Context, p *engine.Plan, r *verbs.Runner) (verbs.Outcome, bool) {
+	if r.DryRun || !p.Sys.Probed {
+		return verbs.Outcome{}, true
+	}
+	needed := false
+	for _, n := range p.Nodes {
+		needed = needed || (n.Instance.InstallsHere() && usesDocker(n.Component))
+	}
+	if !needed {
+		return verbs.Outcome{}, true
+	}
+	d := waitForDocker(ctx, readDocker, DockerSettle, 5*time.Second)
+	c := dockerCheck(d)
+	if c.OK {
+		return verbs.Outcome{}, true
+	}
+	return verbs.Outcome{Status: verbs.Manual, Waits: true, Detail: "waits for Docker: " + c.Detail,
+		Text: "Fix Docker on this machine: " + c.Fix + ". Then run apply again, or press Install again."}, false
+}
+
+// waitForDocker reads Docker, and while it is installed but its daemon isn't up yet (not a permission or
+// set-up problem, which waiting doesn't fix), reads it again every step until settle has passed.
+func waitForDocker(ctx context.Context, read func(context.Context) sysinfo.Docker, settle, step time.Duration) sysinfo.Docker {
+	deadline := time.Now().Add(settle)
+	for {
+		d := read(ctx)
+		if !d.Installed || d.Reachable || d.Compose == "" || !dockerStarting(d.Problem) || time.Now().Add(step).After(deadline) {
+			return d
+		}
+		select {
+		case <-ctx.Done():
+			return d
+		case <-time.After(step):
+		}
+	}
+}
+
+// dockerStarting: the daemon's socket isn't there or isn't accepting yet, which a moment can fix.
+func dockerStarting(problem string) bool {
+	p := strings.ToLower(problem)
+	return strings.Contains(p, "is the docker daemon running") || strings.Contains(p, "no such file or directory") ||
+		strings.Contains(p, "connection refused") || strings.Contains(p, "daemon is running")
+}
+
+// usesDocker: the component has an install step (docker compose). Components only connected to, or set up
+// with manual steps, don't need Docker here.
+func usesDocker(c catalog.Component) bool {
+	for _, s := range c.Install {
+		if s.Verb == "install" {
+			return true
+		}
+	}
+	return false
 }

@@ -125,6 +125,9 @@ func (a *applyState) snapshot() map[string]any {
 // canInstall is canInstallHere; tests replace it so they never install anything.
 var canInstall = canInstallHere
 
+// readDocker asks this machine's Docker whether it answers (tests replace it).
+var readDocker = sysinfo.ReadDocker
+
 // canInstallHere: apply installs software, which needs Linux and root.
 func canInstallHere() (bool, string) {
 	if runtime.GOOS != "linux" {
@@ -293,6 +296,13 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Sys.RAMMB > 0 && s.Sys.RAMMB < 3000 {
 		notes = append(notes, fmt.Sprintf("This machine has %d MB of memory: pick a few apps, not everything.", s.Sys.RAMMB))
+	}
+	if can && (cfg.Proxmox == nil || !cfg.Proxmox.InGuests) { // apps go on this machine: say now if Docker can't run them
+		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		if c := ops.DockerCheck(readDocker(ctx)); !c.OK {
+			notes = append(notes, c.Detail+". Fix: "+c.Fix+". You can still go through setup; the apps wait for Docker.")
+		}
+		cancel()
 	}
 	var drive *Disk
 	if d := diskUsage(cfg.DataDir, cfg.DataDir); len(d) > 0 {

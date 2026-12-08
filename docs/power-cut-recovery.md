@@ -74,6 +74,12 @@ stopped and counts too.
 Finishing is running the same job again: every step checks before it changes anything, so what was done is left
 alone. The power-cut tests (`internal/faulttest`) cut each job at every write and command to prove that.
 
+**Docker not up yet.** Right after a boot, HEMB's page (and a job it finishes) can start before Docker has. Before
+installing anything here, an apply asks Docker once: a daemon that is still starting is waited for (up to 90 s);
+one that is off, missing or refused turns every app that needs it into one "needs you" step with the fix
+(`sudo systemctl enable --now docker`), instead of each app failing with the same raw `docker compose` error. The
+wizard's first page says the same as soon as it opens.
+
 ## Running HEMB's page at boot
 
 ```bash
