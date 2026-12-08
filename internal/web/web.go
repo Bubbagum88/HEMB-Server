@@ -4,7 +4,7 @@ package web
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"log"
@@ -35,7 +35,12 @@ var page []byte
 //go:embed setup.html
 var setupPage []byte
 
-const csp = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'"
+// staticFiles are the page's fonts (served here, not from a font CDN: a home network may have no internet) and icon.
+//
+//go:embed fonts/fonts.css fonts/*.woff2 fonts/OFL-*.txt fonts/favicon.svg
+var staticFiles embed.FS
+
+const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'"
 
 // LastApplyFile holds the results of the last `hemb apply` (the "needs you" list comes from it).
 var LastApplyFile = "/var/lib/hemb/last-apply.json"
@@ -169,6 +174,15 @@ func (s *Server) Handler() http.Handler {
 		html(w, page)
 	})
 	mux.HandleFunc("/setup", func(w http.ResponseWriter, r *http.Request) { html(w, setupPage) })
+	fonts := http.FileServerFS(staticFiles)
+	mux.HandleFunc("GET /fonts/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		fonts.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		http.ServeFileFS(w, r, staticFiles, "fonts/favicon.svg")
+	})
 	post := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {

@@ -1,0 +1,4 @@
+/* Inter and Space Grotesk (SIL Open Font License 1.1, see OFL-*.txt), latin subset, served by HEMB itself so the
+   page looks the same on a home network with no internet. Both are variable fonts: one file covers every weight. */
+@font-face { font-family:'Inter'; font-style:normal; font-weight:400 600; font-display:swap; src:url(/fonts/inter-latin.woff2) format('woff2') }
+@font-face { font-family:'Space Grotesk'; font-style:normal; font-weight:500 700; font-display:swap; src:url(/fonts/space-grotesk-latin.woff2) format('woff2') }

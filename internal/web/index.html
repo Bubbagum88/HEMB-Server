@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HEMB</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { --bg:#F4F6F8; --card:#fff; --ink:#18202B; --soft:#3D4757; --muted:#556072; --line:#E1E6EC; --line2:#EEF1F4;
           --accent:#1D5FC4; --accentbg:#EEF4FD; --ok:#1F6B3A; --okbg:#DDEFE3; --warn:#8A4A13; --warnbg:#FFF4EA; --bad:#B42318; --badbg:#FDECEA; }
@@ -252,14 +252,24 @@ function render(st) {
     '<div style="display:flex;gap:8px"><button type="button" class="primary" data-resume>Finish it</button><button type="button" data-dismiss-job>Leave it</button></div>';
 
   const needs = (st.last_apply || []).filter((s) => s.outcome && s.outcome.status === "needs-you");
-  $("needsCount").textContent = needs.length ? "(" + needs.length + ")" : "";
-  const needHTML = (s) => '<div class="route"><div class="kind">' + esc(s.component) + '</div><div>' + esc(s.outcome.text || s.outcome.detail) + "</div>" +
-    '<div class="muted" style="font-size:13px">' + esc(s.outcome.detail) + "</div>" +
-    '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (safeURL(s.outcome.url) ? '<a class="btn" href="' + safeURL(s.outcome.url) + '" target="_blank" rel="noopener">Open it</a>' : "") +
+  // One entry per ask: when several apps wait for the same thing (Docker, a share), it says so once and names them all.
+  const appNames = {};
+  (st.catalog || []).forEach((c) => appNames[c.id] = c.name);
+  const asks = [];
+  for (const s of needs) {
+    const key = [s.outcome.text, s.outcome.detail, s.outcome.url].join("\n");
+    const name = appNames[s.component] || s.component;
+    const a = asks.find((x) => x.key === key);
+    if (a) { if (!a.names.includes(name)) a.names.push(name); } else asks.push({ key, names: [name], o: s.outcome });
+  }
+  $("needsCount").textContent = asks.length ? "(" + asks.length + ")" : "";
+  const needHTML = (a) => '<div class="route"><div class="kind">' + esc(a.names.join(", ")) + '</div><div>' + esc(a.o.text || a.o.detail) + "</div>" +
+    (a.o.text ? '<div class="muted" style="font-size:13px">' + esc(a.o.detail) + "</div>" : "") +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (safeURL(a.o.url) ? '<a class="btn" href="' + safeURL(a.o.url) + '" target="_blank" rel="noopener">Open it</a>' : "") +
     '<button type="button" data-recheck>Check again</button></div></div>';
-  $("needList").innerHTML = needs.length ? needs.map(needHTML).join("") : '<div class="empty">Nothing waiting on you.</div>';
-  $("needsBox").hidden = !needs.length;
-  $("needsShort").innerHTML = needs.slice(0, 3).map(needHTML).join("") + (needs.length > 3 ? '<button type="button" data-tab-go="needs">See all ' + needs.length + "</button>" : "");
+  $("needList").innerHTML = asks.length ? asks.map(needHTML).join("") : '<div class="empty">Nothing waiting on you.</div>';
+  $("needsBox").hidden = !asks.length;
+  $("needsShort").innerHTML = asks.slice(0, 3).map(needHTML).join("") + (asks.length > 3 ? '<button type="button" data-tab-go="needs">See all ' + asks.length + "</button>" : "");
 
   // storage and machine boxes need no report
   const disks = live.disks || [];
@@ -294,8 +304,8 @@ function render(st) {
   const recBad = recChecks.filter((c) => c.status === "bad").length;
   const broken = rep.routes.filter((r) => !r.ok && !r.optional).length + rep.nodes.filter(unwell).length + hostBad.length + recBad;
   const ov = $("overall");
-  ov.className = "pill " + (broken ? "bad" : needs.length ? "warn" : "ok");
-  ov.textContent = broken ? broken + " need attention" : needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " need you" : "✓ All good";
+  ov.className = "pill " + (broken ? "bad" : asks.length ? "warn" : "ok");
+  ov.textContent = broken ? broken + " need attention" : asks.length ? asks.length + " step" + (asks.length > 1 ? "s" : "") + " need you" : "✓ All good";
 
   const w = hostBad.map((h) => "This machine: " + h.name + ": " + h.detail + (h.fix ? " (fix: " + h.fix + ")" : ""))
     .concat(rep.warnings || [], (rep.unknown || []).map((u) => "Not in the catalog: " + u),
