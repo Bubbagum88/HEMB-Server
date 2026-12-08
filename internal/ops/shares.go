@@ -76,7 +76,7 @@ func dockerDropIn(shares []config.Share) string {
 }
 
 // sharesWait is the install step of an app that waits for this machine's shares.
-var sharesWait = verbs.Outcome{Status: verbs.Manual, Detail: "waits for the shares (above), so it doesn't start on an empty folder",
+var sharesWait = verbs.Outcome{Status: verbs.Manual, Waits: true, Detail: "waits for the shares (above), so it doesn't start on an empty folder",
 	Text: "Sort out the shares, then run apply again."}
 
 // applyShares sets up this machine's shares: the mount helper is there, the SMB login file, the mount units and
