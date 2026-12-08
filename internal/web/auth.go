@@ -103,6 +103,10 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Error(w, "HEMB only answers this machine and the home network", http.StatusForbidden)
 			return
 		}
+		if (strings.HasPrefix(r.URL.Path, "/fonts/") || r.URL.Path == "/favicon.svg") && r.Method == http.MethodGet {
+			next.ServeHTTP(w, r) // the page's own fonts and icon: public files, so the sign-in page has them too
+			return
+		}
 		if r.URL.Path == "/api/mesh" && r.Method == http.MethodGet {
 			next.ServeHTTP(w, r)
 			return
