@@ -44,11 +44,11 @@ func TestVoiceAdopt(t *testing.T) {
 		return nil
 	}
 	input := strings.Join([]string{
-		"",                  // keep the preferred pipeline (Awexa)
-		"192.168.1.5",       // a different speech service: refused, asked again
-		"192.168.1.222",     // the bridge
+		"",                   // keep the preferred pipeline (Awexa)
+		"192.168.1.5",        // a different speech service: refused, asked again
+		"192.168.1.222",      // the bridge
 		"192.168.1.50:26053", // the Echo (a rooted Echo serves the ESPHome API on 26053)
-		"y",                 // adopt
+		"y",                  // adopt
 	}, "\n") + "\n"
 	if err := voiceAdopt(bufio.NewReader(strings.NewReader(input)), path, cfg, cat, name, identify); err != nil {
 		t.Fatal(err)
