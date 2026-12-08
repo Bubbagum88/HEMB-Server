@@ -129,3 +129,34 @@ func TestHTTPAlreadySays(t *testing.T) {
 		t.Fatalf("other 400: %+v", o)
 	}
 }
+
+// Radicale starts with no calendars: its install makes one with CalDAV's MKCALENDAR, signed in, with an XML
+// body; a second run gets 409 (the calendar is there) and counts as done.
+func TestHTTPBasicAuthMakesCalendar(t *testing.T) {
+	made := map[string]bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, p, ok := r.BasicAuth()
+		if !ok || u != "family" || p != "s3cret" || r.Method != "MKCALENDAR" || r.Header.Get("Content-Type") != "application/xml" {
+			w.WriteHeader(401)
+			return
+		}
+		if made[r.URL.Path] {
+			w.WriteHeader(409)
+			return
+		}
+		made[r.URL.Path] = true
+		w.WriteHeader(201)
+	}))
+	defer srv.Close()
+	s := catalog.Step{Verb: "http", Method: "MKCALENDAR", URL: srv.URL + "/{calendar_user}/home/", User: "{calendar_user}",
+		Password: "{secret:consumer.calendar_password}", ContentType: "application/xml", Body: "<mkcalendar/>", Already: 409}
+	vars := map[string]string{"calendar_user": "family", engine.SecretKey("secret:consumer.calendar_password"): "s3cret"}
+	for i, want := range []Status{Done, Done} {
+		if o := (&Runner{}).Run(context.Background(), catalog.Component{}, s, vars); o.Status != want {
+			t.Fatalf("run %d: %+v", i+1, o)
+		}
+	}
+	if !made["/family/home/"] {
+		t.Fatal("no calendar made")
+	}
+}

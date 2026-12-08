@@ -36,6 +36,17 @@
       "verb": "wait-for",
       "probe": "http",
       "timeout": 120
+    },
+    {
+      "verb": "http",
+      "method": "MKCALENDAR",
+      "url": "http://{host}:{port}/{calendar_user}/home/",
+      "user": "{calendar_user}",
+      "password": "{secret:consumer.calendar_password}",
+      "content_type": "application/xml",
+      "body": "<?xml version=\"1.0\"?><C:mkcalendar xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:caldav\"><D:set><D:prop><D:displayname>Home</D:displayname><C:supported-calendar-component-set><C:comp name=\"VEVENT\"/><C:comp name=\"VTODO\"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>",
+      "already": 409,
+      "text": "Radicale starts with no calendars, so Home Assistant (and Awexa) would find nothing to read. Add a calendar named Home at http://{host}:{port}/.web/ (Calendar, with tasks)."
     }
   ],
   "folders": [

@@ -91,7 +91,7 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
 | Setup | 11 | 33 | 1 | 15 |
-| Settings | 0 | 17 | 31 | 12 |
+| Settings | 0 | 17 | 30 | 13 |
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
@@ -130,7 +130,7 @@ A program people use directly: media servers, photos, files, recipes, voice serv
 | Nextcloud (`nextcloud`) | files | 1 · first run by hand | 2 · 4 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
 | Grocy (`grocy`) | home | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
 | Mealie (`mealie`) | home | 1 · first run by hand | 3 · API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 3 · 1 of 1 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 13/24 |
-| Radicale (`radicale`) | home | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| Radicale (`radicale`) | home | 3 · ready to use | 3 · 2 options, API | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 15/24 |
 | Syncthing (`syncthing`) | home | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 9/24 |
 | Tandoor Recipes (`tandoor`) | home | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand | 1 · 0 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 10/24 |
 | Emby (`emby`) | media | 1 · first run by hand | 2 · 1 option | 3 · signs in (X-Emby-Token) | 1 · by hand; leaves 1 HA entry | 3 · 3 of 3 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
@@ -251,9 +251,9 @@ Programs that most others depend on come first (connections, either side), then 
 35. [OwnTone](#owntone): 6/12, 1 connection
 36. [Mealie](#mealie): 13/24, 1 connection
 37. [Mosquitto (container)](#mosquitto-docker): 14/24, 1 connection
-38. [Radicale](#radicale): 14/24, 1 connection
-39. [Immich](#immich): 14/24, 1 connection
-40. [openWakeWord](#wyoming-openwakeword): 14/24, 1 connection
+38. [Immich](#immich): 14/24, 1 connection
+39. [openWakeWord](#wyoming-openwakeword): 14/24, 1 connection
+40. [Radicale](#radicale): 15/24, 1 connection
 41. [Piper](#wyoming-piper): 15/24, 1 connection
 42. [Whisper](#wyoming-whisper): 15/24, 1 connection
 43. [Audiobookshelf](#audiobookshelf): 17/24, 1 connection
@@ -499,7 +499,6 @@ Variations:
 <a id="radicale"></a>`radicale` · service · home · Shared calendars and contacts for phones, computers and Home Assistant (CalDAV)
 
 Gaps:
-- Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
 - Module: data: which folders hold what (state, database, cache, user).

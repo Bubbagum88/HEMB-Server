@@ -36,8 +36,11 @@ type HA struct {
 	Flows   []map[string]any
 	Pairing map[string]string // flow_id -> error key
 	Ignored []string          // flow_ids ignored
-	URL     string
-	next    int
+	// InternalURL is Home Assistant's own local address (Settings > System > Network), from /api/config and
+	// changed by config/core/update.
+	InternalURL string
+	URL         string
+	next        int
 }
 
 // Start runs the fake until the test ends.
@@ -52,6 +55,10 @@ func Start(t *testing.T, h *HA) *HA {
 			json.NewEncoder(w).Encode(map[string]string{"message": "API running."})
 		case strings.HasPrefix(r.URL.Path, "/api/config/config_entries/flow/"):
 			h.serveFlow(w, r, strings.TrimPrefix(r.URL.Path, "/api/config/config_entries/flow/"))
+		case r.URL.Path == "/api/config":
+			h.Mu.Lock()
+			json.NewEncoder(w).Encode(map[string]any{"version": "2026.11.0", "internal_url": h.InternalURL})
+			h.Mu.Unlock()
 		case r.URL.Path == "/api/config/config_entries/entry":
 			h.Mu.Lock()
 			json.NewEncoder(w).Encode(h.Entries)
@@ -97,7 +104,7 @@ func (h *HA) Changed() bool {
 	for _, c := range h.Calls {
 		switch c {
 		case "assist_pipeline/pipeline/create", "assist_pipeline/pipeline/update", "assist_pipeline/pipeline/set_preferred", "assist_pipeline/pipeline/delete", "backup/delete",
-			"homeassistant/expose_entity":
+			"homeassistant/expose_entity", "config/core/update":
 			return true
 		}
 	}
@@ -164,6 +171,11 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			ok(nil)
 		case "config/entity_registry/list":
 			ok(h.Entities)
+		case "config/core/update":
+			if u, set := m["internal_url"]; set {
+				h.InternalURL, _ = u.(string)
+			}
+			ok(nil)
 		case "homeassistant/expose_entity/list", "homeassistant/expose_entity":
 			h.expose(m, ok)
 		case "backup/agents/info":
