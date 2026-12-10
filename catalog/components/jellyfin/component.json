@@ -395,6 +395,15 @@
             "sensor"
           ],
           "text": "Lets Awexa answer whether Jellyfin is up and who's watching (its Active clients sensor)."
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "jellyfin",
+          "expose": [
+            "media_player"
+          ],
+          "features": 512,
+          "text": "Lets Awexa see what each Jellyfin app is playing and pause, resume, skip or play something on it. Only apps that can be told what to play are shared (a TV's or phone's Jellyfin app); sessions of programs that only use Jellyfin's API, like HEMB and Home Assistant, are kept away."
         }
       ],
       "verify": {
