@@ -22,6 +22,7 @@ type HA struct {
 	Mu        sync.Mutex
 	Entries   []map[string]any // entry_id, domain, title, state
 	Entities  []map[string]any // entity_id, config_entry_id, platform, disabled_by
+	States    []map[string]any // get_states: entity_id, state, attributes
 	Pipelines []map[string]any
 	Preferred string
 	Calls     []string                   // websocket command types, in order
@@ -171,6 +172,12 @@ func (h *HA) serveWS(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			ok(nil)
 		case "config/entity_registry/list":
 			ok(h.Entities)
+		case "get_states":
+			if h.States == nil {
+				ok([]any{})
+			} else {
+				ok(h.States)
+			}
 		case "config/core/update":
 			if u, set := m["internal_url"]; set {
 				h.InternalURL, _ = u.(string)
