@@ -82,6 +82,9 @@
   .review { display:flex; flex-direction:column } .review .r { display:flex; gap:16px; align-items:flex-start; padding:14px 0; border-bottom:1px solid var(--line2) }
   .review .r:last-child { border-bottom:0 } .review .k { width:140px; flex:0 0 140px; font-weight:600 } .review .v { flex:1; color:var(--soft) }
   .review .r button { min-height:36px; padding:0 12px; font-size:14px }
+  .review .r.chg .k .tag { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; background:var(--sel); color:var(--selink); font-size:12px; font-weight:600 }
+  .review .was { margin-top:4px; font-size:13px; color:var(--muted) }
+  nav button.chg .dot { background:var(--sel); color:var(--selink) }
   .tasks { display:flex; flex-direction:column; gap:4px }
   .task { display:flex; gap:12px; align-items:center; min-height:44px; padding:6px 0; border-bottom:1px solid var(--line2) } .task:last-child { border-bottom:0 }
   .task .ic { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:13px; font-size:13px; font-weight:700; flex:0 0 26px; background:var(--line2); color:#8893A2 }
@@ -152,6 +155,12 @@ let S = null;         // the answers, edited in the page; nothing is saved until
 let step = 0;
 let apply = null;     // progress of the install
 let pollTimer = null;
+let base = null;      // the saved setup as the page found it: Change setup shows what differs from it
+
+// Change setup (the setup is saved already): the page opens on Review, every step can be opened directly, and
+// Review says what changed. Applying runs the same apply, but every step checks first, so only what changed is done.
+const editing = () => !!(info && info.configured);
+const SLUG = (n) => n.toLowerCase().replace(/ /g, "-"); // /setup#smart-home opens that step
 
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
@@ -248,6 +257,10 @@ function stepBlocked() {
   if (step === AT.Welcome && !S.platform) return "Say what HEMB runs on to continue";
   if (step === AT.Welcome && PLATFORMS.find((x) => x.id === S.platform).details && !S.platform_detail) return "Say which one to continue";
   if (step === AT.Where && S.proxmox.use && !S.pmFacts) return S.pmBusy === "connect" ? "Connecting…" : "Connect to Proxmox to continue";
+  if (step === AT.Review && editing() && S.proxmox.use && S.pmFacts) {
+    if (!S.pmPlan || S.pmBusy) return "Waiting for the plan";
+    if (S.pmPlan.guests.some((g) => g.blocked)) return "A guest can't be made as planned: change it on the Guests step";
+  }
   if (step === AT.Guests && S.proxmox.use) {
     if (!S.pmPlan || S.pmBusy) return "Waiting for the plan";
     if (S.pmPlan.guests.some((g) => g.blocked)) return "A guest can't be made as planned: change it or don't make it";
@@ -264,8 +277,10 @@ function go(n) {
   step = n;
   if (n === AT.Voice && !S.voiceRec) refreshVoice();
   const reconnect = S.proxmox.use && S.proxmox.fingerprint && S.proxmox.secret_set && !S.pmFacts && !S.pmBusy;
-  if ((n === AT.Where || n === AT.Guests) && reconnect) pmConnect(); // answers saved before: read the cluster again
-  else if (n === AT.Guests && S.pmFacts) pmReplan(); // the apps may have changed since
+  const planned = n === AT.Where || n === AT.Guests || (n === AT.Review && editing()); // Review checks the plan too
+  if (planned && reconnect) pmConnect(); // answers saved before: read the cluster again
+  else if ((n === AT.Guests || (n === AT.Review && editing())) && S.pmFacts && S.proxmox.use) pmReplan(); // the apps may have changed since
+  if (editing() && n < AT.Installing) history.replaceState(null, "", "#" + SLUG(NAMES[n]));
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -276,10 +291,12 @@ function renderNav() {
   $("progress").style.width = Math.round(at / vis.length * 100) + "%";
   $("steps").innerHTML = NAMES.map((n, i) => {
     if (skipped(i)) return "";
-    const cls = i === step ? "cur" : i < step ? "done" : "";
-    const can = i < step && step < AT.Installing;
-    return '<button type="button" class="' + cls + '" data-go="' + i + '"' + (can ? "" : " disabled") + (i === step ? ' aria-current="step"' : "") +
-      '><span class="dot">' + (i < step ? "✓" : vis.indexOf(i) + 1) + "</span><span>" + n + "</span></button>";
+    const edit = editing() && step < AT.Installing && i < AT.Installing; // Change setup: any step, in any order
+    const cls = i === step ? "cur" : i < step && !edit ? "done" : "";
+    const can = (i < step || edit) && step < AT.Installing && i !== step;
+    const chg = edit && changedSteps().has(i);
+    return '<button type="button" class="' + cls + (chg ? " chg" : "") + '" data-go="' + i + '"' + (can ? "" : " disabled") + (i === step ? ' aria-current="step"' : "") +
+      (chg ? ' title="Changed"' : "") + '><span class="dot">' + (chg ? "•" : i < step && !edit ? "✓" : vis.indexOf(i) + 1) + "</span><span>" + n + "</span></button>";
   }).join("");
   const nav = $("steps"), cur = nav.querySelector(".cur"); // narrow screens: the steps are one scrolling row
   if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft += cur.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - cur.offsetWidth) / 2;
@@ -893,6 +910,34 @@ function whereSummary() {
     (p.skipped.length ? "; not made: " + p.skipped.join(", ") : "");
 }
 
+// sections: each Review row's answers as the server reads them, to tell what changed since the page opened.
+// "Server type" is only a shortcut to a list of apps, so it is never a change by itself.
+function sections() {
+  const pm = S.proxmox.use || S.proxmox.fingerprint ? pmBody() : null, j = JSON.stringify, b = S.backups;
+  return {
+    "Runs on": j([S.situation, S.platform, S.platform_detail.trim()]),
+    Apps: j([...S.apps].sort()),
+    Storage: j([S.data_dir.trim(), S.media_dir.trim(), pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
+    Backups: j([b.enabled, b.enabled && b.target, b.enabled && b.location.trim(), b.enabled && [...b.include].sort()]),
+    "Smart home": j([S.ha.enabled, !S.ha.enabled && !!S.ha.later, S.ha.enabled && S.ha.url.trim(), !!S.ha.token.trim()]),
+    Voice: j(voiceBody()),
+    Passwords: j([b.enabled && !info.backup_password_set && S.pwSaved, Object.keys(S.secrets).filter((k) => S.secrets[k]).sort()]),
+    Where: j(pm && [pm.use, pm.url, pm.token_id, pm.fingerprint, !!pm.secret, pm.nodes, pm.grouping, pm.packing, pm.guests]),
+  };
+}
+
+// changedRows: the Review rows whose answers differ from the saved setup (nothing before the page has loaded it).
+function changedRows() {
+  if (!base) return [];
+  const now = sections();
+  return Object.keys(now).filter((k) => now[k] !== base.sections[k]);
+}
+
+function changedSteps() {
+  const rows = new Set(changedRows());
+  return new Set(reviewRows().filter(([k]) => rows.has(k)).map(([, , n]) => n));
+}
+
 function reviewRows() {
   const preset = (PRESETS.find((p) => p.id === S.preset) || {}).name || "Custom";
   const b = S.backups;
@@ -917,8 +962,17 @@ function reviewRows() {
 
 function vReview() {
   const removed = (info.answers.apps || []).filter((id) => !S.apps.includes(id)).map((id) => (appById(id) || { name: id }).name);
-  return '<div class="step"><div><h1>Review</h1><p class="lead">Here\'s what HEMB will set up. Nothing has changed yet.</p></div><div class="review">' +
-    reviewRows().map(([k, v, n]) => '<div class="r"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><button type="button" class="btn" data-go="' + n + '">Edit</button></div>').join("") + "</div>" +
+  const changed = changedRows(), was = base ? base.text : {};
+  const head = !editing() ? '<h1>Review</h1><p class="lead">Here\'s what HEMB will set up. Nothing has changed yet.</p>' :
+    '<h1>Your setup</h1><p class="lead">Press Edit beside what you want to change, then come back here. Nothing else is redone: every other step checks that it is already in place and moves on.</p>';
+  const summary = !editing() ? "" : changed.length ? note("info", "Changed: " + esc(changed.join(", ")) + ". Press Apply changes to set " + (changed.length > 1 ? "them" : "it") + " up; nothing else changes.") :
+    note("info", "Nothing is changed yet. Run setup again only to retry steps that failed or waited.");
+  return '<div class="step"><div>' + head + "</div>" + summary + '<div class="review">' +
+    reviewRows().map(([k, v, n]) => {
+      const chg = editing() && changed.includes(k);
+      return '<div class="r' + (chg ? " chg" : "") + '"><div class="k">' + esc(k) + (chg ? ' <span class="tag">Changed</span>' : "") + '</div><div class="v">' + esc(v) +
+        (chg && was[k] && was[k] !== v ? '<div class="was">Was: ' + esc(was[k]) + "</div>" : "") + '</div><button type="button" class="btn" data-go="' + n + '">Edit</button></div>';
+    }).join("") + "</div>" +
     fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") +
     (removed.length ? note("info", esc(removed.join(", ")) + " will leave HEMB's list. HEMB stops managing " + (removed.length > 1 ? "them" : "it") + "; nothing is deleted.") : "") +
     (info.can_install ? "" : note("warn", "This page can't install here (" + esc(info.why_not) + "). Install saves your answers; then run <code>sudo hemb apply</code> on the server.")) +
@@ -973,7 +1027,7 @@ function vInstalling() {
   const failed = steps.filter((s) => s.outcome.status === "failed").length;
   const title = !done ? "Setting up your server" : failed ? "Set up, with problems" : needs ? "Set up: a few steps need you" : "All set up";
   return '<div class="step"><div><h1>' + title + '</h1><p class="lead">You can close this page; setup keeps going on the server.</p></div><div class="tasks">' + taskRows() + "</div>" +
-    (failed ? note("bad", failed + " step" + (failed > 1 ? "s" : "") + " failed. Details below; fix the cause, then press Install again from the dashboard's Change setup.") : "") +
+    (failed ? note("bad", failed + " step" + (failed > 1 ? "s" : "") + " failed. Details below; fix the cause, then press Run setup again in the dashboard's Change setup.") : "") +
     '<details><summary>Show details</summary><pre>' + (steps.length ? steps.map((s) => s.outcome.status.padEnd(10) + s.component + ": " + s.label + "\n          " + s.outcome.detail).map(esc).join("\n") : "Waiting for the first step…") + "</pre></details></div>";
 }
 
@@ -1002,7 +1056,7 @@ function vDone() {
   const waiting = new Set(needs.filter((s) => s.outcome.waits && s.label === "install").map((s) => s.component)); // not started at all
   const head = terminal ? ["Almost there", "Run sudo hemb apply on the server; the dashboard shows each app as it starts."] :
     failed ? ["Some apps didn't start", failed + " step" + (failed > 1 ? "s" : "") + " failed. The dashboard shows which, and why."] :
-    waiting.size ? ["Not started yet", waiting.size + " app" + (waiting.size > 1 ? "s wait" : " waits") + " for the step below. Sort it out, then press Install again from the dashboard's Change setup."] :
+    waiting.size ? ["Not started yet", waiting.size + " app" + (waiting.size > 1 ? "s wait" : " waits") + " for the step below. Sort it out, then press Run setup again in the dashboard's Change setup."] :
     ["Your server is ready", needs.length ? needs.length + " step" + (needs.length > 1 ? "s" : "") + " below need you; the dashboard keeps them under Needs you." : "HEMB keeps checking that every app answers."];
   return '<div class="step"><div class="ready">' + (failed || terminal || waiting.size ? ICON.warn.replace('width="18" height="18"', 'width="44" height="44"') : '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1F6B3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m8 12 3 3 5-6"></path></svg>') +
     '<div><h1 style="margin:0">' + head[0] + '</h1><div class="muted" style="font-size:15px">' + esc(head[1]) + "</div></div></div>" +
@@ -1019,9 +1073,13 @@ function render() {
   const blocked = stepBlocked();
   const installing = step === AT.Installing;
   const nextDisabled = !!blocked || (installing && !(apply && apply.done)) || S.saving;
-  const nextLabel = step === AT.Review ? (S.saving ? "Saving…" : info.can_install ? "Install" : "Save") : installing ? "Continue" : "Next";
+  const edit = editing() && step < AT.Review;
+  const applyLabel = !editing() ? "Install" : changedRows().length ? "Apply changes" : "Run setup again";
+  const nextLabel = step === AT.Review ? (S.saving ? "Saving…" : info.can_install ? applyLabel : "Save") : installing ? "Continue" : "Next";
+  // Change setup: one step changed, straight back to Review (the rest of the answers are already there)
+  const toReview = edit ? '<button type="button" class="btn primary" data-action="review"' + (blocked ? " disabled" : "") + ">Back to review</button>" : "";
   const footer = step < AT.Done ? '<footer><button type="button" class="btn ghost" data-action="back"' + (step === 0 || installing ? " disabled" : "") + '>Back</button><span class="msg">' + esc(blocked) +
-    '</span><button type="button" class="btn primary" data-action="next"' + (nextDisabled ? " disabled" : "") + ">" + nextLabel + "</button></footer>" : "";
+    "</span>" + '<button type="button" class="btn' + (edit ? "" : " primary") + '" data-action="next"' + (nextDisabled ? " disabled" : "") + ">" + nextLabel + "</button>" + toReview + "</footer>" : "";
   const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.field || document.activeElement.dataset.secret : null;
   $("main").innerHTML = VIEWS[step]() + footer;
   if (focused) {
@@ -1109,6 +1167,7 @@ document.addEventListener("click", async (ev) => {
     case "next":
       if (step === AT.Review) return save();
       return go(nextStep(1));
+    case "review": return go(AT.Review);
     case "more": S.showMore = !S.showMore; return render();
     case "pw-show": S.pwShow = !S.pwShow; return render();
     case "pw-copy": return copyPassword();
@@ -1253,8 +1312,13 @@ document.addEventListener("input", (ev) => {
   if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it
   if (!a.proxmox && S.platform === "proxmox" && !info.configured) S.proxmox.use = true;
   if (info.runs_on === "host" && !S.proxmox.url) S.proxmox.url = location.hostname + ":8006";
+  base = info.configured ? { sections: sections(), text: Object.fromEntries(reviewRows().map(([k, v]) => [k, v])) } : null;
   apply = await api("api/apply").catch(() => null);
   if (apply && apply.running) { go(AT.Installing); poll(); return; }
+  if (info.configured) { // Change setup: open where the person wants to change something, else on the summary
+    const want = NAMES.findIndex((n) => SLUG(n) === location.hash.slice(1));
+    return go(want >= 0 && want < AT.Installing && !skipped(want) ? want : AT.Review);
+  }
   render();
 })();
 </script>

@@ -82,7 +82,9 @@ container, building from source before a release exists, starting at boot, updat
 memory cost, folders, backups, Home Assistant, passwords, review), then installs what you chose with the same steps
 as `sudo hemb apply` and shows each one as it runs. Nothing changes on the machine until you press Install. After
 that the page is the **dashboard**: backups, apps, storage, the machine, steps that need you, the connections between
-apps, and an Install button for anything else in the catalog. "Change setup" reopens the wizard with your answers.
+apps, and an Install button for anything else in the catalog. "Change setup" opens a summary of your answers:
+edit just the one you want (or open a step directly, like `/setup#backups`), then **Apply changes**; every other step
+checks that it is already in place and moves on, so nothing is set up from the start again.
 The **Help** tab answers "how do I…" questions (change the assistant's voice, swap the speech engines, add a media
 library) for the apps actually in your home, with links to the right settings page and a "Change it here" button for
 settings HEMB controls; `hemb howto <words>` gives the same answers in a terminal ([docs/help.md](docs/help.md)).

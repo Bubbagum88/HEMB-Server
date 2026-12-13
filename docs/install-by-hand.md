@@ -298,7 +298,9 @@ reads the same key.)
 
 From here, **the wizard takes over**: what HEMB runs on, what the server is for, which apps, where your media is,
 backups, Home Assistant, voice and passwords, then a review. Nothing is installed until you press **Install** on
-the last page. Every answer can be changed later with **Change setup** on the dashboard.
+the last page. Every answer can be changed later with **Change setup** on the dashboard: it opens on
+the summary, you edit only the step you want (any step can be opened directly), and **Apply changes** sets up just
+that change.
 
 The first question is **What does HEMB run on?** Pick what's true; HEMB's guess only fills it in:
 
