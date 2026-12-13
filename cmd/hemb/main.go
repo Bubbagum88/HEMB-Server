@@ -12,6 +12,7 @@
 //	sudo hemb migrate <a> <b> move libraries, users and watch history from one program to another (docs/migrate.md)
 //	hemb serve                the web page: setup wizard and dashboard  [--listen :8780]
 //	sudo hemb service install run the web page at boot, and again if it stops [remove] [status]
+//	sudo hemb update          build HEMB's newest code, put it in place, restart the page [--file PATH] [--rollback]
 //	hemb link                 the sign-in link for the web page
 //	hemb catalog              software HEMB knows
 package main
@@ -95,6 +96,8 @@ func main() {
 		err = cmdServe(path, args)
 	case "service":
 		err = cmdService(path, args)
+	case "update":
+		err = cmdUpdate(path, args)
 	case "catalog":
 		err = cmdCatalog()
 	case "howto":
@@ -232,6 +235,8 @@ func usage(w io.Writer) {
                        [--dry-run] [--yes] [--only libraries,users,watched] [--map /old=/new] [--user old=new]
   hemb serve           the web page: setup wizard and dashboard  [--listen :8780]
   sudo hemb service install  run the page at boot after Docker, and again if it stops  [--listen :8780]; remove; status
+  sudo hemb update     fetch HEMB's newest code, build it, put it in place and restart the page; apps untouched
+                       [--src DIR] [--file PATH (a build from another computer)] [--force] [--rollback]
   hemb link            the sign-in link for the web page (it carries the access key)
   hemb password        the user name and password for the web page, so you sign in without a link  [--user NAME] [--off]
   hemb logins          your logins in the apps, each one checked; show <id> prints one;
