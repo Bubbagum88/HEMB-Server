@@ -96,12 +96,14 @@
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="primary" id="recheck" type="button">Check everything</button>
+      <button id="hembUpdate" type="button" hidden>Update HEMB</button>
       <a class="btn" href="/setup">Change setup</a>
       <form method="post" action="/signout" style="margin:0"><button type="submit">Sign out</button></form>
     </div>
   </header>
 
   <div id="applyBanner" class="banner" hidden></div>
+  <div id="updateBanner" class="banner" hidden></div>
   <div id="resumeBanner" class="banner warnbanner" hidden></div>
   <div id="warnings" hidden></div>
 
@@ -363,6 +365,43 @@ function render(st) {
   }).join("") : '<div class="empty">No connections between your apps yet.</div>';
 }
 
+// Update HEMB: the button shows only where HEMB can rebuild itself (its source code and Go are on this machine).
+// HEMB restarts at the end, so the page waits for the new version to answer, then reloads.
+let upd = null, updTimer = null, updMine = false; // updMine: this page started it, so it shows how it ended
+function renderUpdate() {
+  const b = $("hembUpdate"), ban = $("updateBanner");
+  b.hidden = !upd || !upd.can;
+  b.disabled = !!(upd && upd.running);
+  b.title = upd && upd.can ? "Fetch HEMB's newest code from " + upd.source + ", build it and restart the page. Your apps and settings aren't touched." : "";
+  const lastLine = upd && upd.log && upd.log.length ? upd.log[upd.log.length - 1] : "starting";
+  let html = "";
+  if (upd && upd.running) html = "<strong>Updating HEMB…</strong><span>" + esc(lastLine) + "</span>";
+  else if (!updMine) html = "";
+  else if (upd && upd.done && upd.error) html = "<strong>HEMB wasn't updated</strong><span>" + esc(upd.error) + "</span>";
+  else if (upd && upd.done && upd.changed) html = upd.note ? "<strong>HEMB " + esc(upd.new) + " is installed</strong><span>" + esc(upd.note) + "</span>" :
+    "<strong>Restarting with HEMB " + esc(upd.new) + "…</strong><span>The page reloads by itself in a moment. Your apps keep running.</span>";
+  else if (upd && upd.done) html = "<strong>HEMB is up to date</strong><span>" + esc(upd.note) + "</span>";
+  ban.hidden = !html;
+  ban.className = "banner" + (upd && upd.error ? " warnbanner" : "");
+  ban.innerHTML = html;
+}
+async function pollUpdate(waitFor) {
+  clearTimeout(updTimer);
+  try {
+    upd = await api("api/hemb/update");
+    if (waitFor && upd.version === waitFor) { location.reload(); return; }
+  } catch (e) { if (!waitFor) return; } // restarting: not answering for a moment
+  renderUpdate();
+  if (upd.running) updTimer = setTimeout(() => pollUpdate(), 2000);
+  else if (upd.done && upd.changed && !upd.note) updTimer = setTimeout(() => pollUpdate(upd.new), 2000);
+}
+async function startUpdate() {
+  $("hembUpdate").disabled = true; updMine = true;
+  try { upd = await api("api/hemb/update", {}); } catch (e) { upd = Object.assign({}, upd, { done: true, running: false, error: e.message }); }
+  renderUpdate();
+  pollUpdate();
+}
+
 async function load() {
   try { render(await api("api/state")); } catch (e) { $("overall").className = "pill bad"; $("overall").textContent = "can't reach HEMB"; }
 }
@@ -374,6 +413,7 @@ document.addEventListener("click", async (ev) => {
   const el = ev.target.closest("button");
   if (!el || el.disabled) return;
   if (el.id === "recheck" || el.dataset.recheck !== undefined) return recheck();
+  if (el.id === "hembUpdate") return startUpdate();
   if (el.dataset.tabGo) return showTab(el.dataset.tabGo);
   if (el.dataset.resume !== undefined || el.dataset.dismissJob !== undefined) {
     el.disabled = true;
@@ -579,6 +619,7 @@ function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML =
 let fast = null;
 function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () => { await load(); if (last && !(last.apply || {}).running) clearInterval(fast); }, 2000); }
 load();
+pollUpdate(); // the Update HEMB button, and an update already running
 setInterval(load, 30000);
 </script>
 </body>

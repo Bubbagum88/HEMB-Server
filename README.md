@@ -29,6 +29,8 @@ hemb howto <words> where to change things in your apps, for this home:  hemb how
 sudo hemb apply    install what's marked for this machine, wire every route; each app's folders are made
                    first, owned by the media user
 sudo hemb service install  run the web page at boot after Docker, and again if it stops (remove, status)
+sudo hemb update   build HEMB's newest code (or --file a build from your PC), put it in place, restart the page;
+                   apps and settings untouched (--rollback goes back; also the dashboard's Update HEMB button)
 sudo hemb remove <id>  take an app out: undoes the links HEMB made, stops and removes its containers, and
                    keeps its data, secrets and compose folder (hemb add <id> brings it back as it was)
 sudo hemb resume   finish an apply, removal or hemb proxmox apply that a power cut, a crash or Ctrl-C cut

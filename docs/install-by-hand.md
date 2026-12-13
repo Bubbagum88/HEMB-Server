@@ -390,7 +390,27 @@ hemb version
 
 It installs the new build and restarts the service.
 
-**Built from source (5b):**
+**Built from source (5b):** one command fetches the newest code, builds it, checks the new build runs, puts it
+in place and restarts the page. Your settings and apps aren't touched, and nothing is built when the code didn't
+change. The dashboard's **Update HEMB** button does the same.
+
+```bash
+sudo hemb update                  # source in /opt/hemb (or the folder the last update used, or $HEMB_SRC)
+sudo hemb update --src /home/me/hemb-server   # source somewhere else; remembered for next time
+sudo hemb update --rollback       # go back to the build before the last update
+```
+
+On a small or old machine (512 MB of memory, a Core 2) the build takes a few minutes; under about 1.5 GB HEMB
+builds one package at a time so it isn't stopped for lack of memory.
+
+**Built on another computer:** copy the build over and put it in place the same way:
+
+```bash
+scp hemb root@192.168.1.52:/tmp/hemb          # from your PC, after building it there
+sudo hemb update --file /tmp/hemb             # on the server: checks it runs here, keeps the old one, restarts
+```
+
+By hand, the same steps are:
 
 ```bash
 cd /opt/hemb
@@ -407,7 +427,7 @@ run the Go block from 5b again.
 **On Proxmox**, you can do it from the node without entering the container (CT 200 here):
 
 ```bash
-pct exec 200 -- bash -lc 'cd /opt/hemb && git pull && go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always)" -o /tmp/hemb ./cmd/hemb && install -m 755 /tmp/hemb /usr/local/bin/hemb && rm /tmp/hemb && systemctl restart hemb && hemb version'
+pct exec 200 -- hemb update
 ```
 
 The helpers HEMB put in other guests (`hemb agent`) are separate copies; they keep working after HEMB updates.
