@@ -198,6 +198,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/setup/drives", s.handleDrives)
 	mux.HandleFunc("/api/setup/voice", post(s.handleVoice))
 	mux.HandleFunc("/api/setup/save", post(s.handleSetupSave))
+	mux.HandleFunc("/api/setup/draft", post(s.handleDraft))
 	mux.HandleFunc("/api/setup/proxmox/check", post(s.handleProxmoxCheck))
 	mux.HandleFunc("/api/setup/proxmox/connect", post(s.handleProxmoxConnect))
 	mux.HandleFunc("/api/setup/proxmox/plan", post(s.handleProxmoxPlan))

@@ -134,7 +134,7 @@ const ICON = {
   bad: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>',
 };
 const note = (kind, html) => '<div class="note ' + kind + '">' + ICON[kind] + "<span>" + html + "</span></div>";
-const NAMES = ["Welcome", "Where", "Purpose", "Apps", "Storage", "Backups", "Smart home", "Voice", "Passwords", "Guests", "Review", "Installing", "Done"];
+const NAMES = ["Welcome", "Where", "Apps", "Storage", "Backups", "Smart home", "Voice", "Passwords", "Guests", "Review", "Installing", "Done"];
 const AT = Object.fromEntries(NAMES.map((n, i) => [n, i])); // step numbers by name
 const SYSTEM_MB = 600;
 const PRESETS = [
@@ -270,11 +270,53 @@ function stepBlocked() {
 
 // the Proxmox steps are only there when the apps go to a cluster
 const skipped = (i) => !S.proxmox.use && (i === AT.Where || i === AT.Guests);
-const shown = () => NAMES.map((n, i) => i).filter((i) => !skipped(i));
+const shown = () => NAMES.map((n, i) => i).filter((i) => !skipped(i) && i < AT.Installing); // the questions; Installing and Done come after
 function nextStep(dir) { let n = step + dir; while (skipped(n)) n += dir; return Math.max(0, n); }
 
+// ---- the draft: a first setup's answers kept on the server after each step (internal/web/draft.go) ----
+// Only answers go in it, never a password, token or key: those are typed again after a reload. The backup
+// password is made new on each visit, so "I saved it" is asked again too.
+function draftOf() {
+  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
+  return {
+    step, situation: S.situation, platform: S.platform, platform_detail: S.platform_detail, preset: S.preset, apps: S.apps,
+    data_dir: S.data_dir, media_dir: S.media_dir, backups: S.backups, ha: pick(S.ha, ["enabled", "later", "url"]), voice: S.voice,
+    lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
+    drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
+    cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests"]), { id: S.proxmox.token_id }),
+    show_more: S.showMore,
+  };
+}
+let draftTimer = null;
+function saveDraft(now) {
+  if (!S || editing() || step >= AT.Installing || S.saving) return;
+  clearTimeout(draftTimer);
+  const send = () => api("api/setup/draft", draftOf()).catch(() => { /* a lost draft only costs the unsaved answers */ });
+  if (now) send(); else draftTimer = setTimeout(send, 1500);
+}
+function restoreDraft(d) {
+  const keep = (o, x) => Object.assign(o, x || {});
+  for (const k of ["situation", "platform", "platform_detail", "preset", "apps", "data_dir", "media_dir"]) if (d[k] !== undefined) S[k] = d[k];
+  if (d.apps) S.apps = d.apps.filter((id) => appById(id));
+  if (d.backups) S.backups = keep(S.backups, d.backups);
+  keep(S.ha, d.ha); if (d.voice) S.voice = keep(S.voice, d.voice);
+  if (d.lib) S.pmLib = d.lib;
+  keep(S.pmShare, d.share); keep(S.pmDrive, d.drive);
+  if (d.cluster) { const { id, ...rest } = d.cluster; keep(S.proxmox, rest); if (id) S.proxmox.token_id = id; }
+  S.showMore = !!d.show_more; S.platformGuessed = false;
+  const n = Number(d.step);
+  return Number.isInteger(n) && n > 0 && n < AT.Installing && !skipped(n) ? n : 0;
+}
+async function startOver() {
+  clearTimeout(draftTimer);
+  try { await api("api/setup/draft", {}); } catch (e) { /* reload anyway */ }
+  location.reload();
+}
+
 function go(n) {
+  if (n !== step) S.resumedAt = -1;
   step = n;
+  saveDraft(true);
   if (n === AT.Voice && !S.voiceRec) refreshVoice();
   const reconnect = S.proxmox.use && S.proxmox.fingerprint && S.proxmox.secret_set && !S.pmFacts && !S.pmBusy;
   const planned = n === AT.Where || n === AT.Guests || (n === AT.Review && editing()); // Review checks the plan too
@@ -287,10 +329,10 @@ function go(n) {
 
 function renderNav() {
   const vis = shown(), at = vis.indexOf(step) + 1;
-  $("stepLabel").textContent = "Step " + at + " of " + vis.length + " · " + NAMES[step];
-  $("progress").style.width = Math.round(at / vis.length * 100) + "%";
+  $("stepLabel").textContent = step >= AT.Installing ? NAMES[step] : "Step " + at + " of " + vis.length + " · " + NAMES[step];
+  $("progress").style.width = (step >= AT.Installing ? 100 : Math.round(at / vis.length * 100)) + "%";
   $("steps").innerHTML = NAMES.map((n, i) => {
-    if (skipped(i)) return "";
+    if (skipped(i) || i >= AT.Installing) return "";
     const edit = editing() && step < AT.Installing && i < AT.Installing; // Change setup: any step, in any order
     const cls = i === step ? "cur" : i < step && !edit ? "done" : "";
     const can = (i < step || edit) && step < AT.Installing && i !== step;
@@ -357,13 +399,13 @@ function platformQuestion() {
   return out + "</div>";
 }
 
-function vPurpose() {
-  return '<div class="step"><div><h1>What\'s this server for?</h1><p class="lead">Pick a starting point. You can add or remove apps on the next page.</p></div><div class="cards">' +
-    PRESETS.map((p) => {
-      const [fit, tight] = presetFit(p);
-      return '<button type="button" class="card" data-preset="' + p.id + '" aria-pressed="' + (S.preset === p.id) + '"><span class="n">' + esc(p.name) + '</span><span class="w">' + esc(p.what) +
-        '</span><span class="fit' + (tight ? " tight" : "") + '">' + esc(fit) + "</span></button>";
-    }).join("") + "</div></div>";
+// The starting points: a shortcut that ticks a set of apps below them (Custom keeps the ticks as they are).
+function presetCards() {
+  return '<div class="label">Start from</div><div class="cards">' + PRESETS.map((p) => {
+    const [fit, tight] = presetFit(p);
+    return '<button type="button" class="card small" data-preset="' + p.id + '" aria-pressed="' + (S.preset === p.id) + '"><span class="n">' + esc(p.name) + '</span><span class="w">' + esc(p.what) +
+      '</span><span class="fit' + (tight ? " tight" : "") + '">' + esc(fit) + "</span></button>";
+  }).join("") + "</div>";
 }
 
 function appRow(a) {
@@ -381,7 +423,7 @@ function vApps() {
   const fset = new Set(featured.map((a) => a.id));
   const more = info.apps.filter((a) => !fset.has(a.id) && a.id !== "backrest");
   const moreOn = more.filter((a) => S.apps.includes(a.id)).length;
-  return '<div class="step"><div><h1>Choose your apps</h1><p class="lead">HEMB installs each one in its own container and keeps checking that it answers.</p></div>' +
+  return '<div class="step"><div><h1>What should this server do?</h1><p class="lead">Pick a starting point, then add or take away apps. HEMB installs each one in its own container and keeps checking that it answers.</p></div>' + presetCards() +
     (total ? '<div class="meter"><div class="row"><span>Memory these apps need</span><span>' + fmtGB(used) + " of " + fmtGB(total) + ' GB</span></div><div class="track"><div style="width:' + pct + "%;background:" + (pct > 85 ? "#B4500F" : "var(--accent)") + '"></div></div><div class="muted">' +
       (pct > 85 ? "That is most of this machine's memory: things may get slow." : "Includes about 0.6 GB for the system itself.") + "</div></div>" : "") +
     fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") +
@@ -911,7 +953,7 @@ function whereSummary() {
 }
 
 // sections: each Review row's answers as the server reads them, to tell what changed since the page opened.
-// "Server type" is only a shortcut to a list of apps, so it is never a change by itself.
+// The starting point is only a shortcut to a list of apps, so it is never a change by itself.
 function sections() {
   const pm = S.proxmox.use || S.proxmox.fingerprint ? pmBody() : null, j = JSON.stringify, b = S.backups;
   return {
@@ -946,8 +988,7 @@ function reviewRows() {
   const missing = chosenApps().flatMap((a) => (a.needs || []).filter((n) => !n.set && !S.secrets[a.id + "." + n.name]).map((n) => a.name + " " + n.label.toLowerCase()));
   return [
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
-    ["Server type", preset, AT.Purpose],
-    ["Apps", chosenApps().map((a) => a.name).join(", ") || "none", AT.Apps],
+    ["Apps", (preset !== "Custom" ? preset + ": " : "") + (chosenApps().map((a) => a.name).join(", ") || "none"), AT.Apps],
     ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers " + (pmDriveShared(S.pmDrive) && pmOtherNodes(S.pmDrive).length ? "on every node (on " + pmOtherNodes(S.pmDrive).join(" and ") + " through the share)" : "there") +
       (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
       S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
@@ -1066,7 +1107,7 @@ function vDone() {
     '<div><a class="btn primary" href="/">Open the dashboard</a></div></div>';
 }
 
-const VIEWS = [vWelcome, vWhere, vPurpose, vApps, vStorage, vBackups, vSmart, vVoice, vPasswords, vGuests, vReview, vInstalling, vDone];
+const VIEWS = [vWelcome, vWhere, vApps, vStorage, vBackups, vSmart, vVoice, vPasswords, vGuests, vReview, vInstalling, vDone];
 
 function render() {
   renderNav();
@@ -1081,7 +1122,8 @@ function render() {
   const footer = step < AT.Done ? '<footer><button type="button" class="btn ghost" data-action="back"' + (step === 0 || installing ? " disabled" : "") + '>Back</button><span class="msg">' + esc(blocked) +
     "</span>" + '<button type="button" class="btn' + (edit ? "" : " primary") + '" data-action="next"' + (nextDisabled ? " disabled" : "") + ">" + nextLabel + "</button>" + toReview + "</footer>" : "";
   const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.field || document.activeElement.dataset.secret : null;
-  $("main").innerHTML = VIEWS[step]() + footer;
+  const resumed = S.resumedAt === step ? note("info", 'Welcome back: your answers from last time are filled in, so you can carry on here. <button type="button" class="linkbtn" data-action="start-over">Start over</button>') : "";
+  $("main").innerHTML = resumed + VIEWS[step]() + footer;
   if (focused) {
     const el = document.querySelector('[data-field="' + focused + '"],[data-secret="' + focused + '"]');
     if (el) { el.focus(); const v = el.value; if (el.type !== "password") el.setSelectionRange(v.length, v.length); }
@@ -1136,6 +1178,7 @@ async function copyPassword() {
 document.addEventListener("click", async (ev) => {
   const el = ev.target.closest("button, [data-go]");
   if (!el || el.disabled) return;
+  setTimeout(() => saveDraft(), 0); // a card picked is an answer too
   const d = el.dataset;
   if (d.go !== undefined) return go(Number(d.go));
   if (d.situation) { S.situation = d.situation; return render(); }
@@ -1168,6 +1211,7 @@ document.addEventListener("click", async (ev) => {
       if (step === AT.Review) return save();
       return go(nextStep(1));
     case "review": return go(AT.Review);
+    case "start-over": return startOver();
     case "more": S.showMore = !S.showMore; return render();
     case "pw-show": S.pwShow = !S.pwShow; return render();
     case "pw-copy": return copyPassword();
@@ -1231,6 +1275,7 @@ document.addEventListener("click", async (ev) => {
 
 document.addEventListener("change", (ev) => {
   const d = ev.target.dataset;
+  setTimeout(() => saveDraft(), 0); // after the handler below has changed the answers
   if (d.app) {
     S.apps = ev.target.checked ? [...new Set(S.apps.concat(d.app))] : S.apps.filter((x) => x !== d.app);
     S.preset = "custom"; return render();
@@ -1263,6 +1308,7 @@ document.addEventListener("change", (ev) => {
 
 document.addEventListener("input", (ev) => {
   const d = ev.target.dataset;
+  if (d.field) saveDraft();
   if (d.field) {
     setPath(d.field, ev.target.value);
     if (d.field === "backups.location") S.test = null;
@@ -1315,6 +1361,11 @@ document.addEventListener("input", (ev) => {
   base = info.configured ? { sections: sections(), text: Object.fromEntries(reviewRows().map(([k, v]) => [k, v])) } : null;
   apply = await api("api/apply").catch(() => null);
   if (apply && apply.running) { go(AT.Installing); poll(); return; }
+  if (!info.configured && info.draft) { // a first setup left half-way: carry on where the person was
+    const n = restoreDraft(info.draft);
+    step = n; S.resumedAt = n;
+    return go(n); // go reads the cluster again on its steps, and asks for the voice advice
+  }
   if (info.configured) { // Change setup: open where the person wants to change something, else on the summary
     const want = NAMES.findIndex((n) => SLUG(n) === location.hash.slice(1));
     return go(want >= 0 && want < AT.Installing && !skipped(want) ? want : AT.Review);

@@ -134,7 +134,7 @@ func TestPages(t *testing.T) {
 	if c, ok := m["config"].(map[string]any); !ok || len(c["components"].([]any)) != 1 {
 		t.Errorf("mesh config %v", m["config"])
 	}
-	for _, p := range []string{"/api/setup/test", "/api/setup/ha", "/api/setup/save", "/api/setup/voice", "/api/apps/add", "/api/check"} {
+	for _, p := range []string{"/api/setup/test", "/api/setup/ha", "/api/setup/save", "/api/setup/draft", "/api/setup/voice", "/api/apps/add", "/api/check"} {
 		if w := do(h, "GET", p, "127.0.0.1:1", nil, ""); w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s: %d, want 405", p, w.Code)
 		}

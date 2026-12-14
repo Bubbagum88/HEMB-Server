@@ -137,7 +137,7 @@ sudo hemb link
 Open the link from another computer on the LAN.
 
 - [ ] Situation: fresh install.
-- [ ] Purpose: **Media server** (Jellyfin and Glances). The page says how well it fits the D830's RAM.
+- [ ] Apps: start from **Media server** (Jellyfin and Glances). The page says how well it fits the D830's RAM.
 - [ ] Storage: media and downloads **side by side on the same disk** (for example `/srv/data/media` and
       `/srv/data/downloads`). The page shows free space.
 - [ ] Backups: pick a target you can test (a USB drive), or skip and note it.
