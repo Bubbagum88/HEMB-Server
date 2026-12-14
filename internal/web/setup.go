@@ -78,8 +78,15 @@ type wizAnswers struct {
 		Target   string   `json:"target"`   // share, usb, sftp
 		Location string   `json:"location"` // //desktop/HEMB-Backup, /media/usb, user@host:/path
 		Include  []string `json:"include"`  // photos, homevideos, music, movies, tv
+		// the shared folder's login (target share): HEMB mounts it at backup_dir; only on the way in
+		User  string `json:"user,omitempty"`
+		Pass  string `json:"pass,omitempty"`
+		Login bool   `json:"login_set,omitempty"` // a login is saved already (on the way out)
 	} `json:"backups"`
-	HA struct {
+	// MediaShare: the library is a shared folder on the network (a NAS, a router's USB drive), mounted on this
+	// machine at /mnt/media. nil or no source: the library is the media folder on this machine.
+	MediaShare *wizShare `json:"media_share,omitempty"`
+	HA         struct {
 		Enabled bool   `json:"enabled"`
 		Later   bool   `json:"later,omitempty"` // no Home Assistant yet: the person installs it later
 		URL     string `json:"url"`
@@ -90,6 +97,19 @@ type wizAnswers struct {
 	Secrets        map[string]string `json:"secrets,omitempty"`         // "component.option": value, only on the way in
 	Proxmox        *wizProxmox       `json:"proxmox,omitempty"`         // the Where step (proxmox.go); nil: this machine only
 }
+
+// wizShare is a shared folder this machine mounts (config.Share) as the wizard shows it.
+type wizShare struct {
+	Source   string `json:"source"`
+	ReadOnly bool   `json:"read_only,omitempty"`
+	Options  string `json:"options,omitempty"`   // vers=2.0 for an old router
+	User     string `json:"user,omitempty"`      // only on the way in
+	Pass     string `json:"pass,omitempty"`      // only on the way in
+	Login    bool   `json:"login_set,omitempty"` // a login is saved already (on the way out)
+}
+
+// mediaShareAt is where the wizard mounts a library on a shared folder; the backup share goes at defaultShareMount.
+const mediaShareAt = "/mnt/media"
 
 // backupFolders are the media folders the wizard offers, as Backrest sees them (media_dir is /media).
 var backupFolders = map[string]string{
@@ -285,6 +305,15 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		ans.HA.URL = cfg.HA.URL // a fresh setup gets no made-up address: the page shows it as an example only
 	}
 	ans.HA.Later = cfg.HA.Later && !ans.HA.Enabled
+	for _, sh := range cfg.Shares {
+		_, login := cfg.Secret(sh.SecretName(), "password")
+		switch sh.At {
+		case cfg.MediaDir:
+			ans.MediaShare = &wizShare{Source: sh.Source, ReadOnly: sh.ReadOnly, Options: sh.Options, Login: login}
+		case defaultShareMount:
+			ans.Backups.Login = login
+		}
+	}
 	ans.Voice = cfg.Voice
 	ans.Proxmox = wizProxmoxFrom(cfg)
 	_, pwSet := cfg.Secret("backrest", "repo_password")
@@ -526,6 +555,10 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := saveShareLogins(cfg, ans); err != nil {
+		http.Error(w, "couldn't save the share's login: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	if ans.HA.Enabled && strings.TrimSpace(ans.HA.Token) != "" {
 		p := cfg.TokenPath()
 		err := os.MkdirAll(filepath.Dir(p), 0o700)
@@ -567,6 +600,9 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		}
 	}
 	cfg.DataDir, cfg.MediaDir = filepath.Clean(strings.TrimSpace(ans.DataDir)), filepath.Clean(strings.TrimSpace(ans.MediaDir))
+	if err := wizardShares(&cfg, ans); err != nil {
+		return cfg, err
+	}
 	cfg.DownloadsDir = filepath.Join(filepath.Dir(cfg.MediaDir), "downloads") // beside media: same disk, instant moves
 	if cfg.ServerName == "" {
 		cfg.ServerName = s.Sys.Hostname
@@ -702,8 +738,11 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			if !strings.HasPrefix(loc, "/") || strings.Contains(loc, "..") || dir == "/" {
 				return cfg, errors.New("write the USB drive's folder as a full path, like /mnt/backup")
 			}
-		case dir == "":
+		case dir == "" || in.Vars["backup_target"] != target: // was a USB drive's folder: the share has its own place
 			dir = defaultShareMount
+		}
+		if target == "share" && slices.ContainsFunc(cfg.Shares, func(x config.Share) bool { return x.At == defaultShareMount }) {
+			dir = defaultShareMount // HEMB mounts the share there itself
 		}
 		in.Vars["backup_target"], in.Vars["backup_location"], in.Vars["backup_include"] = target, loc, strings.Join(inc, ",")
 		in.Vars["backup_dir"] = dir
