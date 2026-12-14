@@ -304,6 +304,10 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		}
 		cancel()
 	}
+	var draft json.RawMessage
+	if !configured {
+		draft = s.readDraft() // answers from an earlier visit, not installed yet
+	}
 	var drive *Disk
 	if d := diskUsage(cfg.DataDir, cfg.DataDir); len(d) > 0 {
 		drive = &d[0]
@@ -314,6 +318,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		"apps":    apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
 		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
 		"backup_folders": backupFolders, "voice": voice.Recommend(s.Catalog, s.Sys, cfg.Voice),
+		"draft": draft,
 	})
 }
 
@@ -525,6 +530,7 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.dropDraft() // the saved setup holds the answers now
 	events.Add("done", "setup saved from the web page")
 	release() // the apply takes the lock itself
 	writeJSON(w, s.startApply(ans.Apps))

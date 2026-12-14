@@ -172,7 +172,7 @@ else is re-derived on every plan.
    web page before anything is sent, then the token ID and secret. The secret is the one thing saved before
    Install (`secrets/proxmox.token`, 0600); the page never gets it back. Each node shows what the API read, its
    warnings, and the questions the API can't answer: network speed, power cuts, role, address pool.
-3. **Purpose** and **Apps** size the choices against the memory the nodes have free for new guests, not against the
+3. **Apps** (with its starting points) sizes the choices against the memory the nodes have free for new guests, not against the
    machine HEMB runs in.
 4. **Guests** (before Review): the plan, one card per guest with its apps, node, cores, RAM, disk, address and the
    reasons ("Why this plan"). Every change is planned again at once and marked "you chose"; "Don't make it" skips a
