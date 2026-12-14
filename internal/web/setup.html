@@ -246,6 +246,12 @@ const missingSecrets = () => chosenApps().flatMap((a) => (a.needs || []).filter(
 const dockerDown = () => !S.proxmox.use && info.can_install && S.docker && !S.docker.ok;
 
 function stepBlocked() {
+  if (step === AT.Storage && !S.proxmox.use && S.mediaLib === "share") {
+    const src = S.mShare.source.trim();
+    if (!/^(\/\/|\\\\)[^/\\\s]+[/\\]\S+$/.test(src) && !/^[^\s:/]+:\/\S+$/.test(src)) return "Write the shared folder like //192.168.1.1/usb";
+    if (mShareSMB() && !S.mShare.login_set && !(S.mShare.user.trim() && S.mShare.pass)) return "Write the share's user name and password";
+  }
+  if (step === AT.Backups && S.backups.enabled && S.backups.target === "share" && /^(\/\/|\\\\)/.test(S.backups.location.trim()) && !S.backups.login_set && !((S.backups.user || "").trim() && S.backups.pass)) return "Write the user name and password of the shared folder";
   if (step === AT.Backups && S.backups.enabled && !S.backups.location.trim()) return S.backups.target === "sftp" ? "Write the address of the other server, or untick Back up this server" : S.backups.target === "usb" ? "Write the drive's folder (or press Find drives), or untick Back up this server" : "Write the shared folder, or untick Back up this server";
   if (step === AT.Passwords && missingSecrets().length) return "Choose " + missingSecrets().join(" and ") + " (Make one is fine)";
   if (step === AT.Review) { // a step answered before a reload (passwords are typed again) or skipped over from Review
@@ -295,11 +301,11 @@ function draftOf() {
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
   return {
     step, situation: S.situation, platform: S.platform, platform_detail: S.platform_detail, preset: S.preset, apps: S.apps,
-    data_dir: S.data_dir, media_dir: S.media_dir, backups: S.backups, ha: pick(S.ha, ["enabled", "later", "url"]), voice: S.voice,
+    data_dir: S.data_dir, media_dir: S.media_dir, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "url"]), voice: S.voice,
     lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
     drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
     cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests"]), { id: S.proxmox.token_id }),
-    show_more: S.showMore,
+    show_more: S.showMore, media_lib: S.mediaLib, media_share: pick(S.mShare, ["source", "read_only", "options", "user"]),
   };
 }
 let draftTimer = null;
@@ -319,6 +325,9 @@ function restoreDraft(d) {
   keep(S.pmShare, d.share); keep(S.pmDrive, d.drive);
   if (d.cluster) { const { id, ...rest } = d.cluster; keep(S.proxmox, rest); if (id) S.proxmox.token_id = id; }
   S.showMore = !!d.show_more; S.platformGuessed = false;
+  if (d.media_lib) S.mediaLib = d.media_lib;
+  keep(S.mShare, d.media_share); S.mShareWasSMB = mShareSMB();
+  if (S.backups.pass) S.backups.pass = ""; // never from a draft
   const n = Number(d.step);
   return Number.isInteger(n) && n > 0 && n < AT.Installing && !skipped(n) ? n : 0;
 }
@@ -554,23 +563,63 @@ function vDriveShare(d) {
   return out;
 }
 
+// The folders the apps look for under the media folder (the catalog's {media_dir}/... paths), lower case.
+const MEDIA_FOLDERS = [["movies", "Movies"], ["tv", "TV shows"], ["music", "Music"], ["photos", "Photos"], ["home-videos", "Home videos"], ["audiobooks", "Audiobooks"], ["books", "Books"], ["podcasts", "Podcasts"]];
+
+// "Where is your media?" on one machine: a folder here, or a shared folder on the network that HEMB mounts.
 function vStorage() {
   if (S.proxmox.use) return vStorageCluster();
-  const d = info.drive;
-  return '<div class="step"><div><h1>Storage</h1><p class="lead">Where your movies, music and photos live on this machine.</p></div>' +
-    '<div class="drive"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#18202B" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 14h18M7 17h.01M11 17h.01"></path></svg>' +
-    '<div class="t"><div class="n">Internal drive</div><div class="w">' + (d ? d.size_gb + " GB · " + d.free_gb + " GB free · " : "") + "media and app data in <code>" + esc(S.data_dir) + '</code></div></div><span class="tag">Media goes here</span></div>' +
-    '<div class="fields"><label class="f">Settings and databases<input type="text" data-field="data_dir" value="' + esc(S.data_dir) + '" spellcheck="false"></label>' +
-    '<label class="f">Movies, TV, music, photos<input type="text" data-field="media_dir" value="' + esc(S.media_dir) + '" spellcheck="false"></label></div>' +
-    note("info", "Backups never go on this drive. If it fails, the copy has to be somewhere else: you'll pick where next.") + "</div>";
+  const d = info.drive, m = S.mShare;
+  const libs = [["here", "On this machine", "A folder on this machine's own drive"], ["share", "A shared folder on the network", "A NAS, or a USB drive plugged into your router"]];
+  let out = '<div class="step"><div><h1>Where is your media?</h1><p class="lead">Your movies, TV, music and photos. The apps keep their own settings on this machine either way.</p></div>' +
+    '<div class="cards">' + libs.map(([id, n, w]) => '<button type="button" class="card small" data-mlib="' + id + '" aria-pressed="' + (S.mediaLib === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>";
+  if (S.mediaLib === "share") {
+    out += '<div class="box"><div class="fields"><label class="f">Shared folder<input type="text" data-field="mShare.source" value="' + esc(m.source) + '" placeholder="//192.168.1.1/usb" spellcheck="false"><span class="h">Windows sharing: //computer/folder. On a router, its USB sharing page shows the name. A NAS can also share by NFS: nas:/volume1/media.</span></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="test-mshare">' + (S.mShareTest && S.mShareTest.busy ? "Testing…" : "Test connection") + "</button></div></div>" +
+      (S.mShareTest && !S.mShareTest.busy ? note(S.mShareTest.ok ? "ok" : "bad", esc(S.mShareTest.detail)) : "") +
+      (mShareSMB() ? '<div class="fields"><label class="f">User name<input type="text" data-field="mShare.user" value="' + esc(m.user) + '" autocomplete="off" placeholder="' + (m.login_set ? "Saved: leave empty to keep it" : "The login it is shared with") + '"></label>' +
+        '<label class="f">Password<input type="password" data-field="mShare.pass" value="' + esc(m.pass) + '" autocomplete="new-password"></label>' +
+        '<label class="f">Windows sharing version<select data-msmb="1">' + pmOpt("", m.options, "Let this machine pick") + ["2.0", "2.1", "3.0"].map((v) => pmOpt("vers=" + v, m.options, v)).join("") + '</select><span class="h">Older routers may only speak 2.0.</span></label></div>' : "") +
+      '<label class="check"><input type="checkbox" data-toggle="mshare-ro"' + (m.read_only ? " checked" : "") + ">Read-only: the apps can't change or delete what's there</label>" +
+      note("info", "HEMB mounts it on this machine at <code>/mnt/media</code> for the apps, mounts it again after every restart, and starts the apps only once it's there. Nothing to set up by hand.") + "</div>";
+  } else {
+    out += '<div class="drive"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#18202B" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 14h18M7 17h.01M11 17h.01"></path></svg>' +
+      '<div class="t"><div class="n">This machine\'s drive</div><div class="w">' + (d ? d.size_gb + " GB · " + d.free_gb + " GB free" : "") + '</div></div><span class="tag">Media goes here</span></div>' +
+      '<div class="fields"><label class="f">Media folder<input type="text" data-field="media_dir" value="' + esc(S.media_dir) + '" spellcheck="false"><span class="h">Already have your files somewhere on this machine? Write that folder.</span></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="look-folder">' + (S.folder && S.folder.busy ? "Looking…" : "Look inside") + "</button></div></div>" + folderReport();
+  }
+  return out + '<details><summary>Where the apps keep their settings</summary><label class="f">Settings and databases<input type="text" data-field="data_dir" value="' + esc(S.data_dir) + '" spellcheck="false"><span class="h">On this machine\'s own drive; the default is fine for almost everyone.</span></label></details>' +
+    note("info", "Backups never go on the same drive as your media. If it fails, the copy has to be somewhere else: you'll pick where next.") + "</div>";
+}
+
+const mShareSMB = () => /^(\/\/|\\\\)/.test(S.mShare.source.trim());
+
+// folderReport: what is in the media folder, against the folder names the apps look for.
+function folderReport() {
+  const f = S.folder;
+  if (!f || f.busy || f.path !== S.media_dir.trim()) return "";
+  if (f.error) return note("bad", esc(f.error));
+  if (!f.exists) return note("info", "There's no folder there yet: HEMB makes it at Install, with " + MEDIA_FOLDERS.slice(0, 5).map(([k]) => "<code>" + k + "</code>").join(", ") + " inside for the apps to look in.");
+  const have = new Set(f.folders), lower = new Map(f.folders.map((x) => [x.toLowerCase(), x]));
+  const found = MEDIA_FOLDERS.filter(([k]) => have.has(k));
+  const cased = MEDIA_FOLDERS.filter(([k]) => !have.has(k) && lower.has(k));
+  const other = f.folders.filter((x) => !MEDIA_FOLDERS.some(([k]) => k === x.toLowerCase()));
+  let out = '<div class="box"><div class="label">In ' + esc(f.path) + (f.free_gb !== undefined ? " · " + f.free_gb + " GB free" : "") + "</div>";
+  out += found.length ? note("ok", "The apps will find: " + found.map(([k, n]) => esc(n) + " (<code>" + k + "</code>)").join(", ") + ".") : '<div class="muted">None of the folders the apps look for are here yet; HEMB makes them at Install.</div>';
+  if (cased.length) out += note("warn", "The apps look for lower-case folder names, so these stay empty in them: " + cased.map(([k]) => "<code>" + esc(lower.get(k)) + "</code> should be <code>" + k + "</code>").join(", ") + ". Rename them before Install.");
+  if (other.length) out += '<div class="muted">Also here, left alone: ' + other.slice(0, 12).map(esc).join(", ") + (other.length > 12 || f.more ? "…" : "") + "</div>";
+  return out + "</div>";
 }
 
 function vBackups() {
   const b = S.backups;
   let where = "";
   if (b.enabled && b.target === "share") {
-    where = '<div class="fields"><label class="f">Shared folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="//desktop/HEMB-Backup" spellcheck="false"><span class="h">Mount it at /mnt/hemb-backup on this machine (for example with a line in /etc/fstab). HEMB waits until it is mounted there.</span></label>' +
-      '<div style="align-self:end"><button type="button" class="btn" data-action="test-share">Test connection</button></div></div>';
+    where = '<div class="fields"><label class="f">Shared folder<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="//desktop/HEMB-Backup" spellcheck="false"><span class="h">On Windows: right-click a folder, Properties, Sharing. Write it as //computer/folder.</span></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="test-share">Test connection</button></div></div>' +
+      '<div class="fields"><label class="f">User name<input type="text" data-field="backups.user" value="' + esc(b.user || "") + '" autocomplete="off" placeholder="' + (b.login_set ? "Saved: leave empty to keep it" : "Your Windows user name") + '"></label>' +
+      '<label class="f">Password<input type="password" data-field="backups.pass" value="' + esc(b.pass || "") + '" autocomplete="new-password"></label></div>' +
+      '<div class="muted">HEMB mounts it on this machine and mounts it again after every restart; backups wait until it\'s there.</div>';
   } else if (b.enabled && b.target === "sftp") {
     where = '<div class="fields"><label class="f">Address<input type="text" data-field="backups.location" value="' + esc(b.location) + '" placeholder="me@backup-box:/srv/backups/hemb" spellcheck="false"></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="test-sftp">Test connection</button></div></div>';
@@ -976,7 +1025,7 @@ function sections() {
   return {
     "Runs on": j([S.situation, S.platform, S.platform_detail.trim()]),
     Apps: j([...S.apps].sort()),
-    Storage: j([S.data_dir.trim(), S.media_dir.trim(), pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
+    Storage: j([S.data_dir.trim(), S.media_dir.trim(), S.mediaLib === "share" && [S.mShare.source.trim(), S.mShare.read_only, S.mShare.options, !!S.mShare.pass], pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
     Backups: j([b.enabled, b.enabled && b.target, b.enabled && b.location.trim(), b.enabled && [...b.include].sort()]),
     "Smart home": j([S.ha.enabled, !S.ha.enabled && !!S.ha.later, S.ha.enabled && S.ha.url.trim(), !!S.ha.token.trim()]),
     Voice: j(voiceBody()),
@@ -1008,7 +1057,7 @@ function reviewRows() {
     ["Apps", (preset !== "Custom" ? preset + ": " : "") + (chosenApps().map((a) => a.name).join(", ") || "none"), AT.Apps],
     ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers " + (pmDriveShared(S.pmDrive) && pmOtherNodes(S.pmDrive).length ? "on every node (on " + pmOtherNodes(S.pmDrive).join(" and ") + " through the share)" : "there") +
       (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
-      S.data_dir + " (settings) and " + S.media_dir + " (media)", AT.Storage],
+      (S.mediaLib === "share" ? "Media on the shared folder " + S.mShare.source.trim() + (S.mShare.read_only ? " (read-only)" : "") + ", mounted at /mnt/media; settings in " + S.data_dir : S.media_dir + " (media) and " + S.data_dir + " (settings)"), AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
     ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : S.ha.later ? "Home Assistant later: link it on this step once it runs" : "No Home Assistant", AT["Smart home"]],
     ["Voice", voiceSummary(), AT.Voice],
@@ -1167,7 +1216,8 @@ async function save() {
   S.saving = true; S.saveError = ""; render();
   const body = {
     situation: S.situation, platform: S.platform, platform_detail: S.platform_detail.trim(), apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
-    backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include },
+    backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include, user: (S.backups.user || "").trim(), pass: S.backups.pass || "" },
+    media_share: !S.proxmox.use && S.mediaLib === "share" ? { source: S.mShare.source.trim(), read_only: S.mShare.read_only, options: S.mShare.options, user: S.mShare.user.trim(), pass: S.mShare.pass } : undefined,
     ha: { enabled: S.ha.enabled, later: !S.ha.enabled && !!S.ha.later, url: S.ha.url.trim(), token: S.ha.token.trim() },
     backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
     secrets: S.secrets,
@@ -1223,6 +1273,7 @@ document.addEventListener("click", async (ev) => {
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
   if (d.hamode) { S.ha.enabled = d.hamode === "link"; S.ha.later = d.hamode === "later"; S.haFind = null; S.haTest = null; return render(); }
+  if (d.mlib) { S.mediaLib = d.mlib; S.mShareTest = null; return render(); }
   if (d.pmlib) { S.pmLib = d.pmlib; S.pmShare.on = d.pmlib === "share"; if (d.pmlib === "drive" && !S.pmDrives && S.pmFacts) pmLookDrives(); return render(); }
   if (d.pmdrive) {
     const [node, uuid] = d.pmdrive.split("|");
@@ -1239,6 +1290,19 @@ document.addEventListener("click", async (ev) => {
       return go(nextStep(1));
     case "review": return go(AT.Review);
     case "start-over": return startOver();
+    case "look-folder": {
+      const path = S.media_dir.trim();
+      S.folder = { busy: true, path }; render();
+      try { S.folder = await api("api/setup/folder", { path }); } catch (e) { S.folder = { path, error: e.message }; }
+      return render();
+    }
+    case "test-mshare": {
+      S.mShareTest = { busy: true }; render();
+      const src = S.mShare.source.trim(), smb = mShareSMB();
+      try { const r = await api("api/setup/test", smb ? { kind: "share", to: src } : { kind: "share", to: "//" + src.split(":")[0] + "/x" }); S.mShareTest = { ok: r.ok, detail: r.ok ? r.host + " answers" : r.detail }; }
+      catch (e) { S.mShareTest = { ok: false, detail: e.message }; }
+      return render();
+    }
     case "make-secret": {
       S.secrets[d.key] = makePassword(); S.secretShown = Object.assign(S.secretShown || {}, { [d.key]: true });
       return render();
@@ -1333,6 +1397,8 @@ document.addEventListener("change", (ev) => {
   if (d.toggle === "pmdrive-ro") { S.pmDrive.read_only = ev.target.checked; return render(); }
   if (d.toggle === "pmdrive-ok") { S.pmDrive.confirm = ev.target.checked; return render(); }
   if (d.toggle === "pmdrive-share") { S.pmDrive.share_on = ev.target.checked; if (!S.pmDrive.share) S.pmDrive.share = "media"; return render(); }
+  if (d.toggle === "mshare-ro") { S.mShare.read_only = ev.target.checked; return render(); }
+  if (d.msmb) { S.mShare.options = ev.target.value; return render(); }
   if (d.toggle === "pmshare-ro") { S.pmShare.read_only = ev.target.checked; return render(); }
   if (d.pmsmb) { S.pmShare.smb_version = ev.target.value; return render(); }
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
@@ -1353,6 +1419,7 @@ document.addEventListener("input", (ev) => {
     if (d.field.startsWith("ha.")) { S.haTest = null; if (d.field === "ha.url") S.haFind = null; }
     if (d.field === "proxmox.url" && S.pmCheck) S.pmCheck = null;
     if (d.field === "pmShare.source") S.pmShareTest = null;
+    if (d.field === "mShare.source") { S.mShareTest = null; if (mShareSMB() !== !!S.mShareWasSMB) { S.mShareWasSMB = mShareSMB(); render(); } }
     // only the footer depends on typing; re-render it without losing the caret
     const b = stepBlocked();
     const msg = document.querySelector("footer .msg"), next = document.querySelector('[data-action="next"]');
@@ -1398,6 +1465,12 @@ document.addEventListener("input", (ev) => {
   S.pmShare = { on: !!ms, source: ms ? ms.source : "", user: "", pass: "", smb_version: ms ? ms.smb_version || "" : "", read_only: ms ? !!ms.read_only : false };
   S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";
   S.docker = info.docker;
+  const msh = a.media_share; // the library on a shared folder this machine mounts
+  S.mediaLib = msh ? "share" : "here";
+  S.mShare = { source: msh ? msh.source : "", read_only: msh ? !!msh.read_only : false, options: msh ? msh.options || "" : "", user: "", pass: "", login_set: msh ? !!msh.login_set : false };
+  S.mShareWasSMB = mShareSMB();
+  if (msh) S.media_dir = S.data_dir.replace(/\/+$/, "") + "/media"; // shown if the person moves the library back onto this machine
+  S.backups.login_set = !!a.backups.login_set; S.backups.user = ""; S.backups.pass = "";
   if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it
   if (!a.proxmox && S.platform === "proxmox" && !info.configured) S.proxmox.use = true;
   if (info.runs_on === "host" && !S.proxmox.url) S.proxmox.url = location.hostname + ":8006";
