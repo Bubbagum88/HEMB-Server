@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -123,5 +124,39 @@ func TestRemoveOnAnOldAgent(t *testing.T) {
 	c := &Client{Addr: strings.TrimPrefix(ts.URL, "https://"), Fingerprint: s.Fingerprint, Token: "x"}
 	if err := c.Remove(ctx(t), RemoveRequest{Version: "v1", ID: "immich"}, nil); !errors.Is(err, ErrOldAgent) {
 		t.Errorf("err %v", err)
+	}
+	if _, err := c.Stacks(ctx(t)); !errors.Is(err, ErrOldAgent) {
+		t.Errorf("stacks: %v", err)
+	}
+}
+
+func TestStacks(t *testing.T) {
+	s := newServer(t)
+	var dockerDown bool
+	s.ListStacks = func(context.Context) ([]stacks.Project, error) {
+		if dockerDown {
+			return nil, errors.New("Cannot connect to the Docker daemon")
+		}
+		return []stacks.Project{
+			{Name: "hemb-immich", HEMB: true, Services: []stacks.Service{{Name: "immich-server", State: "restarting",
+				Docker: stacks.DockerState{Restarting: true, Restarts: 7}}}},
+			{Name: "portainer", Services: []stacks.Service{{Name: "portainer", State: "running"}}}, // not HEMB's
+		}, nil
+	}
+	c := pairedClient(t, s)
+	got, err := c.Stacks(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "hemb-immich" || got[0].Services[0].Docker.Restarts != 7 {
+		t.Errorf("only HEMB's projects, with Docker's record: %+v", got)
+	}
+	dockerDown = true
+	if _, err := c.Stacks(ctx(t)); err == nil || !strings.Contains(err.Error(), "Docker doesn't answer") {
+		t.Errorf("Docker down: %v", err)
+	}
+	bad := &Client{Addr: c.Addr, Fingerprint: c.Fingerprint, Token: strings.Repeat("0", 64)}
+	if _, err := bad.Stacks(ctx(t)); err == nil || !strings.Contains(err.Error(), "not paired") {
+		t.Errorf("unpaired: %v", err)
 	}
 }

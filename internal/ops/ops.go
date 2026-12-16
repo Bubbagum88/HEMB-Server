@@ -282,16 +282,20 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 		rep.LeftoverStacks = LeftoverStacks(p.Cfg, projects)
 	}()
 	wg.Wait()
+	health := remoteDockerHealth(ctx, p.Cfg, rep.Nodes) // the apps on other machines, from their agents
 	if stacksErr == nil {
 		for id, h := range dockerHealth(p.Cfg, rep.Nodes, projects) {
-			for i := range rep.Nodes {
-				if rep.Nodes[i].ID == id {
-					rep.Nodes[i].Docker = h
-				}
-			}
+			health[id] = h
 		}
 	} else {
 		projects = nil
+	}
+	for id, h := range health {
+		for i := range rep.Nodes {
+			if rep.Nodes[i].ID == id {
+				rep.Nodes[i].Docker = h
+			}
+		}
 	}
 	rep.Recovery = recovery(ctx, p, rep.Nodes, projects)
 	return rep

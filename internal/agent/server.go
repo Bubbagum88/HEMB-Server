@@ -22,6 +22,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
+	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -43,6 +44,9 @@ type Server struct {
 	ReadFacts   func(ctx context.Context) Facts
 	Install     Installer
 	Remove      Remover
+	// ListStacks lists the Compose projects on this machine with Docker's record of each container, for the
+	// controller's health checks (stacks.List, set by the hemb command).
+	ListStacks func(ctx context.Context) ([]stacks.Project, error)
 	// AllowRemote answers clients outside the home network too (off: loopback, private and link-local only).
 	AllowRemote bool
 	// System runs the drive and container commands (drives.go); zero: this machine.
@@ -101,6 +105,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/facts", s.authed(s.facts))
 	mux.HandleFunc("/v1/install", s.authed(s.installApp))
 	mux.HandleFunc("/v1/remove", s.authed(s.removeApp))
+	mux.HandleFunc("/v1/stacks", s.authed(s.stacks))
 	mux.HandleFunc("/v1/drives", s.authed(s.drives))
 	mux.HandleFunc("/v1/drives/mount", s.authed(s.changing("mounting a drive", s.mountDrive)))
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
@@ -274,6 +279,29 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(installLine{Done: true, Saved: saved})
+}
+
+// stacks answers with the Compose projects HEMB made on this machine and Docker's record of their containers
+// (restarts, memory kills, exit codes, health checks): what the controller can't read from its own Docker.
+func (s *Server) stacks(w http.ResponseWriter, r *http.Request) {
+	if s.ListStacks == nil {
+		http.Error(w, "this agent can't read Docker", http.StatusNotImplemented)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	all, err := s.ListStacks(ctx)
+	if err != nil {
+		http.Error(w, "Docker doesn't answer on this machine: "+err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	mine := []stacks.Project{}
+	for _, p := range all {
+		if p.HEMB {
+			mine = append(mine, p)
+		}
+	}
+	writeJSON(w, mine)
 }
 
 func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
