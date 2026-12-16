@@ -54,7 +54,7 @@ func liveHosts(ctx context.Context, hosts []string, progress func(done, total in
 	for _, h := range hosts {
 		inRange[h] = true
 	}
-	for _, n := range neighbors() {
+	for _, n := range readNeighbors() {
 		if inRange[n] {
 			alive[n] = true
 		}
@@ -75,8 +75,7 @@ func knock(ctx context.Context, host string) bool {
 	answered := make(chan bool, len(discoveryPorts))
 	for _, p := range discoveryPorts {
 		go func(p int) {
-			var d net.Dialer
-			c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(p)))
+			c, err := dial(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(p)))
 			if err == nil {
 				c.Close()
 				answered <- true
@@ -92,6 +91,9 @@ func knock(ctx context.Context, host string) bool {
 	}
 	return false
 }
+
+// readNeighbors is neighbors, replaced in tests.
+var readNeighbors = neighbors
 
 var arpLine = regexp.MustCompile(`(\d{1,3}(?:\.\d{1,3}){3})\D+?([0-9a-fA-F]{1,2}(?:[:-][0-9a-fA-F]{1,2}){5})`)
 
