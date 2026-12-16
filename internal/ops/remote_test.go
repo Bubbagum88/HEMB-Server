@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"errors"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -132,15 +133,132 @@ func TestApplyInstallsThroughTheAgent(t *testing.T) {
 	}
 }
 
-func TestRemoveRefusesAnAppOnAnotherMachine(t *testing.T) {
+type fakeRemover struct {
+	req  agent.RemoveRequest
+	fail error
+	n    int
+}
+
+func (f *fakeRemover) Remove(_ context.Context, req agent.RemoveRequest, progress func(agent.Step)) error {
+	f.req, f.n = req, f.n+1
+	if f.fail != nil {
+		return f.fail
+	}
+	st := verbs.Done
+	if req.DryRun {
+		st = verbs.Planned
+	}
+	progress(agent.Step{Component: req.ID, Label: "stop", Outcome: verbs.Outcome{Status: st, Detail: "containers and network removed (docker compose -p hemb-" + req.ID + " down)"}})
+	return nil
+}
+
+func useRemover(t *testing.T, f *fakeRemover) {
+	old := agentRemover
+	t.Cleanup(func() { agentRemover = old })
+	agentRemover = func(config.Config, string) (interface {
+		Remove(context.Context, agent.RemoveRequest, func(agent.Step)) error
+	}, error) {
+		return f, nil
+	}
+}
+
+func removeOnNAS(t *testing.T, f *fakeRemover, dry bool) (config.Config, []StepResult, error) {
+	t.Helper()
 	cfg := pairedHome(t)
 	if err := cfg.Save(cfg.Path()); err != nil {
 		t.Fatal(err)
 	}
+	useRemover(t, f)
 	cat, _ := catalog.Load()
-	p := engine.Build(cfg, cat, sysinfo.Info{})
-	_, err := Remove(context.Background(), p, p, verbs.New(nil, t.TempDir(), true), cat, "immich", nil)
-	if err == nil || !strings.Contains(err.Error(), "through its agent") {
-		t.Errorf("remove: %v", err)
+	before := engine.Build(cfg, cat, sysinfo.Info{})
+	after := engine.Build(Without(cfg, "immich"), cat, sysinfo.Info{})
+	r := verbs.New(nil, t.TempDir(), dry)
+	r.Exec = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name == "docker" {
+			t.Errorf("docker ran on this machine for an app on another one: %v", args)
+		}
+		return nil, nil
+	}
+	res, err := Remove(context.Background(), before, after, r, cat, "immich", nil)
+	return cfg, res, err
+}
+
+func inConfig(t *testing.T, path, id string) bool {
+	t.Helper()
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range cfg.Components {
+		if in.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRemoveThroughTheAgent(t *testing.T) {
+	f := &fakeRemover{}
+	cfg, res, err := removeOnNAS(t, f, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.req.ID != "immich" || f.req.Version != Version || f.req.DryRun {
+		t.Errorf("request %+v", f.req)
+	}
+	var stopped, kept bool
+	for _, s := range res {
+		stopped = stopped || (s.Label == "on NAS (nas.lan): stop" && s.Outcome.Status == verbs.Done)
+		kept = kept || (s.Label == "config" && strings.Contains(s.Outcome.Detail, "its data and compose folder on NAS (nas.lan)"))
+	}
+	if !stopped || !kept {
+		t.Errorf("steps: %+v", res)
+	}
+	if inConfig(t, cfg.Path(), "immich") {
+		t.Error("immich should be out of the config")
+	}
+	if !inConfig(t, cfg.Path(), "jellyfin") {
+		t.Error("the other apps stay")
+	}
+}
+
+func TestRemoveThroughTheAgentDryRun(t *testing.T) {
+	f := &fakeRemover{}
+	cfg, res, err := removeOnNAS(t, f, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.req.DryRun {
+		t.Error("a dry run asks the agent for a dry run")
+	}
+	for _, s := range res {
+		if s.Outcome.Status == verbs.Done && s.Label != "route" {
+			t.Errorf("a dry run did something: %+v", s)
+		}
+	}
+	if !inConfig(t, cfg.Path(), "immich") {
+		t.Error("a dry run changes nothing")
+	}
+}
+
+func TestRemoveThroughTheAgentWhenItFails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"machine off", &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: no route to host")}, "doesn't answer"},
+		{"agent refuses", errors.New("this machine runs HEMB v1 and the one asking runs v2"), "runs HEMB v1"},
+		{"old agent", agent.ErrOldAgent, "hemb machine update"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, _, err := removeOnNAS(t, &fakeRemover{fail: tc.err}, false)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err %v, want %q", err, tc.want)
+			}
+			if !inConfig(t, cfg.Path(), "immich") {
+				t.Error("a failed removal there leaves it in this home")
+			}
+		})
 	}
 }

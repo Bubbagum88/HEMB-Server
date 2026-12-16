@@ -94,3 +94,11 @@ type installLine struct {
 	Saved map[string]string `json:"saved,omitempty"` // the app's secrets afterwards (a key the program made)
 	Error string            `json:"error,omitempty"`
 }
+
+// RemoveRequest asks the agent to take one app it installed off its machine (hemb remove for an app there): its
+// remove steps, then its containers and network. Its data, secrets and compose folder stay, as on any machine.
+type RemoveRequest struct {
+	Version string `json:"version"`
+	ID      string `json:"id"`
+	DryRun  bool   `json:"dry_run,omitempty"`
+}

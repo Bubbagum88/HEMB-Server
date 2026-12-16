@@ -40,7 +40,7 @@ const (
 )
 
 // ErrOldAgent: the agent is older than updates; it has to be updated by hand once.
-var ErrOldAgent = errors.New("that machine's agent is older than remote updates: copy this HEMB build there once by hand (docs/machines.md), after that hemb machine update does it")
+var ErrOldAgent = errors.New("that machine's agent is older than this HEMB: update it (hemb machine update; an agent from before that command is copied there by hand once, docs/machines.md)")
 
 // runVersion runs `<exe> version` and returns what it printed.
 var runVersion = func(ctx context.Context, exe string) (string, error) {

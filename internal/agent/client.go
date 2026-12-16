@@ -147,6 +147,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (*http.R
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, notFound{answerError(resp)}
+		}
 		return nil, answerError(resp)
 	}
 	return resp, nil
@@ -186,7 +189,27 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 		return nil, err
 	}
 	defer resp.Body.Close()
-	sc := bufio.NewScanner(resp.Body)
+	return readSteps(resp.Body, "install", progress)
+}
+
+// Remove has the agent take one app it installed off its machine, reporting each step as it finishes.
+func (c *Client) Remove(ctx context.Context, req RemoveRequest, progress func(Step)) error {
+	resp, err := c.do(ctx, http.MethodPost, "/v1/remove", req)
+	if err != nil {
+		var nf notFound
+		if errors.As(err, &nf) {
+			return ErrOldAgent
+		}
+		return err
+	}
+	defer resp.Body.Close()
+	_, err = readSteps(resp.Body, "removal", progress)
+	return err
+}
+
+// readSteps reads a streamed answer (newline-delimited JSON): the steps as they finish, then the end.
+func readSteps(body io.Reader, what string, progress func(Step)) (map[string]string, error) {
+	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 64*1024), 4<<20)
 	for sc.Scan() {
 		var l installLine
@@ -207,8 +230,11 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("the agent stopped answering: %w", err)
 	}
-	return nil, errors.New("the agent stopped answering before the install finished")
+	return nil, fmt.Errorf("the agent stopped answering before the %s finished", what)
 }
+
+// notFound is a 404 from the agent: an agent older than the question.
+type notFound struct{ error }
 
 func answerError(resp *http.Response) error {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))

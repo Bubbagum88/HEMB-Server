@@ -26,6 +26,39 @@ var agentInstaller = func(cfg config.Config, host string) (interface {
 	return agent.For(cfg, host)
 }
 
+// agentRemover reaches a paired machine's agent to remove an app there (tests replace it).
+var agentRemover = func(cfg config.Config, host string) (interface {
+	Remove(ctx context.Context, req agent.RemoveRequest, progress func(agent.Step)) error
+}, error) {
+	return agent.For(cfg, host)
+}
+
+// removeRemote has the agent of the machine an app was installed on take it off there: its remove steps, then its
+// containers and network. A machine that doesn't answer stops the removal, so nothing here changes either.
+func removeRemote(ctx context.Context, cfg config.Config, inst config.Instance, dry bool, emit func(StepResult)) error {
+	m, _ := cfg.MachineFor(inst.Host)
+	where := "on " + m.Label(inst.Host)
+	c, err := agentRemover(cfg, inst.Host)
+	if err != nil {
+		emit(StepResult{inst.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
+		return fmt.Errorf("couldn't reach %s's agent; nothing was changed: %w", m.Label(inst.Host), err)
+	}
+	err = c.Remove(ctx, agent.RemoveRequest{Version: Version, ID: inst.ID, DryRun: dry}, func(st agent.Step) {
+		emit(StepResult{st.Component, where + ": " + st.Label, st.Outcome})
+	})
+	switch {
+	case err == nil:
+		return nil
+	case unreachable(err):
+		o := waitsFor(m, inst.Host, err.Error())
+		o.Text = strings.Replace(o.Text, "its apps wait", inst.ID+" can't be removed now", 1)
+		emit(StepResult{inst.ID, where, o})
+		return fmt.Errorf("%s doesn't answer, so %s stays as it is; remove it again once that machine is back", m.Label(inst.Host), inst.ID)
+	}
+	emit(StepResult{inst.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
+	return fmt.Errorf("couldn't remove %s on %s; it stays in this home: %w", inst.ID, m.Label(inst.Host), err)
+}
+
 // installRemote installs an app on another machine through that machine's agent. The agent runs the same install
 // steps there; the app's secrets are made here first (this config stays the one place they live) and any key the
 // program makes during setup comes back to be kept here too, so the links HEMB makes from this machine can use it.

@@ -98,6 +98,11 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
+Removing an app there works as for one on this machine: `hemb remove immich` (or Remove on the dashboard) takes
+down the links made from here, then has that machine's agent run the app's remove steps and
+`docker compose -p hemb-immich down` there. Its data and compose folder stay on that machine, its secrets here. If
+the machine doesn't answer or its agent refuses, nothing changes on either side: remove it again once it's back.
+
 ### Keeping the agents up to date
 
 An agent only installs for a HEMB of its own version. After updating HEMB here, send the same build to every paired
@@ -170,7 +175,6 @@ there, so give the apps the same `puid`/`pgid` as the NAS's owner (HEMB warns wh
 
 ## Not yet (roadmap M3)
 
-- `hemb remove` for an app on another machine: it refuses and says what to run there.
 - Docker's own record (crash loops, memory kills) and the power-cut checks for apps on another machine. `hemb check`
   already tests that each one answers and that its routes work.
 - The setup wizard's "Where is your media?" step; shares are set with `hemb share` for now.
