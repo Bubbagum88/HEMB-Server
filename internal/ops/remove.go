@@ -96,9 +96,7 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 			inst = &before.Cfg.Components[i]
 		}
 	}
-	if inst != nil && inst.Install && !inst.Local() {
-		return nil, fmt.Errorf("%s was installed on %s through its agent, and removing it from there isn't built yet: on that machine run sudo docker compose -p hemb-%s down, then take it out of %s", id, inst.Host, id, before.Cfg.Path())
-	}
+	remote := inst != nil && inst.Install && !inst.Local() // installed on a paired machine, through its agent
 	_, ledger := ReadInstalled(before.Cfg, id)
 	if inst == nil && !ledger && !leftoverStackDir(before.Cfg, id) {
 		return nil, fmt.Errorf("%s isn't in this home (hemb plan lists what is)", id)
@@ -116,6 +114,13 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 
 	// The links HEMB made to and from it, taken down with their undo steps (the same as hemb apply --prune).
 	out = append(out, pruneWhere(ctx, after, r, cat, progress, func(l LinkRecord) bool { return l.Provider == id || l.Consumer == id })...)
+
+	// On a paired machine, its agent runs the remove steps and takes the containers down there.
+	if remote {
+		if err := removeRemote(ctx, before.Cfg, *inst, r.DryRun, emit); err != nil {
+			return out, err
+		}
+	}
 
 	// Its containers and network. Only for an app HEMB installed here: a connected one (native, another stack) is
 	// never stopped, only dropped from the config.
@@ -151,6 +156,10 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 	}
 
 	kept := keptList(before.Cfg, id)
+	if remote {
+		m, _ := before.Cfg.MachineFor(inst.Host)
+		kept = "its data and compose folder on " + m.Label(inst.Host) + ", its secrets here"
+	}
 	if r.DryRun {
 		emit(StepResult{id, "config", verbs.Outcome{Status: verbs.Planned, Detail: "take it out of " + before.Cfg.Path() + "; keep " + kept}})
 		return out, nil
