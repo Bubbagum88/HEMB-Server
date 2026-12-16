@@ -221,7 +221,7 @@ func (mk Maker) finish(ctx context.Context, cfg *config.Config, g GuestPlan, rec
 		return fmt.Errorf("pairing with its agent: %w", err)
 	}
 	if facts.Version != mk.Version && facts.Version != "dev" && mk.Version != "dev" && mk.Version != "" {
-		mk.log(g.Name, "its agent runs HEMB "+facts.Version+" and this one "+mk.Version+"; installs need the same version on both")
+		mk.log(g.Name, "its agent runs HEMB "+facts.Version+" and this one "+mk.Version+"; installs need the same version on both: hemb machine update "+host)
 	}
 	var moved []string
 	for i, inst := range cfg.Components {
