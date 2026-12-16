@@ -98,6 +98,23 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
+### When a machine's address changes
+
+HEMB knows a paired machine by its address. If the router's DHCP gives it a new one, its apps look off. Its agent's
+certificate doesn't change, though, so HEMB can find it again:
+
+```bash
+hemb machine find 192.168.1.30            # looks on the networks you listed in setup (or name one after it)
+```
+
+It first asks the old address; if nothing answers there, it knocks on port 8781 of each address of your listed
+networks (and only those) and keeps the one showing the same certificate. Then it moves its notes for that machine
+to the new address: the `machines` entry, the apps on it, its agent's key and its shares' logins. It lists any other
+setting that still names the old address (an app's URL, Home Assistant's address) for you to check, and nothing on
+the machine itself changes. Run `hemb apply` afterwards so the links between apps use the new address. The lasting
+fix is a DHCP reservation for that machine in the router. `hemb check` suggests this command when every app on a
+paired machine stops answering.
+
 How it stays safe on the home network:
 
 - The agent answers only this machine and private (home) addresses, over HTTPS with its own certificate.

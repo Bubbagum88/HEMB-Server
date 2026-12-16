@@ -18,6 +18,9 @@ import (
 
 const machineUsage = `hemb machine                      what this machine is
 hemb machine list                 every machine apps run on, what HEMB knows about it, and its apps
+hemb machine find <host> [network...]
+    a paired machine that stopped answering at its address (DHCP gave it a new one): look for its agent's
+    certificate on your listed networks, and move HEMB's notes for it and its apps to where it answers now
 hemb machine set <host> key=value ...
     tell HEMB about another machine, by the host written in its components (docs/machines.md). Keys:
     name, power_on, platform (` + "linux, haos, proxmox, truenas, unraid, synology, omv, windows, macos" + `),
@@ -46,6 +49,11 @@ func cmdMachines(path string, args []string) error {
 	switch args[0] {
 	case "list":
 		return machineList(path)
+	case "find":
+		if len(args) < 2 {
+			return errors.New("usage:\n" + machineUsage)
+		}
+		return machineFind(path, args[1], args[2:], os.Stdout)
 	case "set":
 		if len(args) < 3 {
 			return errors.New("usage:\n" + machineUsage)
