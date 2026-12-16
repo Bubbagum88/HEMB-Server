@@ -745,6 +745,9 @@ func machinesDown(cfg config.Config, nodes []NodeStatus) []MachineDown {
 		if d.Fix == "" {
 			d.Fix = "check that it's switched on and connected to the network: after a power cut, a machine without a battery or a \"power on after power loss\" setting stays off"
 		}
+		if m.Paired() {
+			d.Fix += ". If it is on, its address may have changed: hemb machine find " + h
+		}
 		out = append(out, d)
 	}
 	return out
