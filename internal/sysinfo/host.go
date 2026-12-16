@@ -67,14 +67,14 @@ type Docker struct {
 // plugin (HEMB uses "docker compose", not the old docker-compose).
 func ReadDocker(ctx context.Context) Docker {
 	var d Docker
-	if _, err := exec.LookPath("docker"); err != nil {
+	if _, err := lookDocker(); err != nil {
 		return d
 	}
 	d.Installed = true
 	run := func(args ...string) (string, error) {
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(c, "docker", args...).CombinedOutput()
+		out, err := dockerCmd(c, args...)
 		return strings.TrimSpace(string(out)), err
 	}
 	if out, err := run("compose", "version", "--short"); err == nil {
@@ -91,6 +91,14 @@ func ReadDocker(ctx context.Context) Docker {
 	d.Rootless = strings.Contains(sec, "name=rootless")
 	return d
 }
+
+// The docker command, replaced in tests.
+var (
+	lookDocker = func() (string, error) { return exec.LookPath("docker") }
+	dockerCmd  = func(ctx context.Context, args ...string) ([]byte, error) {
+		return exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	}
+)
 
 // ExistingParent is the folder itself, or the nearest parent that exists (setup may not have made it yet).
 func ExistingParent(p string) string {
