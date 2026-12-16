@@ -100,7 +100,9 @@ WantedBy=multi-user.target
 
 How it stays safe on the home network:
 
-- The agent answers only this machine and private (home) addresses, over HTTPS with its own certificate.
+- The agent answers only this machine, private (home) addresses and, when its machine is on a mesh VPN like Tailscale
+  itself, other addresses on that VPN (100.64.0.0/10), over HTTPS with its own certificate. So a machine can be
+  paired and reached by its Tailscale address (`hemb machine pair 100.x.y.z <code>`).
 - Pairing never sends the code. Each side proves it knows it with an HMAC bound to the agent's certificate, so a
   machine in the middle with another certificate can't pair as either side. Five wrong tries end the code.
 - HEMB then keeps the agent's certificate fingerprint in `machines.<host>.agent` and a random key beside the config
