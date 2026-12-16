@@ -28,7 +28,7 @@ func helloResponse(info, name string) []byte {
 		msg = append(msg, byte(n<<3|2), byte(len(s)))
 		msg = append(msg, s...)
 	}
-	msg = append(msg, 1<<3|0, 1) // api_version_major = 1 (a varint field, skipped)
+	msg = append(msg, 1<<3, 1) // field 1, wire type 0 (varint): api_version_major = 1, skipped
 	field(3, info)
 	field(4, name)
 	return append([]byte{0x00, byte(len(msg)), 0x02}, msg...)
