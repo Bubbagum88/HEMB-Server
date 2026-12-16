@@ -361,7 +361,7 @@ func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
 	}
 	if !installed { // never installed here, or removed already: nothing to do, which is what was asked
 		unlock()
-		send(installLine{Step: &Step{Component: req.ID, Label: "remove", Outcome: verbs.Outcome{Status: verbs.Done, Detail: "not installed on this machine (removed already)"}}})
+		send(installLine{Step: &Step{Component: req.ID, Label: "remove", Outcome: verbs.Outcome{Status: verbs.Done, Detail: NotInstalledHere}}})
 		send(installLine{Done: true})
 		return
 	}
