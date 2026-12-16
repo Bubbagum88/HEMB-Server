@@ -287,3 +287,42 @@ func (r *Runner) Folders(ctx context.Context, c catalog.Component, vars map[stri
 	}
 	return Outcome{Status: Done, Detail: "made " + strings.Join(made, ", ")}, made
 }
+
+// DataFolders are the folders under data_dir that hold a component's own data (its settings and databases, not the
+// shared media library), outermost only: what has to go with it when it moves to another machine.
+func DataFolders(c catalog.Component, vars map[string]string) ([]string, error) {
+	want, err := componentFolders(c, vars)
+	if err != nil {
+		return nil, err
+	}
+	data := filepath.Clean(vars["data_dir"])
+	if !filepath.IsAbs(data) || data == "/" {
+		return nil, nil
+	}
+	var all []string
+	for _, w := range want {
+		if strings.HasPrefix(w.path, data+string(filepath.Separator)) && !under(w.path, otherRoots(vars)) {
+			all = append(all, w.path)
+		}
+	}
+	sort.Strings(all)
+	var out []string
+	for _, p := range all {
+		if len(out) > 0 && (p == out[len(out)-1] || strings.HasPrefix(p, out[len(out)-1]+string(filepath.Separator))) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// otherRoots are the shared folders other than data_dir (a library inside data_dir is still the library).
+func otherRoots(vars map[string]string) []string {
+	var out []string
+	for _, k := range []string{"media_dir", "downloads_dir"} {
+		if v := vars[k]; v != "" && filepath.IsAbs(v) && filepath.Clean(v) != "/" && filepath.Clean(v) != filepath.Clean(vars["data_dir"]) {
+			out = append(out, filepath.Clean(v))
+		}
+	}
+	return out
+}

@@ -177,6 +177,20 @@ there, so give the apps the same `puid`/`pgid` as the NAS's owner (HEMB warns wh
 
 `hemb share remove` takes a share out of the config; the mount unit stays until you remove it (the command says how).
 
+## Moving an app to another machine
+
+```bash
+sudo hemb move jellyfin --to r730.lan     # or --to local for the machine HEMB runs on; --dry-run shows the steps
+```
+
+The new machine must be paired. HEMB takes the app down where it runs now (its remove steps and
+`docker compose down`, through that machine's agent when it isn't this one), keeping its data there, and the config
+then says it runs on the new machine. Its data folders (the ones under `data_dir` that are its own; the media
+library stays where it is) are listed with where they go, using each machine's own `data_dir`. For now HEMB prints the
+`rsync` commands to run on the new machine; after copying, `hemb apply` installs it there and points every link at
+the new address. Until then the old machine still has everything: `hemb move <id> --to <old machine>` puts it back.
+If the old machine doesn't answer, nothing changes.
+
 ## Not yet (roadmap M3)
 
 - The power-cut checks (start at boot, mounts before Docker) for apps on another machine.

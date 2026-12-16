@@ -125,34 +125,8 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 	// Its containers and network. Only for an app HEMB installed here: a connected one (native, another stack) is
 	// never stopped, only dropped from the config.
 	installedHere := (inst != nil && inst.Install && inst.Local() && inst.Stack == "") || (inst == nil && ledger)
-	// What it put outside its containers (its module's remove steps), while it's still there to read from.
-	if installedHere {
-		for _, n := range before.Nodes {
-			if n.Component.ID != id {
-				continue
-			}
-			vars := before.Vars(n, nil, nil)
-			for i, s := range n.Component.Remove {
-				if !s.Applies(vars) {
-					continue
-				}
-				o := r.Run(ctx, n.Component, s, vars)
-				emit(StepResult{id, fmt.Sprintf("remove step %d (%s)", i+1, s.Verb), o})
-			}
-		}
-	}
-	if installedHere || (inst == nil && leftoverStackDir(before.Cfg, id)) {
-		args := []string{"compose", "-p", "hemb-" + id, "down"}
-		if r.DryRun {
-			emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Planned, Detail: "docker " + strings.Join(args, " ") + " (its data, secrets and compose folder stay)"}})
-		} else {
-			o, err := r.Exec(ctx, "docker", args...)
-			if err != nil {
-				emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Failed, Detail: "docker compose down: " + lastLine(string(o))}})
-				return out, fmt.Errorf("couldn't take %s's containers down; nothing else was changed", id)
-			}
-			emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Done, Detail: "containers and network removed (docker compose -p hemb-" + id + " down)"}})
-		}
+	if err := takeDownHere(ctx, before, r, id, installedHere, installedHere || (inst == nil && leftoverStackDir(before.Cfg, id)), emit); err != nil {
+		return out, err
 	}
 
 	kept := keptList(before.Cfg, id)
@@ -293,4 +267,40 @@ func LeftoverStacks(cfg config.Config, projects []stacks.Project) []LeftoverStac
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// takeDownHere runs an app's remove steps (what it put outside its containers, while it's still there to read from)
+// when steps is set, then takes its containers and network down on this machine when down is set. Its data,
+// secrets and compose folder stay.
+func takeDownHere(ctx context.Context, before *engine.Plan, r *verbs.Runner, id string, steps, down bool, emit func(StepResult)) error {
+	if steps {
+		for _, n := range before.Nodes {
+			if n.Component.ID != id {
+				continue
+			}
+			vars := before.Vars(n, nil, nil)
+			for i, s := range n.Component.Remove {
+				if !s.Applies(vars) {
+					continue
+				}
+				o := r.Run(ctx, n.Component, s, vars)
+				emit(StepResult{id, fmt.Sprintf("remove step %d (%s)", i+1, s.Verb), o})
+			}
+		}
+	}
+	if !down {
+		return nil
+	}
+	args := []string{"compose", "-p", "hemb-" + id, "down"}
+	if r.DryRun {
+		emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Planned, Detail: "docker " + strings.Join(args, " ") + " (its data, secrets and compose folder stay)"}})
+		return nil
+	}
+	o, err := r.Exec(ctx, "docker", args...)
+	if err != nil {
+		emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Failed, Detail: "docker compose down: " + lastLine(string(o))}})
+		return fmt.Errorf("couldn't take %s's containers down; nothing else was changed", id)
+	}
+	emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Done, Detail: "containers and network removed (docker compose -p hemb-" + id + " down)"}})
+	return nil
 }
