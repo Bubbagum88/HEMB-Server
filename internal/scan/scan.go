@@ -122,17 +122,31 @@ func Networks() (nets []netip.Prefix, own map[string]bool) {
 	return nets, own
 }
 
-// Hosts lists the addresses in a network (at most a /22, so a typo can't start a sweep of millions).
+// Hosts lists the addresses in a network (at most a /22, so a typo can't start a sweep of millions). Only home
+// networks are accepted: private ranges, and the 100.64.0.0/10 range Tailscale and other VPNs hand out. A public
+// network (a typo like 19.168.1.0/24) would mean knocking on strangers' machines.
 func Hosts(p netip.Prefix) ([]netip.Addr, error) {
 	p = p.Masked()
 	if !p.Addr().Is4() || p.Bits() < 22 {
 		return nil, fmt.Errorf("%s: give an IPv4 network of /22 or smaller (like 192.168.1.0/24)", p)
+	}
+	if !p.Addr().IsPrivate() && !cgnat.Contains(p.Addr()) {
+		return nil, fmt.Errorf("%s isn't a home network: give a private one (192.168.x.x, 10.x.x.x, 172.16-31.x.x) or a VPN one (100.64-127.x.x)", p)
 	}
 	var out []netip.Addr
 	for a := p.Addr().Next(); p.Contains(a.Next()); a = a.Next() { // skips the network and broadcast addresses
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// cgnat is the shared address range VPNs like Tailscale use for the machines on them.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// dial opens the sweep's and the knocks' connections; tests replace it to see every address a scan touches.
+var dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, network, addr)
 }
 
 type target struct {
@@ -238,8 +252,9 @@ func sweep(ctx context.Context, hosts []string, ports []int, progress func(done,
 		go func(t target) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			d := net.Dialer{Timeout: 600 * time.Millisecond}
-			c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(t.host, strconv.Itoa(t.port)))
+			dctx, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
+			c, err := dial(dctx, "tcp", net.JoinHostPort(t.host, strconv.Itoa(t.port)))
+			cancel()
 			mu.Lock()
 			defer mu.Unlock()
 			if err == nil {
