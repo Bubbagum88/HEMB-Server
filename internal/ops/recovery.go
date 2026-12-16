@@ -714,6 +714,7 @@ func machinesDown(cfg config.Config, nodes []NodeStatus) []MachineDown {
 	type tally struct {
 		checked, down int
 		apps          []string
+		agentUp       bool // its agent told us about its containers: the machine is on, its apps are the problem
 	}
 	by := map[string]*tally{}
 	var hosts []string
@@ -729,6 +730,7 @@ func machinesDown(cfg config.Config, nodes []NodeStatus) []MachineDown {
 		}
 		t.checked++
 		t.apps = append(t.apps, n.Name)
+		t.agentUp = t.agentUp || n.Docker != nil
 		if !n.Result.OK {
 			t.down++
 		}
@@ -737,7 +739,7 @@ func machinesDown(cfg config.Config, nodes []NodeStatus) []MachineDown {
 	var out []MachineDown
 	for _, h := range hosts {
 		t := by[h]
-		if t.down < t.checked {
+		if t.down < t.checked || t.agentUp {
 			continue
 		}
 		m := cfg.Machines[h]

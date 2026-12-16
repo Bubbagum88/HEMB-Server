@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/stacks"
 )
 
 // Client talks to one paired agent.
@@ -205,6 +206,21 @@ func (c *Client) Remove(ctx context.Context, req RemoveRequest, progress func(St
 	defer resp.Body.Close()
 	_, err = readSteps(resp.Body, "removal", progress)
 	return err
+}
+
+// Stacks asks the agent for the Compose projects HEMB made on its machine, with Docker's record of each container.
+func (c *Client) Stacks(ctx context.Context) ([]stacks.Project, error) {
+	resp, err := c.do(ctx, http.MethodGet, "/v1/stacks", nil)
+	if err != nil {
+		var nf notFound
+		if errors.As(err, &nf) {
+			return nil, ErrOldAgent
+		}
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var out []stacks.Project
+	return out, json.NewDecoder(resp.Body).Decode(&out)
 }
 
 // readSteps reads a streamed answer (newline-delimited JSON): the steps as they finish, then the end.
