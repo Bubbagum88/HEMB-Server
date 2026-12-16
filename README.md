@@ -48,7 +48,8 @@ hemb machine       what this machine is: CPU, Docker (rootful or rootless), grap
 hemb machine list  every machine apps run on, what HEMB knows about it and its apps; hemb machine set <host>
                    key=value tells HEMB what another machine is (docs/machines.md)
 sudo hemb agent    on another Linux machine: lets this HEMB install there after hemb machine pair <host> <code>;
-                   then hemb add <id> --on <host> and hemb apply (docs/machines.md)
+                   then hemb add <id> --on <host> and hemb apply; hemb machine update sends it this HEMB's build
+                   after an update, so both run the same version (docs/machines.md)
 hemb share add     mount a NAS folder for the apps (NFS or SMB, read-only if you like); apply writes a systemd
                    mount unit and has Docker wait for it at boot (docs/machines.md); --proxmox: Proxmox mounts it
                    on every node and passes it into HEMB's guests (docs/proxmox.md, "Shares")

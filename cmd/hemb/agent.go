@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -90,9 +91,28 @@ func cmdAgent(path string, args []string) error {
 		fmt.Printf("Pairing code: %s (works once, for %d minutes; sudo hemb agent code makes a new one)\n", code, int(agent.CodeTTL.Minutes()))
 		fmt.Printf("On the machine that runs HEMB: hemb machine pair %s %s\n", hostHint(), code)
 	}
+	exe, err := os.Executable() // read now: after an update swaps the file, the running one has no name of its own
+	if err != nil {
+		return err
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	s.Executable = exe
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return s.ListenAndServe(ctx, *listen)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var updated atomic.Bool
+	s.Restart = func() { updated.Store(true); cancel() }
+	if err := s.ListenAndServe(ctx, *listen); err != nil {
+		return err
+	}
+	if updated.Load() {
+		fmt.Println("updated: starting again as the new build")
+		return reexec(exe)
+	}
+	return nil
 }
 
 // hostHint is an address of this machine to type on the other one: a private IPv4 address on a real network

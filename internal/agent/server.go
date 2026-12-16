@@ -44,6 +44,13 @@ type Server struct {
 	// LockPath is the change lock shared with this machine's own hemb commands (changelock.For); empty: one in
 	// the agent's state folder.
 	LockPath string
+	// Executable is the agent's own program, replaced by an update (empty: os.Executable).
+	Executable string
+	// Restart is called once an update has swapped in a new build and answered: the agent then stops serving and
+	// starts again as the new build. Nil: the new build runs from the next start.
+	Restart func()
+	// RunVersion runs a build's `version` command, to check an update runs here (nil: runs it).
+	RunVersion func(ctx context.Context, exe string) (string, error)
 
 	mu      sync.Mutex
 	tries   int
@@ -92,12 +99,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
 	mux.HandleFunc("/v1/smb", s.authed(s.smb))
 	mux.HandleFunc("/v1/smb/share", s.authed(s.changing("sharing a folder", s.smbShare)))
+	mux.HandleFunc("/v1/update", s.authed(s.update))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.AllowRemote && !homeClient(r) {
 			http.Error(w, "hemb agent answers only the home network", http.StatusForbidden)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+		limit := int64(8 << 20)
+		if r.URL.Path == "/v1/update" {
+			limit = MaxBuild + 1 // a whole HEMB build; update checks the size itself
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -210,7 +222,7 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Version != s.Version && req.Version != "dev" && s.Version != "dev" {
-		http.Error(w, fmt.Sprintf("this machine runs HEMB %s and the one asking runs %s: update both to the same version", s.Version, req.Version), http.StatusConflict)
+		http.Error(w, fmt.Sprintf("this machine runs HEMB %s and the one asking runs %s: installs need the same version on both (on the HEMB machine: hemb machine update)", s.Version, req.Version), http.StatusConflict)
 		return
 	}
 	if !s.install.TryLock() {
