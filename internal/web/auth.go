@@ -5,15 +5,14 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/homenet"
 )
 
 // The page can change the machine (the setup wizard installs software), so it is locked two ways:
@@ -54,19 +53,8 @@ func LoadOrCreateKey(path string) (string, error) {
 	return k, nil
 }
 
-// homeClient reports whether the request comes from this machine or a private network.
-func homeClient(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	a, err := netip.ParseAddr(host)
-	if err != nil {
-		return false
-	}
-	a = a.Unmap()
-	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast()
-}
+// homeClient: the request comes from this machine, a private network, or a VPN this machine is on (Tailscale).
+func homeClient(r *http.Request) bool { return homenet.ClientAt(r.RemoteAddr) }
 
 func (s *Server) keyOK(r *http.Request) bool {
 	if s.Key == "" {
