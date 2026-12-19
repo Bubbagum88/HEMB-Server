@@ -16,7 +16,8 @@ import (
 // Moving an app to another machine (hemb move <id> --to <host>): it is taken down where it runs now (its remove
 // steps, then docker compose down, through that machine's agent when it isn't this one), keeping its data there;
 // the config then says it runs on the new machine; its data folders are copied across (CopyData); and apply
-// installs it there and points every link at the new address. Until apply runs, the old machine still holds
+// installs it there and points every link at the new address. A copy that is cut off is picked up again by the
+// same command (copydata.go). Until apply runs, the old machine still holds
 // everything, so moving it back is the same command with the old machine as --to.
 
 // Where is a machine as a move names it: "" for this machine, otherwise a paired machine's host.
@@ -34,8 +35,8 @@ type DataMove struct {
 	To   string `json:"to"`
 }
 
-// CopyData copies an app's data folders from one machine to another, machine to machine. Nil: HEMB doesn't copy
-// them, and says how to. The hemb command sets it once copying is built.
+// CopyData copies an app's data folders from one machine to another, machine to machine. The hemb command sets it
+// to CopyByAgents; nil: HEMB doesn't copy them, and says how to (rsync).
 var CopyData func(ctx context.Context, cfg config.Config, id, from, to string, folders []DataMove, emit func(StepResult)) error
 
 // MovePlan is what a move will do.
@@ -46,6 +47,8 @@ type MovePlan struct {
 	Folders  []DataMove `json:"folders"`
 	FromName string     `json:"from_name"`
 	ToName   string     `json:"to_name"`
+	// Resume: the app was moved already and only its data copy is left (it was cut off): Move copies, then done.
+	Resume bool `json:"resume,omitempty"`
 }
 
 // PlanMove checks a move can happen and works out the data folders on each side.
@@ -86,6 +89,10 @@ func PlanMove(cfg config.Config, cat *catalog.Catalog, id, to string) (MovePlan,
 		to = key
 	}
 	if strings.EqualFold(mp.From, to) {
+		if pm, ok := PendingMove(cfg, id); ok && strings.EqualFold(pm.To, to) {
+			pm.Resume = true
+			return pm, nil
+		}
 		return mp, fmt.Errorf("%s already runs on %s", id, placeLabel(cfg, to))
 	}
 	mp.To = to
@@ -142,6 +149,12 @@ func Move(ctx context.Context, cfg config.Config, cat *catalog.Catalog, r *verbs
 		}
 	}
 	id := mp.ID
+	if r.DryRun && mp.Resume {
+		for _, f := range mp.Folders {
+			emit(StepResult{id, "data", verbs.Outcome{Status: verbs.Planned, Detail: fmt.Sprintf("finish copying %s on %s to %s on %s", f.From, mp.FromName, f.To, mp.ToName)}})
+		}
+		return out, false, nil
+	}
 	if r.DryRun {
 		emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Planned, Detail: "take it down on " + mp.FromName + " (docker compose down; its data stays there)"}})
 		for _, f := range mp.Folders {
@@ -149,6 +162,11 @@ func Move(ctx context.Context, cfg config.Config, cat *catalog.Catalog, r *verbs
 		}
 		emit(StepResult{id, "config", verbs.Outcome{Status: verbs.Planned, Detail: "it runs on " + mp.ToName + " from now on; hemb apply installs it there and points its links at it"}})
 		return out, false, nil
+	}
+
+	if mp.Resume {
+		done, err = copyData(ctx, cfg, mp, emit)
+		return out, done, err
 	}
 
 	// 1. Down where it runs, data kept. A machine that doesn't answer stops the move here: nothing has changed.
@@ -188,20 +206,35 @@ func Move(ctx context.Context, cfg config.Config, cat *catalog.Catalog, r *verbs
 		return out, false, fmt.Errorf("%s is down on %s with its data, but the config couldn't be saved: %w (hemb apply starts it there again)", id, mp.FromName, err)
 	}
 	emit(StepResult{id, "config", verbs.Outcome{Status: verbs.Done, Detail: "it runs on " + mp.ToName + " from now on"}})
+	dropMove(cfg, id) // moved back before an earlier copy finished: that copy isn't wanted any more
 
 	// 3. Its data, machine to machine.
+	done, err = copyData(ctx, cfg, mp, emit)
+	return out, done, err
+}
+
+// copyData copies the moved app's data (CopyData), with a note kept until it is done so apply waits for it and the
+// same move command can pick it up again.
+func copyData(ctx context.Context, cfg config.Config, mp MovePlan, emit func(StepResult)) (bool, error) {
+	id := mp.ID
 	if len(mp.Folders) == 0 {
-		return out, true, nil
+		return true, nil
 	}
-	if CopyData != nil {
-		if err := CopyData(ctx, cfg, id, mp.From, mp.To, mp.Folders, emit); err != nil {
-			return out, false, fmt.Errorf("copying %s's data: %w (it is still all on %s; run the move again, or move it back with hemb move %s --to %s)", id, err, mp.FromName, id, orLocal(mp.From))
-		}
-		return out, true, nil
+	if CopyData == nil {
+		emit(StepResult{id, "data", verbs.Outcome{Status: verbs.Manual, Detail: "copy its data before it starts there",
+			Text: copyInstructions(cfg, mp)}})
+		return false, nil
 	}
-	emit(StepResult{id, "data", verbs.Outcome{Status: verbs.Manual, Detail: "copy its data before it starts there",
-		Text: copyInstructions(cfg, mp)}})
-	return out, false, nil
+	mp.Resume = false
+	if err := saveMove(cfg, mp); err != nil {
+		return false, fmt.Errorf("%s is down on %s with its data, but the note for its copy couldn't be saved: %w", id, mp.FromName, err)
+	}
+	if err := CopyData(ctx, cfg, id, mp.From, mp.To, mp.Folders, emit); err != nil {
+		emit(StepResult{id, "data", verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
+		return false, fmt.Errorf("copying %s's data: %w (it is still all on %s; run the same move again to finish it, or move it back with hemb move %s --to %s)", id, err, mp.FromName, id, orLocal(mp.From))
+	}
+	dropMove(cfg, id)
+	return true, nil
 }
 
 func orLocal(host string) string {

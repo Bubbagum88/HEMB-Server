@@ -64,7 +64,8 @@ type Server struct {
 
 	mu      sync.Mutex
 	tries   int
-	install sync.Mutex // one install at a time
+	install sync.Mutex       // one install at a time
+	offers  map[string]offer // tickets for fetching data folders (data.go), by their SHA-256
 	now     func() time.Time
 }
 
@@ -112,16 +113,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/smb", s.authed(s.smb))
 	mux.HandleFunc("/v1/smb/share", s.authed(s.changing("sharing a folder", s.smbShare)))
 	mux.HandleFunc("/v1/update", s.authed(s.update))
+	mux.HandleFunc("/v1/data/offer", s.authed(s.offerData))
+	mux.HandleFunc("/v1/data/fetch", s.fetchData) // its own one-time ticket instead of a controller's key
+	mux.HandleFunc("/v1/data/receive", s.authed(s.receiveData))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.AllowRemote && !homeClient(r) {
 			http.Error(w, "hemb agent answers only the home network", http.StatusForbidden)
 			return
 		}
-		limit := int64(8 << 20)
-		if r.URL.Path == "/v1/update" {
-			limit = MaxBuild + 1 // a whole HEMB build; update checks the size itself
+		switch r.URL.Path {
+		case "/v1/update":
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBuild+1) // a whole HEMB build; update checks the size itself
+		case "/v1/data/receive":
+			// an app's data, as big as it is: only a paired controller gets here, and the copy is checked
+		default:
+			r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)
 	})
 }
