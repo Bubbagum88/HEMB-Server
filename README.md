@@ -82,7 +82,8 @@ container, building from source before a release exists, starting at boot, updat
 
 `hemb serve` opens on a **setup wizard** the first time (what the machine is, a starting point, apps with their
 memory cost, folders, backups, Home Assistant, passwords, review), then installs what you chose with the same steps
-as `sudo hemb apply` and shows each one as it runs. Nothing changes on the machine until you press Install. After
+as `sudo hemb apply` and shows each one as it runs. Nothing changes on the machine until you press Install, and
+the answers are kept as you go (never passwords), so a reload or a closed tab picks up on the same step. After
 that the page is the **dashboard**: backups, apps, storage, the machine, steps that need you, the connections between
 apps, and an Install button for anything else in the catalog. "Change setup" opens a summary of your answers:
 edit just the one you want (or open a step directly, like `/setup#backups`), then **Apply changes**; every other step
