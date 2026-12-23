@@ -5,6 +5,7 @@ package sysinfo
 import (
 	"bufio"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -26,14 +27,29 @@ type Info struct {
 	Probed   bool // read from a real machine (false: a zero Info, as in tests and "hemb options")
 }
 
+// Read reads this machine.
 func Read() Info {
-	i := Info{Arch: runtime.GOARCH, Flags: map[string]bool{}, Probed: true}
+	i := readFrom("/")
 	i.Hostname, _ = os.Hostname()
-	i.OS = osRelease("PRETTY_NAME")
-	if b, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+	if runtime.GOOS == "linux" {
+		i.Graphics = readGraphics("/")
+		i.Graphics.NVIDIAToolkit = nvidiaToolkit()
+	} else {
+		i.Graphics.RenderGID = -1
+	}
+	return i
+}
+
+// readFrom reads the processor, memory, OS and power supply from the files under root ("/" for this machine;
+// tests pass a fake tree copied from real machines).
+func readFrom(root string) Info {
+	at := func(p string) string { return filepath.Join(root, p) }
+	i := Info{Arch: runtime.GOARCH, Flags: map[string]bool{}, Probed: true}
+	i.OS = osReleaseAt(at("/etc/os-release"), "PRETTY_NAME")
+	if b, err := os.ReadFile(at("/proc/sys/kernel/osrelease")); err == nil {
 		i.Kernel = strings.TrimSpace(string(b))
 	}
-	if f, err := os.Open("/proc/cpuinfo"); err == nil {
+	if f, err := os.Open(at("/proc/cpuinfo")); err == nil {
 		s := bufio.NewScanner(f)
 		s.Buffer(make([]byte, 64*1024), 1024*1024)
 		for s.Scan() {
@@ -59,23 +75,17 @@ func Read() Info {
 		}
 		f.Close()
 	}
-	mem := MemInfo()
+	mem := memInfoAt(at("/proc/meminfo"))
 	i.RAMMB, i.SwapMB = mem["MemTotal"]/1024, mem["SwapTotal"]/1024
-	if entries, err := os.ReadDir("/sys/class/power_supply"); err == nil {
+	if entries, err := os.ReadDir(at("/sys/class/power_supply")); err == nil {
 		for _, e := range entries {
 			if strings.HasPrefix(e.Name(), "BAT") {
 				i.Laptop = true
 			}
 		}
 	}
-	_, err := os.Stat("/usr/bin/apt-get")
+	_, err := os.Stat(at("/usr/bin/apt-get"))
 	i.Debian = err == nil
-	if runtime.GOOS == "linux" {
-		i.Graphics = readGraphics("/")
-		i.Graphics.NVIDIAToolkit = nvidiaToolkit()
-	} else {
-		i.Graphics.RenderGID = -1
-	}
 	return i
 }
 
@@ -89,9 +99,11 @@ func (i Info) X86V2() bool {
 }
 
 // MemInfo returns /proc/meminfo values in kB.
-func MemInfo() map[string]int {
+func MemInfo() map[string]int { return memInfoAt("/proc/meminfo") }
+
+func memInfoAt(path string) map[string]int {
 	out := map[string]int{}
-	f, err := os.Open("/proc/meminfo")
+	f, err := os.Open(path)
 	if err != nil {
 		return out
 	}
@@ -111,8 +123,8 @@ func MemInfo() map[string]int {
 	return out
 }
 
-func osRelease(key string) string {
-	b, err := os.ReadFile("/etc/os-release")
+func osReleaseAt(path, key string) string {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return runtime.GOOS
 	}

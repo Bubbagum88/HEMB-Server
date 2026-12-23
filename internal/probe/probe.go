@@ -307,7 +307,17 @@ func haEntry(ctx context.Context, t Target) Result {
 		}
 	}
 	if len(entries) > 0 {
-		return Result{Detail: fmt.Sprintf("Home Assistant has the %s integration, but it isn't working (%s)", t.Domain, entries[0].State)}
+		broken, mine := entries[0], false // the one for this host when there is one, so its own state is reported
+		for _, e := range entries {
+			if t.Host != "" && strings.Contains(strings.ToLower(e.Title), strings.ToLower(t.Host)) {
+				broken, mine = e, true
+				break
+			}
+		}
+		if !mine && broken.State == "loaded" {
+			return Result{Detail: fmt.Sprintf("Home Assistant has the %s integration, but not for %s yet", t.Domain, t.Host)}
+		}
+		return Result{Detail: fmt.Sprintf("Home Assistant has the %s integration, but it isn't working (%s)", t.Domain, broken.State)}
 	}
 	return Result{Detail: fmt.Sprintf("Home Assistant doesn't have the %s integration yet", t.Domain)}
 }
