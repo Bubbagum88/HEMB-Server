@@ -211,6 +211,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
 	mux.HandleFunc("/api/help", s.handleHelp)
+	mux.HandleFunc("/api/hemb/update", s.handleHEMBUpdate) // GET: can HEMB update itself here, and how the update goes; POST: start it
 	mux.HandleFunc("/api/logins", s.handleLogins)
 	mux.HandleFunc("/api/logins/reveal", post(s.handleLoginReveal))
 	mux.HandleFunc("/api/logins/change", post(s.handleLoginChange))
