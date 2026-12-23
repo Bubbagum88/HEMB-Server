@@ -62,8 +62,9 @@ func TestDockerHealth(t *testing.T) {
 		}},
 		{Name: "media", Services: []stacks.Service{{Name: "jellyfin", State: "exited", Docker: run}}}, // someone else's
 	}
-	nodes := []NodeStatus{{ID: "radicale", Install: true}, {ID: "sonarr", Install: true}, {ID: "navidrome", Install: true},
-		{ID: "jellyfin", Install: true}, {ID: "home-assistant"}}
+	nodes := []NodeStatus{{ID: "radicale", Install: true, Local: true}, {ID: "sonarr", Install: true, Local: true},
+		{ID: "navidrome", Install: true, Local: true}, {ID: "jellyfin", Install: true, Local: true}, {ID: "home-assistant"},
+		{ID: "immich", Install: true, Host: "nas.lan"}} // on another machine: its agent is asked, not this Docker
 	h := dockerHealth(cfg, nodes, projects)
 	if r := h["radicale"]; r == nil || !r.OK || r.Detail != "running" || len(r.Containers) != 2 {
 		t.Errorf("radicale with its finished login helper should be well: %+v", r)
@@ -76,6 +77,9 @@ func TestDockerHealth(t *testing.T) {
 	}
 	if _, ok := h["jellyfin"]; ok {
 		t.Error("jellyfin was never applied (no ledger) and its only stack isn't HEMB's: nothing to say")
+	}
+	if _, ok := h["immich"]; ok {
+		t.Error("immich is on another machine: this machine's Docker says nothing about it")
 	}
 	if _, ok := h["home-assistant"]; ok {
 		t.Error("home-assistant isn't installed by HEMB here")

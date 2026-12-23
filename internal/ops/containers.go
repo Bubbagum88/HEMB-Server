@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
@@ -53,7 +55,7 @@ func dockerHealth(cfg config.Config, nodes []NodeStatus, projects []stacks.Proje
 	}
 	out := map[string]*DockerHealth{}
 	for _, n := range nodes {
-		if !n.Install {
+		if !n.Install || !n.Local { // on another machine: remoteDockerHealth asks its agent
 			continue
 		}
 		p, ok := byProject["hemb-"+n.ID]
@@ -67,6 +69,70 @@ func dockerHealth(cfg config.Config, nodes []NodeStatus, projects []stacks.Proje
 		}
 		out[n.ID] = judgeApp(p)
 	}
+	return out
+}
+
+// agentStacks reaches a paired machine's agent for its Compose projects (tests replace it).
+var agentStacks = func(cfg config.Config, host string) (interface {
+	Stacks(ctx context.Context) ([]stacks.Project, error)
+}, error) {
+	return agent.For(cfg, host)
+}
+
+// remoteDockerHealth asks the agent of each machine HEMB installed apps on for Docker's record of their containers,
+// and judges them as on this machine. A machine that doesn't answer, an agent older than this question, or Docker
+// down there gives nothing: the app's own check and the power-cut checks already say the machine is off.
+func remoteDockerHealth(ctx context.Context, cfg config.Config, nodes []NodeStatus) map[string]*DockerHealth {
+	hosts := map[string][]string{} // host -> app ids installed there
+	for _, n := range nodes {
+		if n.Install && !n.Local && n.Host != "" {
+			hosts[strings.ToLower(n.Host)] = append(hosts[strings.ToLower(n.Host)], n.ID)
+		}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	out := map[string]*DockerHealth{}
+	for host, ids := range hosts {
+		wg.Add(1)
+		go func(host string, ids []string) {
+			defer wg.Done()
+			c, err := agentStacks(cfg, host)
+			if err != nil {
+				return
+			}
+			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			projects, err := c.Stacks(cctx)
+			if err != nil {
+				return
+			}
+			m, _ := cfg.MachineFor(host)
+			byProject := map[string]stacks.Project{}
+			for _, p := range projects {
+				byProject[p.Name] = p
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, id := range ids {
+				p, ok := byProject["hemb-"+id]
+				if !ok || len(p.Services) == 0 {
+					continue // not installed there yet, or taken down: the app's own check says it doesn't answer
+				}
+				h := judgeApp(p)
+				where := "on " + m.Label(host)
+				if h.Fix != "" {
+					h.Fix = where + ": " + h.Fix
+				}
+				for i := range h.Containers {
+					if h.Containers[i].Fix != "" {
+						h.Containers[i].Fix = where + ": " + h.Containers[i].Fix
+					}
+				}
+				out[id] = h
+			}
+		}(host, ids)
+	}
+	wg.Wait()
 	return out
 }
 

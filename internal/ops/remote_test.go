@@ -6,12 +6,15 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -260,5 +263,60 @@ func TestRemoveThroughTheAgentWhenItFails(t *testing.T) {
 				t.Error("a failed removal there leaves it in this home")
 			}
 		})
+	}
+}
+
+type fakeStacks struct {
+	projects []stacks.Project
+	err      error
+}
+
+func (f fakeStacks) Stacks(context.Context) ([]stacks.Project, error) { return f.projects, f.err }
+
+func TestRemoteDockerHealth(t *testing.T) {
+	cfg := pairedHome(t)
+	cfg.Components = append(cfg.Components, config.Instance{ID: "sonarr", Host: "nas.lan", Install: true},
+		config.Instance{ID: "navidrome", Host: "pi.lan", Install: true}, config.Instance{ID: "radicale", Host: "nas.lan", Install: true})
+	cfg.Machines["pi.lan"] = config.Machine{Agent: &config.AgentLink{Port: 8781, Fingerprint: "sha256:cd"}}
+	crash := stacks.DockerState{RestartPolicy: "unless-stopped", Restarting: true, Restarts: 12, ExitCode: 1}
+	agents := map[string]fakeStacks{
+		"nas.lan": {projects: []stacks.Project{
+			{Name: "hemb-immich", HEMB: true, Services: []stacks.Service{{Name: "immich-server", State: "running",
+				Docker: stacks.DockerState{RestartPolicy: "unless-stopped", StartedAt: time.Now().Add(-time.Hour)}}}},
+			{Name: "hemb-sonarr", HEMB: true, Services: []stacks.Service{{Name: "sonarr", State: "restarting", Docker: crash}}},
+		}},
+		"pi.lan": {err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: no route to host")}}, // off
+	}
+	var asked []string
+	var mu sync.Mutex
+	old := agentStacks
+	t.Cleanup(func() { agentStacks = old })
+	agentStacks = func(_ config.Config, host string) (interface {
+		Stacks(context.Context) ([]stacks.Project, error)
+	}, error) {
+		mu.Lock()
+		asked = append(asked, host)
+		mu.Unlock()
+		return agents[host], nil
+	}
+	nodes := []NodeStatus{
+		{ID: "immich", Install: true, Host: "nas.lan"}, {ID: "sonarr", Install: true, Host: "nas.lan"},
+		{ID: "radicale", Install: true, Host: "nas.lan"}, {ID: "navidrome", Install: true, Host: "pi.lan"},
+		{ID: "jellyfin", Install: true, Local: true}, {ID: "home-assistant", Host: "192.168.1.60"},
+	}
+	h := remoteDockerHealth(context.Background(), cfg, nodes)
+	if len(asked) != 2 {
+		t.Errorf("each machine is asked once: %v", asked)
+	}
+	if r := h["immich"]; r == nil || !r.OK || r.Detail != "running" {
+		t.Errorf("immich: %+v", r)
+	}
+	if s := h["sonarr"]; s == nil || s.OK || !strings.Contains(s.Detail, "keeps crashing") || !strings.HasPrefix(s.Fix, "on NAS (nas.lan): ") {
+		t.Errorf("sonarr crash-loops on the NAS, and the fix says where: %+v", s)
+	}
+	for _, id := range []string{"radicale", "navidrome", "jellyfin", "home-assistant"} {
+		if _, ok := h[id]; ok {
+			t.Errorf("%s: nothing to say (not installed there yet, machine off, on this machine, or not HEMB's)", id)
+		}
 	}
 }

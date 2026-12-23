@@ -24,6 +24,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
+	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -76,6 +77,7 @@ func cmdAgent(path string, args []string) error {
 				progress(agent.Step{Component: sr.Component, Label: sr.Label, Outcome: sr.Outcome})
 			})
 		},
+		ListStacks: func(ctx context.Context) ([]stacks.Project, error) { return stacks.List(ctx, nil) },
 		Remove: func(ctx context.Context, cfg config.Config, id string, dry bool, progress func(agent.Step)) error {
 			sys := sysinfo.Read()
 			before := engine.Build(cfg, cat, sys)

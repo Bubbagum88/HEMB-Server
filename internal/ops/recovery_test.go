@@ -285,6 +285,11 @@ func TestMachinesDown(t *testing.T) {
 	if got := machinesDown(cfg, nodes); !strings.Contains(got[0].Fix, "switched on") {
 		t.Errorf("no note: %+v", got)
 	}
+	// its agent answered about its containers (all crashing): the machine is on, its apps are the problem
+	nodes[0].Docker = &DockerHealth{Detail: "keeps crashing"}
+	if got := machinesDown(cfg, nodes); len(got) != 0 {
+		t.Errorf("a machine whose agent answers isn't off: %+v", got)
+	}
 }
 
 func TestNoteBoot(t *testing.T) {
