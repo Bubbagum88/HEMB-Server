@@ -48,7 +48,10 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 	dockerWait, dockerOK := dockerGate(ctx, p, r) // asked once, not once per app
 	down := map[string]string{}                   // paired machines found off in this apply
 	for _, n := range p.Nodes {
+		mv, moving := PendingMove(p.Cfg, n.Component.ID)
 		switch {
+		case n.Instance.Install && moving: // moved, its data not copied yet: it would start empty (copydata.go)
+			emit(StepResult{n.Component.ID, "install", waitsForCopy(mv)})
 		case n.Instance.InstallsHere() && !sharesOK:
 			emit(StepResult{n.Component.ID, "install", sharesWait})
 		case n.Instance.InstallsHere() && !dockerOK && usesDocker(n.Component):

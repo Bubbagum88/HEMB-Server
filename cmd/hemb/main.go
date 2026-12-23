@@ -61,6 +61,7 @@ func main() {
 	web.LastApplyFile = filepath.Join(state, "last-apply.json")
 	verbs.SentFile = filepath.Join(state, "secrets-sent.json") // fingerprints of passwords HEMB gave programs (verbs/sent.go)
 	ops.Version = version
+	ops.CopyData = ops.CopyByAgents // hemb move copies the data machine to machine
 	if len(os.Args) < 2 {
 		usage(os.Stdout)
 		return

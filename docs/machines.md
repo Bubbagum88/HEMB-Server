@@ -205,10 +205,22 @@ sudo hemb move jellyfin --to r730.lan     # or --to local for the machine HEMB r
 The new machine must be paired. HEMB takes the app down where it runs now (its remove steps and
 `docker compose down`, through that machine's agent when it isn't this one), keeping its data there, and the config
 then says it runs on the new machine. Its data folders (the ones under `data_dir` that are its own; the media
-library stays where it is) are listed with where they go, using each machine's own `data_dir`. For now HEMB prints the
-`rsync` commands to run on the new machine; after copying, `hemb apply` installs it there and points every link at
-the new address. Until then the old machine still has everything: `hemb move <id> --to <old machine>` puts it back.
-If the old machine doesn't answer, nothing changes.
+library stays where it is) are listed with where they go, using each machine's own `data_dir`. HEMB then copies
+them, and `hemb apply` installs the app there and points every link at the new address.
+
+How the data is copied: straight from the machine that has it to the one that gets it, never through a third. Between
+two paired machines, the old one's agent gives a one-time ticket (good for 15 minutes) and the new one's agent fetches
+the data from it, checking its certificate by the fingerprint pinned at pairing. When the machine HEMB runs on is one
+end, it sends or fetches the data itself. Owners, permissions, times, symbolic and hard links are kept. Every file's
+SHA-256 is checked on arrival, and the copy is written beside its place (`<folder>.hemb-copy`) and only renamed into
+place once all of it arrived and matched, so a copy cut off halfway never looks like the app's data. HEMB checks
+there is room first. A folder that already holds files where the data goes (an older copy, when an app moves back to
+a machine it ran on before) is never written over: it is renamed to `<folder>.before-move-<time>` and kept.
+
+If the copy is cut off (a machine went off, the network dropped), the app is down on the old machine with all its data,
+and `hemb apply` won't start it empty on the new one: it says to finish the move. Running the same `hemb move` again
+copies the data and installs it; `hemb move <id> --to <old machine>` puts it back instead. The old machine keeps its
+copy of the data after a move until you delete it. If the old machine doesn't answer at the start, nothing changes.
 
 ## Not yet (roadmap M3)
 
