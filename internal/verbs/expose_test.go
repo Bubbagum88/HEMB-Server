@@ -78,3 +78,45 @@ func TestHAExposeHides(t *testing.T) {
 		t.Fatalf("%+v exposed %v", o, f.Exposed)
 	}
 }
+
+// Jellyfin makes a media player for every session: the TV's app (can be told what to play, also while it's
+// closed) is shared; HEMB's and Home Assistant's own API sessions are kept away from the agent.
+func TestHAExposeFeatures(t *testing.T) {
+	f := hatest.Start(t, &hatest.HA{Entities: []map[string]any{
+		{"entity_id": "media_player.living_room_tv", "platform": "jellyfin", "config_entry_id": "e1", "disabled_by": ""},
+		{"entity_id": "media_player.hemb", "platform": "jellyfin", "config_entry_id": "e1", "disabled_by": ""},
+		{"entity_id": "sensor.hemb_media_active_clients", "platform": "jellyfin", "config_entry_id": "e1", "disabled_by": ""},
+	}, States: []map[string]any{
+		{"entity_id": "media_player.living_room_tv", "state": "unavailable", "attributes": map[string]any{"supported_features": 4194304 | 512 | 1}},
+		{"entity_id": "media_player.hemb", "state": "idle", "attributes": map[string]any{"supported_features": 0}},
+		{"entity_id": "sensor.hemb_media_active_clients", "state": "0", "attributes": map[string]any{}},
+	}, Exposed: map[string]map[string]bool{"media_player.hemb": {"conversation": true}}})
+	r := New(ha.New(f.URL, hatest.Token), t.TempDir(), false)
+	s := catalog.Step{Verb: "ha-expose", Domain: "jellyfin", Expose: []string{"media_player"}, Features: 512}
+	vars := map[string]string{"ha_url": f.URL}
+	ctx := context.Background()
+
+	o := r.Run(ctx, catalog.Component{ID: "jellyfin"}, s, vars)
+	f.Mu.Lock()
+	if o.Status != Done || o.Detail != "shared with Assist: media_player.living_room_tv; kept from Assist: media_player.hemb" ||
+		!f.Exposed["media_player.living_room_tv"]["conversation"] || f.Exposed["media_player.hemb"]["conversation"] ||
+		f.Exposed["sensor.hemb_media_active_clients"] != nil {
+		t.Fatalf("%+v exposed %v", o, f.Exposed)
+	}
+	f.Calls = nil
+	f.Mu.Unlock()
+
+	o = r.Run(ctx, catalog.Component{ID: "jellyfin"}, s, vars)
+	if o.Status != Done || !strings.HasPrefix(o.Detail, "already shared") || f.Changed() {
+		t.Fatalf("second run should change nothing: %+v", o)
+	}
+
+	// only API sessions so far: ask the person to open the app once
+	f.Mu.Lock()
+	f.Entities, f.States = f.Entities[1:], f.States[1:]
+	f.Mu.Unlock()
+	o = r.Run(ctx, catalog.Component{ID: "jellyfin"}, s, vars)
+	if o.Status != Manual || !strings.Contains(o.Text, "open the jellyfin app") {
+		t.Fatalf("no app yet: %+v", o)
+	}
+}

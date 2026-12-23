@@ -684,6 +684,30 @@ func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Out
 		}
 		ids = append(ids, got...)
 	}
+	if s.Features > 0 {
+		feats, err := ws.Features(ctx)
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		var keep, drop []string
+		for _, id := range ids {
+			if feats[id]&s.Features == s.Features {
+				keep = append(keep, id)
+			} else {
+				drop = append(drop, id)
+			}
+		}
+		ids = keep
+		gone, err := ws.EnsureHidden(ctx, ha.Assist, drop)
+		if err != nil {
+			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		hidden = append(hidden, gone...)
+	}
+	if len(ids) == 0 && s.Features > 0 {
+		return Outcome{Status: Manual, Detail: fmt.Sprintf("%s has no %s entities that can be controlled yet", s.Domain, kinds),
+			Text: fmt.Sprintf("Nothing to share yet: open the %s app on each TV or phone you want to control once, so Home Assistant makes its player, then run apply again.", s.Domain)}
+	}
 	if len(ids) == 0 {
 		return Outcome{Status: Manual, Detail: fmt.Sprintf("%s has no %s entities in Home Assistant yet", s.Domain, kinds),
 			Text: fmt.Sprintf("Nothing to share yet: %s hasn't made any %s entities. Add them in that program (for Music Assistant: its players), then run apply again.", s.Domain, kinds)}

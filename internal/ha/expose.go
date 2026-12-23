@@ -116,3 +116,22 @@ func (ws *WS) MatchingEntities(ctx context.Context, platform string, patterns []
 	sort.Strings(out)
 	return out, nil
 }
+
+// Features gives every entity's supported features (the supported_features attribute of its state), by entity
+// id. Home Assistant keeps writing it while an entity is unavailable, from the last time it was seen.
+func (ws *WS) Features(ctx context.Context) (map[string]int, error) {
+	var states []struct {
+		EntityID   string `json:"entity_id"`
+		Attributes struct {
+			SupportedFeatures int `json:"supported_features"`
+		} `json:"attributes"`
+	}
+	if err := ws.Call(ctx, "get_states", nil, &states); err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(states))
+	for _, st := range states {
+		out[st.EntityID] = st.Attributes.SupportedFeatures
+	}
+	return out, nil
+}

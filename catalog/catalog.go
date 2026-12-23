@@ -385,6 +385,12 @@ type Step struct {
 	When    string            `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp"); in a link, also "provider.id=radicale"
 	Once    bool              `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
 
+	// ha-expose: share only the entities whose supported features include all these bits, and keep the rest of
+	// those kinds away from Assist. Jellyfin makes a media player for every session, also for programs that only
+	// use its API (HEMB, Home Assistant itself); only apps that can be told what to play (PLAY_MEDIA, 512) are
+	// worth sharing. Home Assistant keeps the features while the app is closed, so a TV's player stays shared.
+	Features int `json:"features,omitempty"`
+
 	// api-ensure: make sure one named object exists in a program, through its own API (see APP_STANDARD.md).
 	On         string            `json:"on,omitempty"`         // whose API: consumer (default) or provider
 	Collection string            `json:"collection,omitempty"` // the list to look in, under the API's base (/downloadclient)
@@ -624,6 +630,9 @@ func (cat *Catalog) Validate() []error {
 		}
 		if (s.Verb == "ha-expose") != (len(s.Expose) > 0) || (s.Verb == "ha-expose" && s.Domain == "") {
 			bad(c, "%s: ha-expose needs a domain (the integration) and expose (entity domains); expose is only for ha-expose", where)
+		}
+		if s.Features < 0 || (s.Features > 0 && s.Verb != "ha-expose") {
+			bad(c, "%s: features is only for ha-expose, as supported-feature bits", where)
 		}
 		if s.Verb == "api-ensure" {
 			if !strings.HasPrefix(s.Collection, "/") || len(s.Match) == 0 {
