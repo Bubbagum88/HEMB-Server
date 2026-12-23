@@ -98,6 +98,22 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
+### Keeping the agents up to date
+
+An agent only installs for a HEMB of its own version. After updating HEMB here, send the same build to every paired
+machine:
+
+```bash
+hemb machine update                 # every paired machine; or name some: hemb machine update 192.168.1.30
+```
+
+Each agent checks the build before using it: it must arrive whole (SHA-256), be for its processor, and run there
+(`hemb version` must answer with the version it was sent for; a build made for a newer processor than a Core 2 or a
+`kvm64` guest fails here, so build those with `GOAMD64=v1`). Only then does it keep the build it runs as
+`hemb.old` beside it, swap the new one in with one rename, answer, and start again as the new build (same process,
+so its service stays as it is). A refused build changes nothing. Machines that already run this version are
+skipped (`--force` sends it anyway). An agent from before this command answers that it must be copied by hand once.
+
 How it stays safe on the home network:
 
 - The agent answers only this machine, private (home) addresses and, when its machine is on a mesh VPN like Tailscale
@@ -111,7 +127,7 @@ How it stays safe on the home network:
   again.
 - Pairing is root-level trust: a paired HEMB can install apps there. The agent only runs HEMB's own install steps
   for apps the request marks for its machine, one install at a time,
-  and both sides must run the same HEMB version. Media and backups never pass through it.
+  and both sides must run the same HEMB version (`hemb machine update` sends this one's build there). Media and backups never pass through it.
 - An app's secrets are made on this machine and sent with the install; a key the app makes during setup comes back
   and is kept here too, so this machine stays the one place they live.
 

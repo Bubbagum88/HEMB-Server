@@ -28,7 +28,10 @@ hemb machine set <host> key=value ...
     network (like 192.168.20.0/24). An empty value removes it: hemb machine set nas.lan network=
 hemb machine pair <host> <code> [--port 8781]
     pair with the hemb agent running on that machine (the code is shown there), so HEMB can install apps on it:
-    hemb add <id> --on <host>`
+    hemb add <id> --on <host>
+hemb machine update [<host>...] [--force]
+    send this HEMB's build to the paired machines (all of them when none are named), so they run the same version:
+    an agent refuses installs from another version. Each one checks the build runs there before swapping it in`
 
 // placeFacts is one line about a machine: read from this one, from the machines entry for the others.
 func placeFacts(p *engine.Plan, pl engine.Place) string {
@@ -64,6 +67,8 @@ func cmdMachines(path string, args []string) error {
 			return errors.New("usage:\n" + machineUsage)
 		}
 		return machinePair(path, args[1], args[2], args[3:])
+	case "update":
+		return machineUpdate(path, args[1:], os.Stdout)
 	case "help", "-h", "--help":
 		fmt.Println(machineUsage)
 		return nil
@@ -266,7 +271,7 @@ var pairAgentWith agent.PairFunc = agent.Pair
 func pairAgent(ctx context.Context, cfg *config.Config, key, host string, port int, code string) (config.Machine, agent.Facts, error) {
 	m, facts, err := agent.PairInto(ctx, cfg, key, host, port, code, pairAgentWith)
 	if err == nil && facts.Version != version && facts.Version != "dev" && version != "dev" {
-		fmt.Printf("note: %s runs HEMB %s and this one %s; installs need the same version on both\n", host, facts.Version, version)
+		fmt.Printf("note: %s runs HEMB %s and this one %s; installs need the same version on both: hemb machine update %s\n", host, facts.Version, version, key)
 	}
 	return m, facts, err
 }
