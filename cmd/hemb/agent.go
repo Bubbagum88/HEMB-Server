@@ -76,6 +76,19 @@ func cmdAgent(path string, args []string) error {
 				progress(agent.Step{Component: sr.Component, Label: sr.Label, Outcome: sr.Outcome})
 			})
 		},
+		Remove: func(ctx context.Context, cfg config.Config, id string, dry bool, progress func(agent.Step)) error {
+			sys := sysinfo.Read()
+			before := engine.Build(cfg, cat, sys)
+			after := engine.Build(ops.Without(cfg, id), cat, sys)
+			r := verbs.New(ha.New(cfg.HA.URL, ""), cfg.StackDir, dry)
+			_, err := ops.Remove(ctx, before, after, r, cat, id, func(sr ops.StepResult) {
+				if sr.Label == "route" {
+					return // the links between apps are the controller's to report: it sees the whole home
+				}
+				progress(agent.Step{Component: sr.Component, Label: sr.Label, Outcome: sr.Outcome})
+			})
+			return err
+		},
 	}
 	fmt.Printf("HEMB agent %s on %s\ncertificate %s\n", version, *listen, fp)
 	if paired := s.Paired(); len(paired) > 0 {

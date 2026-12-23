@@ -22,11 +22,16 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/homenet"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
+	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
 // Installer runs HEMB's install steps for one app on this machine (ops.InstallOne, set by the hemb command), and
 // returns the app's secrets afterwards.
 type Installer func(ctx context.Context, cfg config.Config, id string, dryRun bool, progress func(Step)) (map[string]string, error)
+
+// Remover takes one app this machine installed off it (ops.Remove on the agent's view of the home, set by the hemb
+// command).
+type Remover func(ctx context.Context, cfg config.Config, id string, dryRun bool, progress func(Step)) error
 
 // Server is hemb agent.
 type Server struct {
@@ -36,6 +41,7 @@ type Server struct {
 	Fingerprint string
 	ReadFacts   func(ctx context.Context) Facts
 	Install     Installer
+	Remove      Remover
 	// AllowRemote answers clients outside the home network too (off: loopback, private and link-local only).
 	AllowRemote bool
 	// System runs the drive and container commands (drives.go); zero: this machine.
@@ -93,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/pair", s.pair)
 	mux.HandleFunc("/v1/facts", s.authed(s.facts))
 	mux.HandleFunc("/v1/install", s.authed(s.installApp))
+	mux.HandleFunc("/v1/remove", s.authed(s.removeApp))
 	mux.HandleFunc("/v1/drives", s.authed(s.drives))
 	mux.HandleFunc("/v1/drives/mount", s.authed(s.changing("mounting a drive", s.mountDrive)))
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
@@ -266,6 +273,76 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(installLine{Done: true, Saved: saved})
+}
+
+func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var req RemoveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" {
+		http.Error(w, "bad remove request", http.StatusBadRequest)
+		return
+	}
+	if req.Version != s.Version && req.Version != "dev" && s.Version != "dev" {
+		http.Error(w, fmt.Sprintf("this machine runs HEMB %s and the one asking runs %s: installs need the same version on both (on the HEMB machine: hemb machine update)", s.Version, req.Version), http.StatusConflict)
+		return
+	}
+	if s.Remove == nil {
+		http.Error(w, "this agent can't remove apps", http.StatusNotImplemented)
+		return
+	}
+	if !s.install.TryLock() {
+		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
+		return
+	}
+	var change *changelock.Lock
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			change.Release()
+			s.install.Unlock()
+		}
+	}
+	defer unlock()
+	if !req.DryRun {
+		var err error
+		if change, err = s.lock("removing " + req.ID); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	enc := json.NewEncoder(w)
+	fl, _ := w.(http.Flusher)
+	send := func(l installLine) {
+		_ = enc.Encode(l)
+		if fl != nil {
+			fl.Flush()
+		}
+	}
+	cfg, err := config.Load(s.ConfigPath())
+	installed := false
+	if err == nil {
+		for _, in := range cfg.Components {
+			installed = installed || (in.ID == req.ID && in.InstallsHere())
+		}
+	}
+	if !installed { // never installed here, or removed already: nothing to do, which is what was asked
+		unlock()
+		send(installLine{Step: &Step{Component: req.ID, Label: "remove", Outcome: verbs.Outcome{Status: verbs.Done, Detail: "not installed on this machine (removed already)"}}})
+		send(installLine{Done: true})
+		return
+	}
+	err = s.Remove(r.Context(), cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	unlock()
+	if err != nil {
+		send(installLine{Error: err.Error()})
+		return
+	}
+	send(installLine{Done: true})
 }
 
 // merge makes the agent's view of the home: the request's, keeping the apps this agent installed before, with the
