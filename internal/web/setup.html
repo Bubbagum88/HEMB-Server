@@ -61,9 +61,9 @@
   .app .mem { font-size:13px; color:var(--muted); white-space:nowrap } .app .fitnote { font-size:12px; font-weight:600; color:var(--warn); width:150px; text-align:right }
   .linkbtn { background:none; border:none; color:var(--accent); padding:0; font-weight:600; min-height:32px; text-align:left }
   .fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px }
-  label.f { display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600 }
-  label.f input, select { font:inherit; font-weight:400; min-height:44px; padding:0 12px; border:1px solid #C9D1DB; border-radius:8px; background:#fff; color:var(--ink) }
-  label.f .h { font-weight:400; font-size:13px; color:var(--muted) }
+  label.f, div.f { display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600 }
+  label.f input, div.f input, select { font:inherit; font-weight:400; min-height:44px; padding:0 12px; border:1px solid #C9D1DB; border-radius:8px; background:#fff; color:var(--ink) }
+  label.f .h, div.f .h { font-weight:400; font-size:13px; color:var(--muted) }
   .btn { min-height:44px; padding:0 18px; border-radius:8px; border:1px solid #C9D1DB; background:#fff; color:var(--ink); font-weight:600; display:inline-flex; align-items:center; gap:8px; text-decoration:none }
   .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff } .btn:disabled { background:#9AA6B6; border-color:#9AA6B6; color:#fff; cursor:not-allowed }
   .btn.ghost:disabled { background:#fff; color:#9AA6B6; border-color:var(--line) }
@@ -240,7 +240,22 @@ function presetFit(p) {
   return ["Tight on " + Math.round(ramGB()) + " GB", true];
 }
 
+// missingSecrets: the passwords the chosen apps need that are neither saved on the machine nor typed here.
+const missingSecrets = () => chosenApps().flatMap((a) => (a.needs || []).filter((n) => !n.set && !(S.secrets[a.id + "." + n.name] || "").trim()).map((n) => a.name + " " + n.label.toLowerCase()));
+// dockerDown: the apps go on this machine and its Docker can't run them yet (Review offers to start it).
+const dockerDown = () => !S.proxmox.use && info.can_install && S.docker && !S.docker.ok;
+
 function stepBlocked() {
+  if (step === AT.Backups && S.backups.enabled && !S.backups.location.trim()) return S.backups.target === "sftp" ? "Write the address of the other server, or untick Back up this server" : S.backups.target === "usb" ? "Write the drive's folder (or press Find drives), or untick Back up this server" : "Write the shared folder, or untick Back up this server";
+  if (step === AT.Passwords && missingSecrets().length) return "Choose " + missingSecrets().join(" and ") + " (Make one is fine)";
+  if (step === AT.Review) { // a step answered before a reload (passwords are typed again) or skipped over from Review
+    for (const i of [AT.Welcome, AT.Storage, AT.Backups, AT["Smart home"], AT.Voice, AT.Passwords]) {
+      if (skipped(i)) continue;
+      step = i; const b = stepBlocked(); step = AT.Review;
+      if (b) return NAMES[i] + ": " + b.charAt(0).toLowerCase() + b.slice(1);
+    }
+  }
+  if (step === AT.Review && dockerDown()) return S.docker.startable ? "Start Docker first (button above)" : "Docker has to run before Install";
   if (step === AT.Passwords && S.backups.enabled && !info.backup_password_set && !S.pwSaved) return "Save the backup password to continue";
   if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && !S.pmDrive.uuid) return "Pick a drive, or another place for the library";
   if (step === AT.Storage && S.proxmox.use && S.pmLib === "drive" && !S.pmDrive.confirm) return "Tick the box to let HEMB use the drive";
@@ -760,8 +775,10 @@ function vPasswords() {
   for (const a of chosenApps()) {
     for (const n of a.needs || []) {
       const key = a.id + "." + n.name;
-      parts.push('<label class="f">' + esc(a.name) + ": " + esc(n.label) + '<input type="password" data-secret="' + esc(key) + '" value="' + esc(S.secrets[key] || "") + '" autocomplete="new-password" placeholder="' +
-        (n.set ? "Saved on this machine: leave empty to keep it" : "") + '">' + (n.help ? '<span class="h">' + esc(n.help) + "</span>" : "") + "</label>");
+      const shown = S.secretShown && S.secretShown[key]; // made here: shown so it can be written down
+      parts.push('<div class="f"><label for="sec-' + esc(key) + '">' + esc(a.name) + ": " + esc(n.label) + '</label><div class="row"><input id="sec-' + esc(key) + '" style="flex:1" type="' + (shown ? "text" : "password") + '" data-secret="' + esc(key) + '" value="' + esc(S.secrets[key] || "") + '" autocomplete="new-password" spellcheck="false" placeholder="' +
+        (n.set ? "Saved on this machine: leave empty to keep it" : "Type one, or press Make one") + '"><button type="button" class="btn" data-action="make-secret" data-key="' + esc(key) + '">Make one</button></div>' +
+        (shown ? '<span class="h">Write it down or save it in your password manager: you type it into ' + esc(a.name) + "'s apps on your phones and computers.</span>" : n.help ? '<span class="h">' + esc(n.help) + "</span>" : "") + "</div>");
     }
   }
   if (!parts.length) parts.push('<div class="muted">Nothing to set here: the apps you chose make their own passwords, and you\'ll create each app\'s admin account the first time you open it.</div>');
@@ -985,7 +1002,7 @@ function reviewRows() {
   const b = S.backups;
   const t = TARGETS.find((x) => x.id === b.target);
   const inc = INCLUDES.filter(([k]) => b.include.includes(k)).map(([, n]) => n);
-  const missing = chosenApps().flatMap((a) => (a.needs || []).filter((n) => !n.set && !S.secrets[a.id + "." + n.name]).map((n) => a.name + " " + n.label.toLowerCase()));
+  const missing = missingSecrets();
   return [
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
     ["Apps", (preset !== "Custom" ? preset + ": " : "") + (chosenApps().map((a) => a.name).join(", ") || "none"), AT.Apps],
@@ -1014,10 +1031,20 @@ function vReview() {
       return '<div class="r' + (chg ? " chg" : "") + '"><div class="k">' + esc(k) + (chg ? ' <span class="tag">Changed</span>' : "") + '</div><div class="v">' + esc(v) +
         (chg && was[k] && was[k] !== v ? '<div class="was">Was: ' + esc(was[k]) + "</div>" : "") + '</div><button type="button" class="btn" data-go="' + n + '">Edit</button></div>';
     }).join("") + "</div>" +
-    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") +
+    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") + dockerCard() +
     (removed.length ? note("info", esc(removed.join(", ")) + " will leave HEMB's list. HEMB stops managing " + (removed.length > 1 ? "them" : "it") + "; nothing is deleted.") : "") +
     (info.can_install ? "" : note("warn", "This page can't install here (" + esc(info.why_not) + "). Install saves your answers; then run <code>sudo hemb apply</code> on the server.")) +
     (S.saveError ? note("bad", esc(S.saveError)) : "") + "</div>";
+}
+
+// dockerCard: before Install, Docker has to answer. Stopped: one button starts it (now and at every boot).
+function dockerCard() {
+  if (!dockerDown()) return S.dockerStarted ? note("ok", "Docker is running and starts at every boot.") : "";
+  const d = S.docker, busy = S.dockerBusy;
+  return '<div class="box">' + note("bad", esc(d.detail) + (d.startable ? ". The apps run in Docker, so it has to run before Install." : ". Fix: " + esc(d.fix) + ".")) +
+    (S.dockerError ? note("bad", esc(S.dockerError)) : "") +
+    '<div class="row">' + (d.startable ? '<button type="button" class="btn primary" data-action="docker-start"' + (busy ? " disabled" : "") + ">" + (busy === "start" ? "Starting Docker…" : "Start Docker") + "</button>" : "") +
+    '<button type="button" class="btn" data-action="docker-check"' + (busy ? " disabled" : "") + ">" + (busy === "check" ? "Checking…" : "Check again") + "</button></div></div>";
 }
 
 // Installing: one line per app, built from the steps apply reports.
@@ -1212,6 +1239,16 @@ document.addEventListener("click", async (ev) => {
       return go(nextStep(1));
     case "review": return go(AT.Review);
     case "start-over": return startOver();
+    case "make-secret": {
+      S.secrets[d.key] = makePassword(); S.secretShown = Object.assign(S.secretShown || {}, { [d.key]: true });
+      return render();
+    }
+    case "docker-start": case "docker-check": {
+      S.dockerBusy = d.action === "docker-start" ? "start" : "check"; S.dockerError = ""; render();
+      try { S.docker = await api("api/setup/docker", d.action === "docker-start" ? {} : undefined); if (S.docker.ok && d.action === "docker-start") S.dockerStarted = true; }
+      catch (e) { S.dockerError = e.message; }
+      S.dockerBusy = ""; return render();
+    }
     case "more": S.showMore = !S.showMore; return render();
     case "pw-show": S.pwShow = !S.pwShow; return render();
     case "pw-copy": return copyPassword();
@@ -1322,7 +1359,12 @@ document.addEventListener("input", (ev) => {
     if (msg) msg.textContent = b;
     if (next) next.disabled = !!b;
   }
-  if (d.secret) S.secrets[d.secret] = ev.target.value;
+  if (d.secret) {
+    S.secrets[d.secret] = ev.target.value;
+    const b = stepBlocked(), msg = document.querySelector("footer .msg"), next = document.querySelector('[data-action="next"]');
+    if (msg) msg.textContent = b;
+    if (next) next.disabled = !!b;
+  }
 });
 
 (async function start() {
@@ -1355,6 +1397,7 @@ document.addEventListener("input", (ev) => {
   S.pmLib = md ? "drive" : ms ? "share" : "none";
   S.pmShare = { on: !!ms, source: ms ? ms.source : "", user: "", pass: "", smb_version: ms ? ms.smb_version || "" : "", read_only: ms ? !!ms.read_only : false };
   S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";
+  S.docker = info.docker;
   if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it
   if (!a.proxmox && S.platform === "proxmox" && !info.configured) S.proxmox.use = true;
   if (info.runs_on === "host" && !S.proxmox.url) S.proxmox.url = location.hostname + ":8006";

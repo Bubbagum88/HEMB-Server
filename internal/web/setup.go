@@ -297,12 +297,19 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	if s.Sys.RAMMB > 0 && s.Sys.RAMMB < 3000 {
 		notes = append(notes, fmt.Sprintf("This machine has %d MB of memory: pick a few apps, not everything.", s.Sys.RAMMB))
 	}
+	var docker *dockerState
 	if can && (cfg.Proxmox == nil || !cfg.Proxmox.InGuests) { // apps go on this machine: say now if Docker can't run them
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-		if c := ops.DockerCheck(readDocker(ctx)); !c.OK {
-			notes = append(notes, c.Detail+". Fix: "+c.Fix+". You can still go through setup; the apps wait for Docker.")
-		}
+		st := readDockerState(ctx)
 		cancel()
+		docker = &st
+		switch {
+		case st.OK:
+		case st.Startable:
+			notes = append(notes, st.Detail+". Go on with setup: the Review step has a button that starts it.")
+		default:
+			notes = append(notes, st.Detail+". Fix: "+st.Fix+". You can go on with setup; Review checks again before Install.")
+		}
 	}
 	var draft json.RawMessage
 	if !configured {
@@ -318,7 +325,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		"apps":    apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
 		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
 		"backup_folders": backupFolders, "voice": voice.Recommend(s.Catalog, s.Sys, cfg.Voice),
-		"draft": draft,
+		"draft": draft, "docker": docker,
 	})
 }
 
