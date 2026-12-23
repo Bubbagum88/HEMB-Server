@@ -445,7 +445,8 @@ ss -ltnp | grep 8780                       # is something listening on 8780?
 ```
 
 The page only answers browsers on the home network (private addresses), so it won't open over the internet or a
-phone's mobile data. A firewall on the machine (`ufw allow 8780/tcp`) or between networks (a guest Wi-Fi) can
+phone's mobile data. To reach it from away, put this machine and the phone on a mesh VPN like Tailscale: while
+this machine has a VPN address (100.64.0.0/10) itself, the page and the agents answer other machines on that VPN too. A firewall on the machine (`ufw allow 8780/tcp`) or between networks (a guest Wi-Fi) can
 block it.
 
 **The page asks for a key, or the link stopped working.** Run `hemb link` again (as root). If you deleted

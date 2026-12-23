@@ -98,7 +98,8 @@ settings HEMB controls; `hemb howto <words>` gives the same answers in a termina
 
 The page can change the machine, so it is locked down:
 
-- It answers only this machine and the home network (private addresses); `--allow-remote` lifts that.
+- It answers only this machine and the home network (private addresses, and a VPN like Tailscale that this machine
+  is on itself); `--allow-remote` lifts that.
   `--listen 127.0.0.1:8780` keeps it to this machine.
 - Every page and API call needs the **access key**, made the first time and kept in `web-key` beside the config.
   `hemb serve` prints a sign-in link at startup and `hemb link` prints it again; the link sets a cookie and the key
