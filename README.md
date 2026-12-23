@@ -85,7 +85,9 @@ memory cost, folders, backups, Home Assistant, passwords, review), then installs
 as `sudo hemb apply` and shows each one as it runs. Nothing changes on the machine until you press Install, and
 the answers are kept as you go (never passwords), so a reload or a closed tab picks up on the same step. Install
 waits until setup can work: a backup place, the passwords the apps need ("Make one" fills one in), and Docker
-running (a stopped Docker has a Start Docker button on Review). After
+running (a stopped Docker has a Start Docker button on Review). "Where is your media?" takes a folder here (Look
+inside says which of the folders the apps look for are there) or a shared folder on a NAS or a router's USB drive,
+which HEMB mounts itself, like the backup folder on another computer: no /etc/fstab line to write. After
 that the page is the **dashboard**: backups, apps, storage, the machine, steps that need you, the connections between
 apps, and an Install button for anything else in the catalog. "Change setup" opens a summary of your answers:
 edit just the one you want (or open a step directly, like `/setup#backups`), then **Apply changes**; every other step
