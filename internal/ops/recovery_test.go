@@ -325,3 +325,25 @@ func TestRecoverySettling(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 }
+
+func TestMachineDownSuggestsFindingAPairedOne(t *testing.T) {
+	cfg := config.Default()
+	cfg.Machines = map[string]config.Machine{
+		"192.168.1.30": {Name: "NAS", Agent: &config.AgentLink{Port: 8781, Fingerprint: "sha256:aa"}},
+		"192.168.1.40": {Name: "TV box"},
+	}
+	nodes := []NodeStatus{
+		{ID: "immich", Name: "Immich", Host: "192.168.1.30", Checked: true},
+		{ID: "kodi", Name: "Kodi", Host: "192.168.1.40", Checked: true},
+	}
+	got := machinesDown(cfg, nodes)
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if !strings.Contains(got[0].Fix, "hemb machine find 192.168.1.30") {
+		t.Errorf("a paired machine can be looked for by its agent: %q", got[0].Fix)
+	}
+	if strings.Contains(got[1].Fix, "machine find") {
+		t.Errorf("an unpaired one can't: %q", got[1].Fix)
+	}
+}

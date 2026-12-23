@@ -119,6 +119,23 @@ What the other machine is told (`SubConfig`): the app to install, the other apps
 machine by this machine's address), and that machine's `data_dir`, `media_dir`, `puid` and `pgid` from its
 `machines` entry (otherwise the same folders and user as here). It is kept in `/etc/hemb/agent/hemb.json`.
 
+### When a machine's address changes
+
+HEMB knows a paired machine by its address. If the router's DHCP gives it a new one, its apps look off. Its agent's
+certificate doesn't change, though, so HEMB can find it again:
+
+```bash
+hemb machine find 192.168.1.30            # looks on the networks you listed in setup (or name one after it)
+```
+
+It first asks the old address; if nothing answers there, it knocks on port 8781 of each address of your listed
+networks (and only those) and keeps the one showing the same certificate. Then it moves its notes for that machine
+to the new address: the `machines` entry, the apps on it, its agent's key and its shares' logins. It lists any other
+setting that still names the old address (an app's URL, Home Assistant's address) for you to check, and nothing on
+the machine itself changes. Run `hemb apply` afterwards so the links between apps use the new address. The lasting
+fix is a DHCP reservation for that machine in the router. `hemb check` suggests this command when every app on a
+paired machine stops answering.
+
 ## The library on a NAS: shares
 
 When the media lives on a NAS, the machine that runs the apps mounts it, and the apps see an ordinary folder.
