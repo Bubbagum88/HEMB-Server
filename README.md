@@ -33,6 +33,8 @@ sudo hemb update   build HEMB's newest code (or --file a build from your PC), pu
                    apps and settings untouched (--rollback goes back; also the dashboard's Update HEMB button)
 sudo hemb remove <id>  take an app out: undoes the links HEMB made, stops and removes its containers, and
                    keeps its data, secrets and compose folder (hemb add <id> brings it back as it was)
+sudo hemb move <id> --to <host>  move an app HEMB installed to another paired machine (or local): it goes
+                   down where it runs, its data folders are listed with where they go, then apply installs it there
 sudo hemb resume   finish an apply, removal or hemb proxmox apply that a power cut, a crash or Ctrl-C cut
                    off (the dashboard offers the same); --dismiss leaves it as it is
 sudo hemb migrate plex jellyfin  move libraries, users and watch history from one program to another; the

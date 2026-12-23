@@ -95,6 +95,10 @@ type installLine struct {
 	Error string            `json:"error,omitempty"`
 }
 
+// NotInstalledHere is the agent's answer to a removal of an app it doesn't have (never installed there, or removed
+// already): nothing to do, which is success.
+const NotInstalledHere = "not installed on this machine (removed already)"
+
 // RemoveRequest asks the agent to take one app it installed off its machine (hemb remove for an app there): its
 // remove steps, then its containers and network. Its data, secrets and compose folder stay, as on any machine.
 type RemoveRequest struct {
