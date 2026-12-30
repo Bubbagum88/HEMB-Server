@@ -28,9 +28,10 @@ hemb proxmox set <guest> key=value ...    change a proposed guest; HEMB checks i
     Keys: node, kind (lxc, vm), cores, ram_mb, disk_gb, storage, bridge, address (192.168.1.56/24 or dhcp),
     apps (a list, or +id / -id to move one app in or out), skip (yes, no). An empty value goes back to HEMB's choice
 hemb proxmox apply [guest ...] [--dry-run] [--yes]
-    make the planned guests (LXC containers) on their nodes, put HEMB's agent in each, pair with it, and move the
-    guest's apps there; then sudo hemb apply installs them. Each step checks first, so running it again is safe
-hemb proxmox undo <guest> [--force]      remove a container HEMB made that isn't paired yet (a make cut off half way
+    make the planned guests on their nodes: LXC containers with HEMB's agent in each, paired, and the guest's apps
+    moved there (then sudo hemb apply installs them), and Home Assistant OS in a VM when you chose that:
+    hemb proxmox set haos kind=vm apps=home-assistant. Each step checks first, so running it again is safe
+hemb proxmox undo <guest> [--force]      remove a guest HEMB made that isn't finished yet (a make cut off half way
     and that can't be finished), so apply makes it again. Only HEMB's own (tagged hemb); --force when HEMB has no
     record of making it
 hemb proxmox grouping purpose|one|each    how apps share guests: by purpose (home, voice, media, files), all in
@@ -452,7 +453,7 @@ func printGuest(out io.Writer, g proxmox.GuestPlan) {
 	}
 }
 
-// proxmoxUndo removes an unpaired container HEMB made, so the next apply makes it again from the start.
+// proxmoxUndo removes an unfinished guest HEMB made, so the next apply makes it again from the start.
 func proxmoxUndo(cfg config.Config, guest string, force bool, out io.Writer) error {
 	c, err := proxmoxClient(cfg)
 	if err != nil {

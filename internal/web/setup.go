@@ -98,6 +98,7 @@ type wizAnswers struct {
 	HA         struct {
 		Enabled bool   `json:"enabled"`
 		Later   bool   `json:"later,omitempty"` // no Home Assistant yet: the person installs it later
+		Make    bool   `json:"make,omitempty"`  // HEMB makes Home Assistant OS in a VM on the Proxmox cluster
 		URL     string `json:"url"`
 		Token   string `json:"token,omitempty"` // never sent back to the page
 	} `json:"ha"`
@@ -301,6 +302,8 @@ func (s *Server) answersOf(cfg config.Config, configured bool) wizAnswers {
 			if v, ok := in.Vars["backup_include"]; ok {
 				ans.Backups.Include = strings.Fields(strings.ReplaceAll(v, ",", " "))
 			}
+		case in.ID == "home-assistant" && in.InstallsHere() && clusterMode(cfg) && haosPlanned(cfg):
+			ans.HA.Make = true // its VM isn't made yet
 		case in.ID == "home-assistant":
 			ans.HA.Enabled = true
 		case in.Install:
@@ -855,19 +858,29 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			kept = append(kept, in)
 		}
 	}
-	cfg.HA.Later = !ans.HA.Enabled && ans.HA.Later
-	if ans.HA.Enabled {
-		u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-			return cfg, errors.New("write the Home Assistant address like http://homeassistant.local:8123")
+	makeHA := ans.HA.Make && !ans.HA.Enabled
+	cfg.HA.Later = !ans.HA.Enabled && (ans.HA.Later || makeHA)
+	if makeHA {
+		if err := planHAOS(&cfg, old); err != nil {
+			return cfg, err
 		}
-		cfg.HA.URL = strings.TrimRight(u.String(), "/")
+	}
+	if ans.HA.Enabled || makeHA {
 		in := old["home-assistant"]
-		if in.Install && in.Host == "" && in.URL == "" {
-			// HEMB installed Home Assistant Container on this machine: keep it HEMB's, at the address given
-			in.ID = "home-assistant"
+		if makeHA {
+			in.ID, in.Install = "home-assistant", true // in its VM, once that is made
 		} else {
-			in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+			u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+				return cfg, errors.New("write the Home Assistant address like http://homeassistant.local:8123")
+			}
+			cfg.HA.URL = strings.TrimRight(u.String(), "/")
+			if in.Install && in.Host == "" && in.URL == "" {
+				// HEMB installed Home Assistant Container on this machine: keep it HEMB's, at the address given
+				in.ID = "home-assistant"
+			} else {
+				in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+			}
 		}
 		if len(engines) == 2 {
 			use := map[string]string{}

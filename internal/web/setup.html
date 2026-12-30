@@ -311,7 +311,7 @@ function draftOf() {
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
   return {
     step, situation: S.situation, platform: S.platform, platform_detail: S.platform_detail, preset: S.preset, apps: S.apps,
-    data_dir: S.data_dir, media_dir: S.media_dir, stack_dir: S.stack_dir, puid: S.puid, pgid: S.pgid, connect: S.connect, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "url"]), voice: S.voice,
+    data_dir: S.data_dir, media_dir: S.media_dir, stack_dir: S.stack_dir, puid: S.puid, pgid: S.pgid, connect: S.connect, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "make", "url"]), voice: S.voice,
     lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
     drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
     cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests"]), { id: S.proxmox.token_id }),
@@ -783,16 +783,27 @@ function vBackups() {
 
 const HA_MODES = [
   ["link", "Link the one I have", "Home Assistant already runs on your network"],
+  ["make", "Make one for me", "Home Assistant OS in a virtual machine of its own on your Proxmox cluster"],
   ["later", "Not yet: I'll install it later", "Nothing to check now; link it when it runs"],
   ["none", "No Home Assistant", "The apps work without it"]];
-function haMode() { return S.ha.enabled ? "link" : S.ha.later ? "later" : "none"; }
+const HAOS = "haos"; // the VM's name in the plan of guests
+const haMake = () => !S.ha.enabled && S.ha.make && S.proxmox.use;
+const pmApps = () => haMake() ? S.apps.concat("home-assistant") : S.apps; // what the cluster is planned for
+function haMode() { return S.ha.enabled ? "link" : haMake() ? "make" : S.ha.later ? "later" : "none"; }
+
+function haSet(mode) {
+  if (haMake() && mode !== "make") delete S.proxmox.guests[HAOS];
+  S.ha.enabled = mode === "link"; S.ha.later = mode === "later"; S.ha.make = mode === "make";
+  if (S.ha.make) S.proxmox.guests[HAOS] = { ...(S.proxmox.guests[HAOS] || {}), kind: "vm", apps: ["home-assistant"], skip: undefined };
+}
 
 function vSmart() {
   const h = S.ha;
   const t = S.haTest;
   return '<div class="step"><div><h1>Smart home</h1><p class="lead">Link Home Assistant so HEMB can connect your apps to it (for example system sensors from Glances) and check those links.</p></div>' +
-    '<div class="cards">' + HA_MODES.map(([id, n, w]) => '<button type="button" class="card small" data-hamode="' + id + '" aria-pressed="' + (haMode() === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>" +
-    (h.later && !h.enabled ? note("info", "HEMB keeps your voice and smart home answers and connects everything once Home Assistant is running: come back to this step and pick \"Link the one I have\".") : "") +
+    '<div class="cards">' + HA_MODES.filter(([id]) => id !== "make" || S.proxmox.use).map(([id, n, w]) => '<button type="button" class="card small" data-hamode="' + id + '" aria-pressed="' + (haMode() === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>" +
+    (haMake() ? note("info", "HEMB makes the virtual machine when you press Install, and shows it on the Guests step first. It needs 2 GB of memory and a 32 GB disk. Then you make your account in Home Assistant, and paste a token on this step so HEMB can connect your apps to it.") : "") +
+    (h.later && !h.enabled && !haMake() ? note("info", "HEMB keeps your voice and smart home answers and connects everything once Home Assistant is running: come back to this step and pick \"Link the one I have\".") : "") +
     (!h.enabled ? "" :
     '<div class="box"><div class="fields"><label class="f">Home Assistant address<input type="text" data-field="ha.url" value="' + esc(h.url) + '" spellcheck="false" placeholder="http://homeassistant.local:8123"></label>' +
     '<div style="align-self:end"><button type="button" class="btn" data-action="find-ha">Find my Home Assistant</button></div></div>' +
@@ -1004,20 +1015,22 @@ function pmNodeBox(n) {
 function pmGuestBox(g, nodes) {
   const o = S.proxmox.guests[g.name] || {};
   const f = (k) => ' data-pmguest="' + esc(g.name) + '" data-pmkey="' + k + '"';
-  const appNames = g.apps.map((id) => (appById(id) || { name: id }).name).join(", ");
+  const mine = Object.keys(o).some((k) => o[k] !== undefined && !(g.image && (k === "kind" || k === "apps")));
+  const appNames = g.image ? g.image : g.apps.map((id) => (appById(id) || { name: id }).name).join(", ");
   const chosen = new Set(g.chosen || []);
   const mark = (k) => chosen.has(k) ? ' <span class="tag">you chose</span>' : "";
-  return '<div class="box"><div class="row"><b>' + esc(g.name) + '</b><span class="tag">' + (g.kind === "vm" ? "VM" : "Container (LXC)") + "</span>" +
+  return '<div class="box"><div class="row"><b>' + esc(g.name) + '</b><span class="tag">' + (g.kind === "vm" ? "Virtual machine" : "Container (LXC)") + "</span>" +
     (g.ready ? '<span class="tag">made: ' + esc(g.ready) + "</span>" : g.exists ? '<span class="tag">already on ' + esc(g.exists.Node || g.node) + "</span>" : "") +
     '<span class="muted" style="flex:1">' + esc(appNames) + "</span>" +
-    (Object.keys(o).length ? '<button type="button" class="btn" data-action="pm-reset" data-guest="' + esc(g.name) + '">Undo my changes</button>' : "") +
+    (mine ? '<button type="button" class="btn" data-action="pm-reset" data-guest="' + esc(g.name) + '">Undo my changes</button>' : "") +
     '<button type="button" class="btn" data-action="pm-skip" data-guest="' + esc(g.name) + '">Don\'t make it</button></div>' +
     '<div class="fields">' +
     '<label class="f"><span>Node' + mark("node") + '</span><select' + f("node") + ">" + (g.node ? "" : pmOpt("", "", "No node fits")) + nodes.map((n) => pmOpt(n, g.node, n)).join("") + "</select></label>" +
     '<label class="f"><span>Processor cores' + mark("cores") + '</span><input type="number" min="1" max="64"' + f("cores") + ' value="' + g.cores + '"></label>' +
     '<label class="f"><span>Memory (MB)' + mark("ram_mb") + '</span><input type="number" min="256" step="256"' + f("ram_mb") + ' value="' + g.ram_mb + '"></label>' +
-    '<label class="f"><span>Disk (GB)' + mark("disk_gb") + '</span><input type="number" min="4"' + f("disk_gb") + ' value="' + g.disk_gb + '">' + (g.storage ? '<span class="h">On ' + esc(g.storage) + "</span>" : "") + "</label>" +
-    '<label class="f"><span>Address' + mark("address") + '</span><input' + f("address") + ' value="' + esc(g.address || "dhcp") + '"><span class="h">dhcp, or like 192.168.1.60/24</span></label>' +
+    '<label class="f"><span>Disk (GB)' + mark("disk_gb") + '</span><input type="number" min="' + (g.image ? 32 : 4) + '"' + f("disk_gb") + ' value="' + g.disk_gb + '">' + (g.storage ? '<span class="h">On ' + esc(g.storage) + "</span>" : "") + "</label>" +
+    (g.image ? '<div class="f"><span>Address</span><span class="h">From your router. Reserve it there once the virtual machine is made.</span></div>' :
+    '<label class="f"><span>Address' + mark("address") + '</span><input' + f("address") + ' value="' + esc(g.address || "dhcp") + '"><span class="h">dhcp, or like 192.168.1.60/24</span></label>') +
     "</div>" +
     '<details><summary>Why this plan</summary><ul>' + (g.why || []).map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul></details>" +
     pmNotes(g.problems) + "</div>";
@@ -1117,7 +1130,7 @@ async function pmReplan() {
   const seq = ++pmSeq;
   S.pmBusy = "plan"; render();
   try {
-    const p = await api("api/setup/proxmox/plan", { proxmox: pmBody(), apps: S.apps });
+    const p = await api("api/setup/proxmox/plan", { proxmox: pmBody(), apps: pmApps() });
     if (seq !== pmSeq) return;
     S.pmPlan = p; S.pmError = "";
   } catch (e) { if (seq !== pmSeq) return; S.pmPlan = null; S.pmError = "Couldn't plan: " + e.message; }
@@ -1167,7 +1180,7 @@ function sections() {
     Apps: j([...S.apps].sort()),
     Storage: j([S.data_dir.trim(), S.platform === "nas" && [String(S.stack_dir), String(S.puid), String(S.pgid)], S.media_dir.trim(), S.mediaLib === "share" && [S.mShare.source.trim(), S.mShare.read_only, S.mShare.options, !!S.mShare.pass], pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
     Backups: j([b.enabled, b.enabled && b.target, b.enabled && b.location.trim(), b.enabled && [...b.include].sort()]),
-    "Smart home": j([S.ha.enabled, !S.ha.enabled && !!S.ha.later, S.ha.enabled && S.ha.url.trim(), !!S.ha.token.trim()]),
+    "Smart home": j([S.ha.enabled, haMode(), S.ha.enabled && S.ha.url.trim(), !!S.ha.token.trim()]),
     Voice: j(voiceBody()),
     Passwords: j([b.enabled && !info.backup_password_set && S.pwSaved, Object.keys(S.secrets).filter((k) => S.secrets[k]).sort()]),
     Where: j(pm && [pm.use, pm.url, pm.token_id, pm.fingerprint, !!pm.secret, pm.nodes, pm.grouping, pm.packing, pm.guests]),
@@ -1200,7 +1213,7 @@ function reviewRows() {
       (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
       (S.mediaLib === "share" ? "Media on the shared folder " + S.mShare.source.trim() + (S.mShare.read_only ? " (read-only)" : "") + ", mounted at /mnt/media; settings in " + S.data_dir : S.media_dir + " (media) and " + S.data_dir + " (settings)") + (!S.proxmox.use && S.platform === "nas" ? ", owned by " + S.puid + ":" + S.pgid : ""), AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
-    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : S.ha.later ? "Home Assistant later: link it on this step once it runs" : "No Home Assistant", AT["Smart home"]],
+    ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : haMake() ? "HEMB makes Home Assistant OS in a virtual machine" : S.ha.later ? "Home Assistant later: link it on this step once it runs" : "No Home Assistant", AT["Smart home"]],
     ["Voice", voiceSummary(), AT.Voice],
     ["Passwords", (b.enabled ? (info.backup_password_set ? "Backup password already saved" : S.pwSaved ? "Backup password saved" : "Backup password NOT saved yet") : "No backup password") +
       (missing.length ? " · still needed: " + missing.join(", ") : ""), AT.Passwords],
@@ -1393,7 +1406,7 @@ async function save() {
     backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include, user: (S.backups.user || "").trim(), pass: S.backups.pass || "" },
     stack_dir: String(S.stack_dir).trim(), puid: Number(S.puid) || 0, pgid: Number(S.pgid) || 0, connect: S.connect,
     media_share: !S.proxmox.use && S.mediaLib === "share" ? { source: S.mShare.source.trim(), read_only: S.mShare.read_only, options: S.mShare.options, user: S.mShare.user.trim(), pass: S.mShare.pass } : undefined,
-    ha: { enabled: S.ha.enabled, later: !S.ha.enabled && !!S.ha.later, url: S.ha.url.trim(), token: S.ha.token.trim() },
+    ha: { enabled: S.ha.enabled, later: !S.ha.enabled && !!S.ha.later, make: haMake(), url: S.ha.url.trim(), token: S.ha.token.trim() },
     backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
     secrets: S.secrets,
     voice: voiceBody(),
@@ -1457,7 +1470,7 @@ document.addEventListener("click", async (ev) => {
   if (d.vplay) return playVoice(d.vplay);
   if (d.target) { S.backups.target = d.target; S.test = null; return render(); }
   if (d.drive) { S.backups.location = d.drive; return render(); }
-  if (d.hamode) { S.ha.enabled = d.hamode === "link"; S.ha.later = d.hamode === "later"; S.haFind = null; S.haTest = null; return render(); }
+  if (d.hamode) { haSet(d.hamode); S.haFind = null; S.haTest = null; return render(); }
   if (d.mlib) { S.mediaLib = d.mlib; S.mShareTest = null; return render(); }
   if (d.pmlib) { S.pmLib = d.pmlib; S.pmShare.on = d.pmlib === "share"; if (d.pmlib === "drive" && !S.pmDrives && S.pmFacts) pmLookDrives(); return render(); }
   if (d.pmdrive) {
@@ -1544,8 +1557,8 @@ document.addEventListener("click", async (ev) => {
       catch (e) { S.pmShareTest = { ok: false, detail: e.message }; }
       return render();
     }
-    case "pm-skip": S.proxmox.guests[d.guest] = { skip: true }; return pmReplan();
-    case "pm-reset": delete S.proxmox.guests[d.guest]; return pmReplan();
+    case "pm-skip": if (d.guest === HAOS && haMake()) { haSet("later"); return pmReplan(); } S.proxmox.guests[d.guest] = { skip: true }; return pmReplan();
+    case "pm-reset": delete S.proxmox.guests[d.guest]; if (d.guest === HAOS && haMake()) haSet("make"); return pmReplan();
     case "drives": S.drives = (await api("api/setup/drives")).drives; return render();
     case "test-share": case "test-sftp": {
       const target = S.backups.target;
@@ -1648,7 +1661,7 @@ document.addEventListener("input", (ev) => {
     suggested: { data_dir: a.data_dir, media_dir: a.media_dir, stack_dir: a.stack_dir, puid: a.puid, pgid: a.pgid }, // nobody typed these
     connect: a.connect || [], runningAt: "", rebuildAt: "", restored: info.configured && sessionStorage.getItem("hemb-restored") === "1",
     backups: { enabled: a.backups.enabled, target: a.backups.target || "share", location: a.backups.location || "", include: a.backups.include || [] },
-    ha: { enabled: !!a.ha.enabled, later: !a.ha.enabled && (!!a.ha.later || !info.configured), url: a.ha.url || "", token: "" },
+    ha: { enabled: !!a.ha.enabled, make: !!a.ha.make, later: !a.ha.enabled && !a.ha.make && (!!a.ha.later || !info.configured), url: a.ha.url || "", token: "" },
     voice: {
       want: (a.voice && a.voice.want) || "no", devices: (a.voice && a.voice.devices) || [], echo: (a.voice && a.voice.echo) || "",
       link: (a.voice && a.voice.link) || [], ha_cloud: (a.voice && a.voice.ha_cloud) || "", // never assumed: the person answers

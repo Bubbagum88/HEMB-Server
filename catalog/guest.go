@@ -18,6 +18,25 @@ type Guest struct {
 	Important bool `json:"important,omitempty"`
 	// Devices it may want passed through from the node: usb (a Zigbee or Z-Wave stick), gpu.
 	Devices []string `json:"devices,omitempty"`
+	// VMImage: the app also comes as a whole system of its own on a ready-made disk (Home Assistant OS). It is used
+	// when its guest is a VM; HEMB makes the VM from it and connects to it, and installs nothing inside.
+	VMImage *VMImage `json:"vm_image,omitempty"`
+}
+
+// VMImage is a ready-made disk its makers publish with their releases on GitHub, packed in an .ova.
+type VMImage struct {
+	Name     string `json:"name"`     // Home Assistant OS
+	Platform string `json:"platform"` // the machine's platform in hemb.json: haos
+	Releases string `json:"releases"` // GitHub's API address of the latest release (version, files, their SHA-256)
+	Asset    string `json:"asset"`    // the .ova in the release: haos_ova-{version}.ova
+	Disk     string `json:"disk"`     // the disk inside the .ova: home-assistant.vmdk
+	DiskGB   int    `json:"disk_gb"`  // the size of that disk: the VM's can be bigger, not smaller
+	RAMMB    int    `json:"ram_mb"`   // the least its makers ask for
+	Cores    int    `json:"cores"`
+	X86V2    bool   `json:"x86_v2,omitempty"` // it doesn't start on an older processor (or VM CPU type)
+	Port     int    `json:"port"`             // where its web page answers
+	Why      string `json:"why"`              // what it gives over the container, shown in the plan
+	Next     string `json:"next"`             // what the person does once it runs; {url} is its web page
 }
 
 // GuestKinds are the values of guest.kind.
@@ -48,6 +67,17 @@ func validateGuest(c Component) []error {
 	}
 	if g.Kind == "vm" && g.Why == "" {
 		bad("kind vm needs why: the plan tells the person why this app can't share an LXC container")
+	}
+	if v := g.VMImage; v != nil {
+		if g.Kind != "vm" && g.Kind != "either" {
+			bad("vm_image needs kind vm or either")
+		}
+		if !strings.HasPrefix(v.Releases, "https://api.github.com/repos/") || !strings.Contains(v.Asset, "{version}") || !strings.HasSuffix(v.Asset, ".ova") {
+			bad("vm_image: releases is a GitHub API address, and asset an .ova with {version} in its name")
+		}
+		if v.Name == "" || v.Platform == "" || v.Disk == "" || v.Why == "" || v.Next == "" || v.DiskGB <= 0 || v.RAMMB <= 0 || v.Cores <= 0 || v.Port <= 0 {
+			bad("vm_image needs name, platform, disk, disk_gb, ram_mb, cores, port, why and next")
+		}
 	}
 	for _, d := range g.Devices {
 		if !contains(GuestDevices, d) {

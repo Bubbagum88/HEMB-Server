@@ -233,3 +233,77 @@ func strs(v any) []string {
 	}
 	return out
 }
+
+// "Make one for me" on the Smart home step: Home Assistant OS in a VM of its own, planned with the other guests.
+func TestWizardMakesHomeAssistantOS(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	url, fp := fakeProxmox(t)
+	pm := `{"use":true,"url":"` + url + `","token_id":"` + pmToken + `","fingerprint":"` + fp + `","secret":"` + pmSecret + `","guests":{"haos":{"kind":"vm","apps":["home-assistant"],"cores":3}}}`
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return do(h, "POST", path, "127.0.0.1:1", jsonHdr, body)
+	}
+	save := func(proxmox, ha string) *httptest.ResponseRecorder {
+		return post("/api/setup/save", `{"situation":"fresh","platform":"proxmox","apps":["jellyfin"],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","ha":`+ha+proxmox+`}`)
+	}
+
+	w := post("/api/setup/proxmox/plan", `{"proxmox":`+pm+`,"apps":["jellyfin","home-assistant"]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("plan: %d %s", w.Code, w.Body.String())
+	}
+	found := false
+	for _, g := range decode(t, w)["guests"].([]any) {
+		if g := g.(map[string]any); g["name"] == "haos" {
+			found = g["kind"] == "vm" && g["image"] == "Home Assistant OS" && g["ram_mb"] == float64(2048) && g["address"] != "192.0.2.56/24"
+		}
+	}
+	if !found {
+		t.Errorf("no Home Assistant OS in the plan: %s", w.Body.String())
+	}
+
+	if w := save("", `{"make":true}`); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "connect to Proxmox") {
+		t.Errorf("without a cluster: %d %s", w.Code, w.Body.String())
+	}
+	if w := save(`,"proxmox":`+pm, `{"make":true}`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ha config.Instance
+	for _, in := range cfg.Components {
+		if in.ID == "home-assistant" {
+			ha = in
+		}
+	}
+	if !ha.InstallsHere() || !cfg.HA.Later || !haosPlanned(cfg) || cfg.Proxmox.Guests["haos"].Cores != 3 {
+		t.Errorf("saved: %+v %+v %+v", ha, cfg.HA, cfg.Proxmox.Guests)
+	}
+	if _, waiting := proxmox.Waiting(cfg); !strings.Contains(strings.Join(waiting, ","), "home-assistant") {
+		t.Errorf("it would be installed on this machine: %v", waiting)
+	}
+	a := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)["ha"].(map[string]any)
+	if a["make"] != true || a["enabled"] != false {
+		t.Errorf("answers given back: %v", a)
+	}
+
+	// once it runs, the page shows it as linked, and a second one is refused
+	for i := range cfg.Components {
+		if cfg.Components[i].ID == "home-assistant" {
+			cfg.Components[i].Install, cfg.Components[i].Host = false, "192.0.2.53"
+		}
+	}
+	cfg.HA.URL, cfg.HA.Later = "http://192.0.2.53:8123", false
+	cfg.Machines = map[string]config.Machine{"192.0.2.53": {Platform: "haos", ProxmoxGuest: "haos"}}
+	if err := cfg.Save(s.ConfigPath); err != nil {
+		t.Fatal(err)
+	}
+	a = decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)["ha"].(map[string]any)
+	if a["enabled"] != true || a["make"] == true || a["url"] != "http://192.0.2.53:8123" {
+		t.Errorf("answers once it runs: %v", a)
+	}
+	if w := save(`,"proxmox":`+pm, `{"make":true}`); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "linked to the Home Assistant at http://192.0.2.53:8123") {
+		t.Errorf("a second one: %d %s", w.Code, w.Body.String())
+	}
+}
