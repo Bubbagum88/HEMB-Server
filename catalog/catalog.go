@@ -404,13 +404,17 @@ type Step struct {
 	Delete     string            `json:"delete,omitempty"`     // where to delete it, when it isn't DELETE collection/{id}
 	Test       string            `json:"test,omitempty"`       // the program's own test call for the object (*arr: /downloadclient/test)
 	Absent     bool              `json:"absent,omitempty"`     // make sure it doesn't exist (undo)
-	Items      string            `json:"items,omitempty"`      // the answer's field holding the list, when it isn't a bare list (Jellyfin: Items)
+	Items      string            `json:"items,omitempty"`      // the answer's field holding the list, when it isn't a bare list (Jellyfin: Items); OneObject when the answer is one object
 	Save       map[string]string `json:"save,omitempty"`       // secret option (or login) <- field of the object, kept beside the config
 	Flow       string            `json:"flow,omitempty"`       // create through the program's setup flow: create starts it, flow submits each form, filled from data (Music Assistant: /config/flows/submit)
 
 	// http: skip the call when the program already says it's done (a first-run wizard that's complete).
 	Unless *Unless `json:"unless,omitempty"`
 }
+
+// OneObject is the items value for a program's settings that are one object, not a list (*arr: /config/host): there's
+// nothing to match or create, only fields to keep right.
+const OneObject = "."
 
 // SelfChecking says whether every step HEMB carries out is an api-ensure step: those check before they change
 // anything, so the link's verify is the same steps in check mode and its undo the same steps with absent.
@@ -482,12 +486,22 @@ func applies(when string, vars map[string]string) bool {
 	if when == "" {
 		return true
 	}
+	is := func(on string) string {
+		if vars[SecretIsSet(on)] != "" {
+			return "set"
+		}
+		return vars[on]
+	}
 	if on, val, ok := strings.Cut(when, "!="); ok {
-		return vars[on] != val
+		return is(on) != val
 	}
 	on, val, _ := strings.Cut(when, "=")
-	return vars[on] == val
+	return is(on) == val
 }
+
+// SecretIsSet is the var that says a secret option has a value, for conditions like web_password=set. Its name is
+// one no template can spell, like the secret's own, so a condition never puts anything about a secret in a file.
+func SecretIsSet(option string) string { return "\x00set:" + option }
 
 type Settings struct {
 	URL  string `json:"url,omitempty"`  // the component's own settings page
@@ -641,8 +655,11 @@ func (cat *Catalog) Validate() []error {
 			bad(c, "%s: features is only for ha-expose, as supported-feature bits", where)
 		}
 		if s.Verb == "api-ensure" {
-			if !strings.HasPrefix(s.Collection, "/") || len(s.Match) == 0 {
-				bad(c, "%s: api-ensure needs a collection (starting with /) and match fields", where)
+			if !strings.HasPrefix(s.Collection, "/") || (len(s.Match) == 0) != (s.Items == OneObject) {
+				bad(c, "%s: api-ensure needs a collection (starting with /) and match fields (no match for one object: items %q)", where, OneObject)
+			}
+			if s.Items == OneObject && (len(s.Data) == 0 || s.Schema != "" || s.Body != "" || s.Create != "" || s.Delete != "" || s.Absent || s.Flow != "") {
+				bad(c, "%s: one object (items %q) is always there, so it only takes data", where, OneObject)
 			}
 			if s.On != "" && s.On != "consumer" && s.On != "provider" {
 				bad(c, "%s: on must be consumer or provider", where)
@@ -686,6 +703,9 @@ func (cat *Catalog) Validate() []error {
 			known := on == "provider.id" && isComponent
 			for _, o := range c.Options {
 				known = known || o.Name == on
+				if o.Name == on && o.Type == "secret" && val != "set" {
+					bad(c, "%s: when can only ask whether the secret %s is set (%s=set or %s!=set), never its value", where, on, on, on)
+				}
 			}
 			if !ok || val == "" || !known {
 				bad(c, "%s: when must name one of the component's options and a value, like backup_target=usb, or provider.id and a program", where)

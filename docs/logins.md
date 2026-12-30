@@ -93,7 +93,7 @@ In `component.json`:
 | `rename` | the user name can change |
 | `min_password`, `user_pattern`, `rules` | the app's own limits; `rules` says them in words on the tab |
 | `optional` | the app runs without a login until one is set (the *arr apps) |
-| `verify` | one sign-in with the kept login: `path`, `method`, `body` (JSON or form fields), `basic` (HTTP basic auth), `header` (the login header's value), `expect`, `contains`, `deny` (a Location that means no: the *arr apps' `loginFailed`), `refuse` (a body that means no: older qBittorrent's `Fails.`), or `probe` (`mqtt`). Left out: the app's `login.session` |
+| `verify` | one sign-in with the kept login: `path`, `method`, `body` (JSON or form fields), `basic` (HTTP basic auth), `header` (the login header's value), `expect`, `contains`, `deny` (a Location that means no: the *arr apps' `loginFailed`), `refuse` (a body that means no: older qBittorrent's `Fails.`), or `probe` (`mqtt`); `off`: a settings object in the app's API (`path`, `field`, `equals`) that says its sign-in is turned off, asked before trying the login. Left out: the app's `login.session` |
 | `change` | `api` calls, run in order with HEMB's key: `find` (a list and match; later calls use `{found.<field>}`), `get` + `set` (read an object, change fields, send it back to `path`, which can use the object's own `{found.id}`), or `method` + `path` + `body`. `when: rename` runs only when the name changes. `{account.user}` and `{secret:account.password}` are the new login; the options are still the old one |
 | `where` | where to change it by hand |
 | `change[].part` | with `get`: send only this field of the object, with `set` applied to it (Jellyfin's user `Policy`, to turn a locked-out account on again) |

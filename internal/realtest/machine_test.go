@@ -273,6 +273,21 @@ func (m *machine) linked(t *testing.T) {
 			t.Errorf("%s's own test of its %s: %v", x.app, x.list, err)
 		}
 	}
+	for name := range m.all.secrets {
+		app, option, _ := strings.Cut(name, ".")
+		if option != "web_password" || !m.now.has(app) {
+			continue
+		}
+		var conf struct{ AuthenticationMethod, Username string }
+		if err := m.arr(app, "GET", "config/host", &conf); err != nil {
+			t.Errorf("reading %s's sign-in: %v", app, err)
+		} else if conf.AuthenticationMethod != "forms" || conf.Username != "admin" {
+			t.Errorf("%s: sign-in is %q for %q, want forms for admin", app, conf.AuthenticationMethod, conf.Username)
+		}
+		if out, err := m.run(t, "logins"); err != nil || strings.Contains(out, "WRONG") {
+			t.Errorf("hemb logins: %v\n%s", err, out)
+		}
+	}
 	if t.Failed() {
 		t.FailNow()
 	}

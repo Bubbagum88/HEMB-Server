@@ -447,27 +447,6 @@
       }
     },
     {
-      "kind": "tv-manager",
-      "protocol": "arr",
-      "optional": true,
-      "why": "Upcoming episodes calendar and download queue",
-      "link": [
-        {
-          "verb": "ha-integration",
-          "domain": "sonarr",
-          "data": {
-            "url": "http://{provider.host}:{provider.port}",
-            "api_key": "{secret:provider.login}"
-          }
-        }
-      ],
-      "verify": {
-        "verb": "test",
-        "probe": "ha-entry",
-        "domain": "sonarr"
-      }
-    },
-    {
       "kind": "movie-manager",
       "protocol": "arr",
       "optional": true,

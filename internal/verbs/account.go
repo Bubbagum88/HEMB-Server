@@ -43,6 +43,9 @@ func (r *Runner) VerifyAccount(ctx context.Context, c catalog.Component, vars ma
 		token := ss.Token[strings.LastIndexByte(ss.Token, '.')+1:] // the answer names the token's field
 		v = &catalog.AccountVerify{Path: ss.Path, Body: ss.Body, Header: ss.Header, Contains: `"` + token + `"`}
 	}
+	if v.Off != nil && r.signInOff(ctx, c, *v.Off, vars) {
+		return Outcome{Status: Failed, Detail: c.Name + " doesn't ask for a login: its sign-in is off, as on a new " + c.Name + " or one that lost its data. hemb apply turns it on again if HEMB installed it; otherwise set it again on the Logins tab"}
+	}
 	if v.Probe != "" {
 		t := r.Target(catalog.Step{Probe: v.Probe}, vars)
 		t.User, t.Password = user, pw
@@ -130,6 +133,17 @@ func appRoot(vars map[string]string) string {
 		root += ":" + vars["port"]
 	}
 	return root + vars["base_path"]
+}
+
+// signInOff asks the program's API whether its sign-in is off. Not knowing (no key, no answer) isn't off.
+func (r *Runner) signInOff(ctx context.Context, c catalog.Component, off catalog.AccountOff, vars map[string]string) bool {
+	t, ok := r.apiTarget(ctx, c, catalog.Step{}, vars, false)
+	if !ok {
+		return false
+	}
+	api := &apiClient{t: t, http: r.httpClient(), items: catalog.OneObject}
+	conf, err := api.list(ctx, off.Path)
+	return err == nil && jsonScalar(conf[0][off.Field]) == off.Equals
 }
 
 // ChangeAccount changes c's login through its API (an account with method api), with HEMB's key for it: the user

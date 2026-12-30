@@ -66,7 +66,8 @@ func TestSupportLevels(t *testing.T) {
 	}
 	// Spot checks that pin the rules down.
 	for id, want := range map[string][2]int{ // setup, API
-		"sonarr":         {1, 3},
+		"sonarr":         {3, 3}, // its sign-in is optional, set from the Logins tab
+		"bazarr":         {1, 2},
 		"radicale":       {3, 2},
 		"readarr":        {0, 3},
 		"wyoming-piper":  {3, 3},

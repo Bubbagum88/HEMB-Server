@@ -90,14 +90,14 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
-| Setup | 11 | 33 | 1 | 15 |
+| Setup | 11 | 32 | 1 | 16 |
 | Settings | 0 | 17 | 30 | 13 |
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 12 | 31 | 5 | 1 |
-| Update | 48 | 0 | 0 | 1 |
-| Reinstall | 0 | 0 | 48 | 1 |
+| Modify | 12 | 31 | 4 | 2 |
+| Update | 47 | 0 | 0 | 2 |
+| Reinstall | 0 | 0 | 47 | 2 |
 
 ## Every program, by tier
 
@@ -166,7 +166,7 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 | Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
 | Radarr (`radarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 14/24 |
 | Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | n/a | n/a | n/a | 9/12 |
-| Sonarr (`sonarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 14/24 |
+| Sonarr (`sonarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
 | Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
 | NZBGet (`nzbget`) | downloads | 1 · first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves 1 HA entry | 3 · 5 of 5 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 12/24 |
 | qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 6 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
@@ -216,7 +216,7 @@ Programs that most others depend on come first (connections, either side), then 
 
 1. [Home Assistant](#home-assistant): 12/24, 34 connections
 2. [Radarr](#radarr): 14/24, 11 connections
-3. [Sonarr](#sonarr): 14/24, 11 connections
+3. [Sonarr](#sonarr): 21/24, 11 connections
 4. [Music Assistant](#music-assistant): 13/24, 9 connections
 5. [Jellyfin](#jellyfin): 21/24, 8 connections
 6. [Plex Media Server](#plex): 12/24, 6 connections
@@ -1013,13 +1013,9 @@ Variations:
 <a id="sonarr"></a>`sonarr` · acquisition · automation · Finds, downloads, renames and sorts TV shows
 
 Gaps:
-- Setup: first run by hand: "Set Sonarr's sign-in on HEMB's Logins tab (or in Sonarr: Settings > General > Authentication)."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `bazarr` (tv-manager/arr): connection made by hand.
 - Integration: used by `jellyseerr` (tv-manager/arr): connection made by hand.
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
-- Module: integrations: its Home Assistant link (tv-manager/arr) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.

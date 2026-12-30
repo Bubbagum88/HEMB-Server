@@ -82,7 +82,9 @@
       "probe": "http",
       "path": "/ping",
       "timeout": 300
-    },
+    }
+  ],
+  "configure": [
     {
       "verb": "api-ensure",
       "collection": "/rootfolder",
@@ -93,9 +95,24 @@
       "text": "In Sonarr: Settings > Media Management > Root Folders: add /data/media/tv"
     },
     {
+      "verb": "api-ensure",
+      "when": "web_password=set",
+      "collection": "/config/host",
+      "items": ".",
+      "data": {
+        "authenticationMethod": "forms",
+        "username": "{web_user}",
+        "password": "{secret:consumer.web_password}",
+        "passwordConfirmation": "{secret:consumer.web_password}"
+      },
+      "url": "http://{host}:{port}/settings/general",
+      "text": "In Sonarr: Settings > General > Authentication: Forms (Login Page), user name {web_user}, and the password HEMB keeps (Logins tab)"
+    },
+    {
       "verb": "manual",
-      "url": "http://{host}:{port}/",
-      "text": "Set Sonarr's sign-in on HEMB's Logins tab (or in Sonarr: Settings > General > Authentication). HEMB has already added /data/media/tv as its root folder and connects its download client."
+      "when": "web_password!=set",
+      "url": "http://{host}:{port}/settings/general",
+      "text": "Sonarr has no sign-in yet, so anyone on your network can open it. Set one on HEMB's Logins tab (or in Sonarr: Settings > General > Authentication)."
     }
   ],
   "folders": [
@@ -127,7 +144,12 @@
     "verify": {
       "path": "/login",
       "body": "username={web_user}&password={secret:consumer.web_password}",
-      "deny": "loginFailed"
+      "deny": "loginFailed",
+      "off": {
+        "path": "/config/host",
+        "field": "authenticationMethod",
+        "equals": "none"
+      }
     },
     "change": [
       {
@@ -168,14 +190,68 @@
       "type": "text",
       "default": "admin",
       "advanced": true,
-      "help": "The name for Sonarr's own sign-in page, set from HEMB's Logins tab."
+      "help": "The name for Sonarr's own sign-in page, set from HEMB's Logins tab.",
+      "change": "steps"
     },
     {
       "name": "web_password",
       "label": "Sonarr sign-in password",
       "type": "secret",
       "env": "SONARR_WEB_PASSWORD",
-      "help": "Set from HEMB's Logins tab, which turns on Sonarr's sign-in page (forms) with it. Kept in secrets/sonarr.web_password beside hemb.json."
+      "help": "Set from HEMB's Logins tab, which turns on Sonarr's sign-in page (forms) with it. Kept in secrets/sonarr.web_password beside hemb.json.",
+      "change": "steps"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/sonarr",
+      "is": "state",
+      "why": "settings, history and the SQLite database (sonarr.db), so it's backed up with Sonarr stopped; Sonarr's own weekly backups (Backups) are in here too"
+    },
+    {
+      "path": "{data_dir}/sonarr/MediaCover",
+      "is": "cache",
+      "why": "posters and banners, downloaded again"
+    },
+    {
+      "path": "{data_dir}/sonarr/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Sonarr/Sonarr/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Upcoming episodes calendar and download queue",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "sonarr",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.login}"
+          }
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "sonarr",
+          "expose": [
+            "calendar"
+          ]
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "sonarr"
+      },
+      "voice": [
+        "which TV episodes come out this week"
+      ]
+    }
+  }
 }

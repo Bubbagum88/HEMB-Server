@@ -112,6 +112,10 @@ first; do the same by hand.
   `password`, `passwordConfirmation` (HEMB does this with the API key, which never depends on the password).
 - **Lost password** (Servarr FAQ): stop it, delete the `AuthenticationMethod` line from `config.xml` (make sure
   there's only one), start it: it asks for a new login.
+- **Lost data**: a new database has no sign-in (`authenticationMethod` is `none`), and the app opens for anyone.
+  `hemb apply` sets the one HEMB keeps again (Sonarr's `configure` steps). Tried on the real apps (December 2026): the
+  name is kept in small letters and taken in any case; and Sonarr 4.0.20, Lidarr and Prowlarr 3.2 that get a sign-in
+  attempt while their sign-in is off refuse every login set afterwards until they restart, so HEMB reads the setting first.
 - HEMB sets the API key itself (`<APP>__AUTH__APIKEY`), so a lost password is just `sudo hemb logins set sonarr`.
 - Sources: [Servarr wiki: Sonarr FAQ](https://wiki.servarr.com/sonarr/faq), [forum: v4 password reset](https://forums.sonarr.tv/t/v4-password-reset/32603).
 

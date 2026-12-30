@@ -40,6 +40,8 @@ var homes = map[string]home{
 		apps: append(install(hub, "jellyfin", "qbittorrent", "transmission", "sonarr", "radarr", "lidarr", "prowlarr"),
 			// 8080 is qBittorrent's here: a moved port has to reach every link too
 			config.Instance{ID: "sabnzbd", Install: true, Ports: map[string]int{"download-client": 8085}}),
+		// a sign-in set from the Logins tab has to come back with an app that lost its data
+		secrets: map[string]string{"sonarr.web_password": ""},
 		links: append(inHA(map[string]string{"jellyfin": "jellyfin", "qbittorrent": "qbittorrent", "transmission": "transmission",
 			"sonarr": "sonarr", "radarr": "radarr", "sabnzbd": "sabnzbd"}),
 			link{"jellyfin", "keys", "HEMB", "jellyfin"},
