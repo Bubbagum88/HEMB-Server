@@ -79,6 +79,10 @@ type InstallRequest struct {
 	// ShareLogins are the SMB logins for that machine's shares (the share's secret name to username and password).
 	ShareLogins map[string]map[string]string `json:"share_logins,omitempty"`
 	DryRun      bool                         `json:"dry_run,omitempty"`
+	// Job names the install, so it can be asked for again after the connection drops (jobs.go; Client sets it).
+	// History is the controller's job it is part of, for the history on both machines.
+	Job     string `json:"job,omitempty"`
+	History string `json:"history,omitempty"`
 }
 
 // Step is one install step's result, as hemb apply shows it.
@@ -99,6 +103,9 @@ type installLine struct {
 	// older than these skips the lines.
 	Live *live.Event `json:"live,omitempty"`
 	Beat bool        `json:"beat,omitempty"`
+	// From, on the first line, is how many steps are left out because the controller heard them already. It's less
+	// than what the controller asked for when the agent was restarted and had to begin again.
+	From *int `json:"from,omitempty"`
 }
 
 // NotInstalledHere is the agent's answer to a removal of an app it doesn't have (never installed there, or removed
@@ -111,4 +118,10 @@ type RemoveRequest struct {
 	Version string `json:"version"`
 	ID      string `json:"id"`
 	DryRun  bool   `json:"dry_run,omitempty"`
+	Job     string `json:"job,omitempty"` // as in InstallRequest
+	History string `json:"history,omitempty"`
+}
+
+type stopRequest struct {
+	Job string `json:"job"`
 }

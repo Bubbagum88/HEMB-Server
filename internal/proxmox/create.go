@@ -189,7 +189,7 @@ func (c *Client) CreateLXC(ctx context.Context, s LXCSpec) error {
 
 // StartLXC starts a container that exists but is stopped.
 func (c *Client) StartLXC(ctx context.Context, node string, id int) error {
-	return c.postTask(ctx, node, fmt.Sprintf("/nodes/%s/lxc/%d/status/start", url.PathEscape(node), id), url.Values{})
+	return c.power(ctx, "lxc", node, id, "start")
 }
 
 // LXCAddress waits until the container reports an IPv4 address on eth0 (from DHCP or its static setting).
@@ -282,31 +282,46 @@ var (
 	LockWait    = 10 * time.Minute
 )
 
-// LXCRunning reads whether a container runs.
-func (c *Client) LXCRunning(ctx context.Context, node string, id int) (bool, error) {
+// guestPath is a guest's place in the API: containers are under lxc, VMs under qemu.
+func guestPath(kind, node string, id int) string {
+	if kind != "lxc" {
+		kind = "qemu"
+	}
+	return fmt.Sprintf("/nodes/%s/%s/%d", url.PathEscape(node), kind, id)
+}
+
+// power starts or stops a guest and waits until Proxmox has done it.
+func (c *Client) power(ctx context.Context, kind, node string, id int, action string) error {
+	return c.postTask(ctx, node, guestPath(kind, node, id)+"/status/"+action, url.Values{})
+}
+
+// running reads whether a guest runs.
+func (c *Client) running(ctx context.Context, kind, node string, id int) (bool, error) {
 	var st struct {
 		Status string `json:"status"`
 	}
-	if err := c.Get(ctx, fmt.Sprintf("/nodes/%s/lxc/%d/status/current", url.PathEscape(node), id), &st); err != nil {
+	if err := c.Get(ctx, guestPath(kind, node, id)+"/status/current", &st); err != nil {
 		return false, err
 	}
 	return st.Status == "running", nil
 }
 
-// WaitUnlocked waits until Proxmox has no task running on the container: a create that carried on in Proxmox
-// while HEMB was down (Proxmox runs it by itself) finishes or fails there first.
-func (c *Client) WaitUnlocked(ctx context.Context, node string, id int) error {
+// waitUnlocked waits until Proxmox has no task running on the guest: a create that carried on in Proxmox while
+// HEMB was down (Proxmox runs it by itself) finishes or fails there first.
+func (c *Client) waitUnlocked(ctx context.Context, kind, node string, id int) error {
 	deadline := time.Now().Add(LockWait)
 	for {
-		lc, err := c.LXCConfig(ctx, node, id)
-		if err != nil {
+		var gc struct {
+			Lock string `json:"lock"`
+		}
+		if err := c.Get(ctx, guestPath(kind, node, id)+"/config", &gc); err != nil {
 			return err
 		}
-		if lc.Lock == "" {
+		if gc.Lock == "" {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("CT %d is still locked (%s) by a Proxmox task: see the node's Tasks in Proxmox's web page", id, lc.Lock)
+			return fmt.Errorf("%s %d is still locked (%s) by a Proxmox task: see the node's Tasks in Proxmox's web page", kindName(kind), id, gc.Lock)
 		}
 		select {
 		case <-ctx.Done():
@@ -318,13 +333,13 @@ func (c *Client) WaitUnlocked(ctx context.Context, node string, id int) error {
 
 // StopLXC stops a container at once (no clean shutdown: used only to undo one that holds nothing yet).
 func (c *Client) StopLXC(ctx context.Context, node string, id int) error {
-	return c.postTask(ctx, node, fmt.Sprintf("/nodes/%s/lxc/%d/status/stop", url.PathEscape(node), id), url.Values{})
+	return c.power(ctx, "lxc", node, id, "stop")
 }
 
-// DeleteLXC destroys a stopped container and its disks.
-func (c *Client) DeleteLXC(ctx context.Context, node string, id int) error {
+// destroy removes a stopped guest and its disks.
+func (c *Client) destroy(ctx context.Context, kind, node string, id int) error {
 	var upid string
-	if err := c.do(ctx, "DELETE", fmt.Sprintf("/nodes/%s/lxc/%d?purge=1&destroy-unreferenced-disks=1", url.PathEscape(node), id), nil, &upid); err != nil {
+	if err := c.do(ctx, "DELETE", guestPath(kind, node, id)+"?purge=1&destroy-unreferenced-disks=1", nil, &upid); err != nil {
 		return err
 	}
 	if upid == "" {

@@ -28,6 +28,7 @@ type Client struct {
 	Fingerprint string // the agent's certificate, pinned at pairing
 	Token       string
 	silent      time.Duration // agentSilent; tests set another
+	reconnect   time.Duration // reconnectFor; tests set another
 	Timeout     time.Duration // per request; installs pull images and can take long (0: 30 minutes)
 }
 
@@ -56,7 +57,7 @@ func pinned(fp string, timeout time.Duration) *http.Client {
 					return errors.New("the agent sent no certificate")
 				}
 				if got := Fingerprint(cs.PeerCertificates[0].Raw); got != fp {
-					return fmt.Errorf("the agent's certificate changed (%s, paired with %s): if that machine was reinstalled, pair it again; otherwise something else is answering at its address", short(got), short(fp))
+					return wrongCert{fmt.Errorf("the agent's certificate changed (%s, paired with %s): if that machine was reinstalled, pair it again; otherwise something else is answering at its address", short(got), short(fp))}
 				}
 				return nil
 			},
@@ -68,6 +69,9 @@ func pinned(fp string, timeout time.Duration) *http.Client {
 	}
 	return &http.Client{Transport: tr, Timeout: timeout}
 }
+
+// wrongCert is another machine at the agent's address, or the same one reinstalled: asking again won't help.
+type wrongCert struct{ error }
 
 func short(fp string) string {
 	if len(fp) > 19 {
@@ -153,7 +157,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (*http.R
 	}
 	resp, err := pinned(c.Fingerprint, t).Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the agent at %s: %w", c.Addr, err)
+		err = fmt.Errorf("the agent at %s: %w", c.Addr, err)
+		var other wrongCert
+		if errors.As(err, &other) {
+			return nil, err
+		}
+		return nil, lost{err}
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
@@ -191,36 +200,28 @@ func (c *Client) DiskOf(ctx context.Context, folder string) (*DiskUse, error) {
 	return f.Disk, nil
 }
 
-// Install has the agent install one app, reporting each step as it finishes. It returns the app's secrets
-// afterwards.
+// Install has the agent install one app, reporting each step as it finishes, also over a connection that drops in
+// between (jobs.go). It returns the app's secrets afterwards. When ctx ends, the agent is told to stop.
 func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(Step)) (map[string]string, error) {
-	ctx, dog := c.watch(ctx)
-	defer dog.stop()
-	resp, err := c.do(ctx, http.MethodPost, "/v1/install", req)
-	if err != nil {
-		return nil, dog.or(err)
+	var err error
+	if req.Job, err = randomHex(16); err != nil {
+		return nil, err
 	}
-	defer resp.Body.Close()
-	saved, err := readSteps(ctx, resp.Body, "install", progress)
-	return saved, dog.or(err)
+	return c.follow(ctx, "/v1/install", req.Job, req, "install", progress)
 }
 
-// Remove has the agent take one app it installed off its machine, reporting each step as it finishes.
+// Remove has the agent take one app it installed off its machine, like Install.
 func (c *Client) Remove(ctx context.Context, req RemoveRequest, progress func(Step)) error {
-	ctx, dog := c.watch(ctx)
-	defer dog.stop()
-	resp, err := c.do(ctx, http.MethodPost, "/v1/remove", req)
-	if err != nil {
-		err = dog.or(err)
-		var nf notFound
-		if errors.As(err, &nf) {
-			return ErrOldAgent
-		}
+	var err error
+	if req.Job, err = randomHex(16); err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	_, err = readSteps(ctx, resp.Body, "removal", progress)
-	return dog.or(err)
+	_, err = c.follow(ctx, "/v1/remove", req.Job, req, "removal", progress)
+	var nf notFound
+	if errors.As(err, &nf) {
+		return ErrOldAgent
+	}
+	return err
 }
 
 // Stacks asks the agent for the Compose projects HEMB made on its machine, with Docker's record of each container.
@@ -255,6 +256,8 @@ type watchdog struct {
 	silent time.Duration
 	cancel context.CancelCauseFunc
 	ctx    context.Context
+	heard  func()    // told of each sign of life; nil: nobody asks
+	from   func(int) // told how many steps the answer leaves out
 }
 
 // errSilent is a machine that stopped answering in the middle of a job. It counts as a network timeout, so the
@@ -285,8 +288,11 @@ func (c *Client) watch(ctx context.Context) (context.Context, *watchdog) {
 // sign is a sign of life from the agent.
 func (d *watchdog) sign() {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	d.timer.Reset(d.silent)
+	d.mu.Unlock()
+	if d.heard != nil {
+		d.heard()
+	}
 }
 
 func (d *watchdog) stop() {
@@ -298,7 +304,7 @@ func (d *watchdog) stop() {
 func (d *watchdog) or(err error) error {
 	var s errSilent
 	if err != nil && errors.As(context.Cause(d.ctx), &s) {
-		return s
+		return lost{s}
 	}
 	return err
 }
@@ -315,6 +321,9 @@ func readSteps(ctx context.Context, body io.Reader, what string, progress func(S
 		}
 		if d, _ := ctx.Value(dogKey{}).(*watchdog); d != nil && (l.Beat || l.Live != nil) {
 			d.sign()
+			if l.From != nil && d.from != nil {
+				d.from(*l.From)
+			}
 		}
 		switch {
 		case l.Live != nil:
@@ -330,9 +339,9 @@ func readSteps(ctx context.Context, body io.Reader, what string, progress func(S
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("the agent stopped answering: %w", err)
+		return nil, lost{fmt.Errorf("the agent stopped answering: %w", err)}
 	}
-	return nil, fmt.Errorf("the agent stopped answering before the %s finished", what)
+	return nil, lost{fmt.Errorf("the agent stopped answering before the %s finished", what)}
 }
 
 // notFound is a 404 from the agent: an agent older than the question.

@@ -22,7 +22,6 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/homenet"
-	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
@@ -67,6 +66,8 @@ type Server struct {
 	mu      sync.Mutex
 	tries   int
 	install sync.Mutex       // one install at a time
+	jobs    map[string]*job  // installs and removals by the name their controller gave them (jobs.go)
+	base    context.Context  // ends the jobs when the agent stops (ListenAndServe); nil: they end by themselves
 	offers  map[string]offer // tickets for fetching data folders (data.go), by their SHA-256
 	now     func() time.Time
 	beat    time.Duration // beatEvery; tests set another
@@ -109,10 +110,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/facts", s.authed(s.facts))
 	mux.HandleFunc("/v1/install", s.authed(s.installApp))
 	mux.HandleFunc("/v1/remove", s.authed(s.removeApp))
+	mux.HandleFunc("/v1/jobs/stop", s.authed(s.stopJob))
 	mux.HandleFunc("/v1/stacks", s.authed(s.stacks))
 	mux.HandleFunc("/v1/drives", s.authed(s.drives))
 	mux.HandleFunc("/v1/drives/mount", s.authed(s.changing("mounting a drive", s.mountDrive)))
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
+	mux.HandleFunc("/v1/usb", s.authed(s.usb))
+	mux.HandleFunc("/v1/graphics", s.authed(s.graphics))
+	mux.HandleFunc("/v1/lxc/device", s.authed(s.changing("handing a device to a container", s.lxcDevice)))
+	mux.HandleFunc("/v1/pve/backup-job", s.authed(s.changing("setting up the guests' backup job", s.backupJob)))
 	mux.HandleFunc("/v1/smb", s.authed(s.smb))
 	mux.HandleFunc("/v1/smb/share", s.authed(s.changing("sharing a folder", s.smbShare)))
 	mux.HandleFunc("/v1/update", s.authed(s.update))
@@ -138,6 +144,7 @@ func (s *Server) Handler() http.Handler {
 
 // ListenAndServe serves the API over TLS with the agent's certificate.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+	s.base = ctx
 	srv := &http.Server{Addr: addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{s.Cert}, MinVersion: tls.VersionTLS12}}
 	go func() {
@@ -254,90 +261,15 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("this machine runs HEMB %s and the one asking runs %s: installs need the same version on both (on the HEMB machine: hemb machine update)", s.Version, req.Version), http.StatusConflict)
 		return
 	}
-	if !s.install.TryLock() {
-		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
-		return
-	}
-	var change *changelock.Lock
-	locked := true
-	unlock := func() {
-		if locked {
-			locked = false
-			change.Release()
-			s.install.Unlock()
-		}
-	}
-	defer unlock()
-	if !req.DryRun {
-		var err error
-		if change, err = s.lock("installing " + req.ID); err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-	}
-	cfg, err := s.merge(r.Context(), req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	ctx, send, quit := s.stream(w, r)
-	defer quit()
-	saved, err := s.Install(ctx, cfg, req.ID, req.DryRun, s.reports(ctx, req.DryRun, send))
-	unlock() // before the last line: the controller may ask for the next app as soon as it reads it
-	if err != nil {
-		send(installLine{Error: err.Error()})
-		return
-	}
-	send(installLine{Done: true, Saved: saved})
-}
-
-// beatEvery is how often a streamed answer says the agent is still there.
-const beatEvery = 10 * time.Second
-
-// stream starts a streamed answer: send writes one line, live progress of the work run with ctx goes out as it
-// happens, and so does a sign of life every few seconds. ctx ends when the controller hangs up (the person stopped
-// the job, or that machine is gone), which stops the work here too. quit must be called before the handler returns.
-func (s *Server) stream(w http.ResponseWriter, r *http.Request) (ctx context.Context, send func(installLine), quit func()) {
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	var mu sync.Mutex
-	closed := false
-	enc := json.NewEncoder(w)
-	fl, _ := w.(http.Flusher)
-	send = func(l installLine) {
-		mu.Lock()
-		defer mu.Unlock()
-		if closed {
-			return // the answer has ended
-		}
-		_ = enc.Encode(l)
-		if fl != nil {
-			fl.Flush()
-		}
-	}
-	send(installLine{Beat: true})
-	done := make(chan struct{})
-	every := s.beat
-	if every == 0 {
-		every = beatEvery
-	}
-	go func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-t.C:
-				send(installLine{Beat: true})
-			}
-		}
-	}()
-	return live.With(r.Context(), func(e live.Event) { send(installLine{Live: &e}) }), send, func() {
-		close(done)
-		mu.Lock()
-		closed = true
-		mu.Unlock()
-	}
+	id, history := req.Job, req.History
+	req.Job, req.History = "", ""
+	s.runJob(w, r, jobRequest{id: id, history: history, what: "installing " + req.ID, request: req, dry: req.DryRun},
+		func(ctx context.Context) (func(context.Context, func(installLine)) (map[string]string, error), error) {
+			cfg, err := s.merge(ctx, req)
+			return func(ctx context.Context, send func(installLine)) (map[string]string, error) {
+				return s.Install(ctx, cfg, req.ID, req.DryRun, s.reports(ctx, req.DryRun, send))
+			}, err
+		})
 }
 
 // reports sends each step to the controller and keeps it in this machine's own history.
@@ -391,50 +323,26 @@ func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this agent can't remove apps", http.StatusNotImplemented)
 		return
 	}
-	if !s.install.TryLock() {
-		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
-		return
-	}
-	var change *changelock.Lock
-	locked := true
-	unlock := func() {
-		if locked {
-			locked = false
-			change.Release()
-			s.install.Unlock()
-		}
-	}
-	defer unlock()
-	if !req.DryRun {
-		var err error
-		if change, err = s.lock("removing " + req.ID); err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-	}
-	ctx, send, quit := s.stream(w, r)
-	defer quit()
-	cfg, err := config.Load(s.ConfigPath())
-	installed := false
-	if err == nil {
-		for _, in := range cfg.Components {
-			installed = installed || (in.ID == req.ID && in.InstallsHere())
-		}
-	}
-	if !installed { // never installed here, or removed already: nothing to do, which is what was asked
-		unlock()
-		send(installLine{Step: &Step{Component: req.ID, Label: "remove", Outcome: verbs.Outcome{Status: verbs.Done, Detail: NotInstalledHere}}})
-		send(installLine{Done: true})
-		return
-	}
-	cfg = cfg.For(events.From(ctx))
-	err = s.Remove(ctx, cfg, req.ID, req.DryRun, s.reports(ctx, req.DryRun, send))
-	unlock()
-	if err != nil {
-		send(installLine{Error: err.Error()})
-		return
-	}
-	send(installLine{Done: true})
+	id, history := req.Job, req.History
+	req.Job, req.History = "", ""
+	s.runJob(w, r, jobRequest{id: id, history: history, what: "removing " + req.ID, request: req, dry: req.DryRun},
+		func(context.Context) (func(context.Context, func(installLine)) (map[string]string, error), error) {
+			return func(ctx context.Context, send func(installLine)) (map[string]string, error) {
+				report := s.reports(ctx, req.DryRun, send)
+				cfg, err := config.Load(s.ConfigPath())
+				installed := false
+				if err == nil {
+					for _, in := range cfg.Components {
+						installed = installed || (in.ID == req.ID && in.InstallsHere())
+					}
+				}
+				if !installed { // never installed here, or removed already: nothing to do, which is what was asked
+					report(Step{Component: req.ID, Label: "remove", Outcome: verbs.Outcome{Status: verbs.Done, Detail: NotInstalledHere}})
+					return nil, nil
+				}
+				return nil, s.Remove(ctx, cfg.For(events.From(ctx)), req.ID, req.DryRun, report)
+			}, nil
+		})
 }
 
 // merge makes the agent's view of the home: the request's, keeping the apps this agent installed before, with the
