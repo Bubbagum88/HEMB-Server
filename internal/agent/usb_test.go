@@ -112,10 +112,14 @@ func TestLXCDevice(t *testing.T) {
 		t.Errorf("gone already: %v %v", err, f.cmds)
 	}
 	req.Remove = false
-	if _, err := y.LXCDevice(ctx, req); err == nil || !strings.Contains(err.Error(), "isn't plugged in") || strings.Contains(strings.Join(f.cmds, " "), "pct set") {
+	if _, err := y.LXCDevice(ctx, req); err == nil || !strings.Contains(err.Error(), "isn't there") || strings.Contains(strings.Join(f.cmds, " "), "pct set") {
 		t.Errorf("a container given a missing device doesn't start: %v %v", err, f.cmds)
 	}
-	for _, p := range []string{"", "/dev/sda", "/dev/serial/by-id/../../sda", "/dev/serial/by-id/a,mode=0777", "/dev/serial/by-id/a b", skyPath + "\n"} {
+	f.pctConf, f.cmds, plugged = "dev0: /dev/x\n", nil, true
+	if _, err := y.LXCDevice(ctx, LXCDeviceRequest{ID: 201, Path: "/dev/dri/renderD128"}); err != nil || !strings.Contains(strings.Join(f.cmds, "\n"), "pct set 201 -dev1 /dev/dri/renderD128,gid=44,mode=0660\n") {
+		t.Errorf("a render node belongs to the video group: %v %v", err, f.cmds)
+	}
+	for _, p := range []string{"", "/dev/dri/card0", "/dev/dri/renderD128/../../sda", "/dev/sda", "/dev/serial/by-id/../../sda", "/dev/serial/by-id/a,mode=0777", "/dev/serial/by-id/a b", skyPath + "\n"} {
 		if _, err := y.LXCDevice(ctx, LXCDeviceRequest{ID: 201, Path: p}); err == nil {
 			t.Errorf("%q: allowed", p)
 		}

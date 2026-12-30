@@ -240,6 +240,7 @@ type System struct {
 	SambaDir string // /etc/samba
 	// USBDir and SerialDir are where the kernel lists USB devices and their serial ports (empty: the real ones).
 	USBDir, SerialDir string
+	DRMDir            string // /sys/class/drm (empty: the real one)
 }
 
 // RealSystem runs commands and writes units on this machine.

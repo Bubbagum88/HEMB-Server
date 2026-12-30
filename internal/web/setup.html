@@ -315,7 +315,7 @@ function draftOf() {
     data_dir: S.data_dir, media_dir: S.media_dir, stack_dir: S.stack_dir, puid: S.puid, pgid: S.pgid, connect: S.connect, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "make", "url"]), voice: S.voice,
     lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
     drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
-    cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests", "usb"]), { id: S.proxmox.token_id }),
+    cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests", "usb", "graphics"]), { id: S.proxmox.token_id }),
     guest_backup: pick(S.pmBk, ["on", "to", "storage", "server_storage", "days", "time", "keep", "all", "address", "datastore", "namespace", "user", "fingerprint"]),
     show_more: S.showMore, media_lib: S.mediaLib, media_share: pick(S.mShare, ["source", "read_only", "options", "user"]),
   };
@@ -1103,7 +1103,22 @@ function pmGuestBox(g, nodes) {
     '<label class="f"><span>Address' + mark("address") + '</span><input' + f("address") + ' value="' + esc(g.address || "dhcp") + '"><span class="h">dhcp, or like 192.168.1.60/24</span></label>') +
     "</div>" +
     '<details><summary>Why this plan</summary><ul>' + (g.why || []).map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul></details>" +
-    (g.usb ? pmUSBBox(g) : "") + pmNotes(g.problems) + "</div>";
+    (g.usb ? pmUSBBox(g) : "") + (g.gpu ? pmGPUBox(g) : "") + pmNotes(g.problems) + "</div>";
+}
+
+// Lending the node's graphics to the media apps in a container, for converting video.
+function pmGPUBox(g) {
+  const on = g.gpu.some((id) => (S.proxmox.graphics || []).includes(id)), nd = pmNodeOf(g.node), names = esc(g.gpu.map((id) => (appById(id) || { name: id }).name).join(", "));
+  const none = nd.agent && !nd.error && !(nd.gpus || []).length;
+  let out = '<details' + (on || S.pmGPUOpen ? " open" : "") + "><summary>Graphics for converting video" + (on ? ": on" : "") + '</summary><div style="display:grid;gap:12px;padding:4px 0 12px">' +
+    '<div class="row"><span class="muted" style="flex:1">Lets ' + names + " convert video with the Intel or AMD graphics of " + esc(g.node) + ", which takes far less of its processor. The node keeps using them too.</span>" +
+    '<button type="button" class="btn" data-action="pm-gpu">' + (S.pmBusy === "drives" ? "Looking…" : S.pmDrives ? "Look again" : "Look for graphics") + "</button></div>" + (S.pmDriveError ? note("bad", esc(S.pmDriveError)) : "") + (nd.error ? note("bad", esc(nd.error)) : "");
+  if (S.pmDrives && !nd.agent) out += '<div class="muted">Only the node\'s administrator can lend them, so HEMB needs its small agent on the node.</div>' + vNodeAccess([{ node: g.node }], "Let HEMB look on ");
+  if (none) out += note(on ? "warn" : "info", "HEMB found no Intel or AMD graphics that work on " + esc(g.node) + ".");
+  if (on || nd.agent && !none) out += '<label class="check"><input type="checkbox" data-pmgpu="' + esc(g.gpu.join(",")) + '"' + (on ? " checked" : "") + ">Use the graphics of " + esc(g.node) +
+    ((nd.gpus || []).length ? ' <span class="muted">' + esc(nd.gpus[0].driver === "i915" || nd.gpus[0].driver === "xe" ? "Intel" : "AMD") + "</span>" : "") + "</label>";
+  if (on && !none) out += note("info", "After Install, turn it on in each app's own transcoding settings too.");
+  return out + "</div></details>";
 }
 
 // The Zigbee or Z-Wave stick for Home Assistant's guest. A stick works only on the node it is plugged into, so
@@ -1209,7 +1224,7 @@ function pmBody() { // the Proxmox answers as the server reads them
   const shares = (pm.shares || []).filter((x) => !x.media).concat(S.pmLib === "share" && m.on ? [Object.assign({}, old, {
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
   return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, packing: pm.packing, guests: pm.guests,
-    shares, drives, usb: pm.usb || [], backup: pmBackupBody(), backup_pass: S.pmBk.on && S.pmBk.to === "server" ? S.pmBk.pass : "", share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
+    shares, drives, usb: pm.usb || [], graphics: pm.graphics || [], backup: pmBackupBody(), backup_pass: S.pmBk.on && S.pmBk.to === "server" ? S.pmBk.pass : "", share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
     drive_share_pass: S.pmLib === "drive" && (dr.share_on || pmExistingShare(dr)) ? dr.share_pass || "" : "" };
 }
 
@@ -1646,6 +1661,7 @@ document.addEventListener("click", async (ev) => {
     case "pmbk-trust": S.pmBk.fingerprint = S.pmBk.check.fingerprint; S.pmBk.check = null; return render();
     case "pm-connect": return pmConnect();
     case "pm-drives": return pmLookDrives();
+    case "pm-gpu": S.pmGPUOpen = true; return pmLookDrives();
     case "pm-usb": S.pmUSBOpen = true; return pmLookDrives();
     case "pm-node-key": {
       try { S.pmNodeCmd = (await api("api/setup/proxmox/node-key", {})).command; } catch (e) { S.pmDriveError = e.message; }
@@ -1715,6 +1731,11 @@ document.addEventListener("change", (ev) => {
   }
   if (d.vprofile) { S.voice.profile = ev.target.value === (S.voiceRec || {}).suggested ? "" : ev.target.value; refreshVoice(); return; }
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
+  if (d.pmgpu) {
+    const ids = d.pmgpu.split(","), rest = (S.proxmox.graphics || []).filter((id) => !ids.includes(id));
+    S.proxmox.graphics = ev.target.checked ? rest.concat(ids) : rest;
+    return render();
+  }
   if (d.pmusb) return pmSetUSB(d.guest, d.pmusb, ev.target.checked);
   if (d.toggle === "pmbk") { S.pmBk.on = ev.target.checked; return render(); }
   if (d.toggle === "pmbk-all") { S.pmBk.all = ev.target.checked; return render(); }

@@ -19,6 +19,7 @@ type fakeDrivesAgent struct {
 	drives []agent.Drive
 	smb    agent.SMBState
 	usb    []agent.USBDevice
+	gpus   []agent.GPU
 }
 
 func (f fakeDrivesAgent) Drives(context.Context) ([]agent.Drive, error) { return f.drives, nil }
@@ -26,6 +27,7 @@ func (f fakeDrivesAgent) MountDrive(context.Context, agent.MountRequest) (string
 	return "", nil
 }
 func (f fakeDrivesAgent) USB(context.Context) ([]agent.USBDevice, error) { return f.usb, nil }
+func (f fakeDrivesAgent) GPUs(context.Context) ([]agent.GPU, error)      { return f.gpus, nil }
 func (f fakeDrivesAgent) LXCDevice(context.Context, agent.LXCDeviceRequest) (string, error) {
 	return "", nil
 }
@@ -71,14 +73,18 @@ func TestWizardNodeDrives(t *testing.T) {
 			t.Errorf("agent %s", host)
 		}
 		return fakeDrivesAgent{drives: []agent.Drive{{Path: "/dev/sdb1", FSType: "exfat", Label: "MEDIA", UUID: "6A3F-1B2C", SizeBytes: 1 << 40, MountPoint: "/mnt/media"}},
-			smb: agent.SMBState{Installed: true, Shares: []agent.SMBShare{{Name: "media", Path: "/mnt/media", ValidUsers: "media"}}, Users: []string{"media"}},
-			usb: []agent.USBDevice{{ID: "10c4:ea60", Name: "SkyConnect", Port: "1-1", Path: "/dev/serial/by-id/usb-Sky-if00"}}}, nil
+			smb:  agent.SMBState{Installed: true, Shares: []agent.SMBShare{{Name: "media", Path: "/mnt/media", ValidUsers: "media"}}, Users: []string{"media"}},
+			gpus: []agent.GPU{{Path: "/dev/dri/renderD128", Driver: "i915"}},
+			usb:  []agent.USBDevice{{ID: "10c4:ea60", Name: "SkyConnect", Port: "1-1", Path: "/dev/serial/by-id/usb-Sky-if00"}}}, nil
 	}
 	w = post("/api/setup/proxmox/drives", `{"nodes":["pve2","pve1"]}`)
 	var got []pmNodeDrives
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
 	if w.Code != http.StatusOK || len(got) != 2 || got[0].Node != "pve1" || !got[0].Agent || len(got[0].Drives) != 1 || got[1].Agent || len(got[1].Drives) != 0 {
 		t.Fatalf("drives: %d %s", w.Code, w.Body.String())
+	}
+	if g := got[0].GPUs; len(g) != 1 || g[0].Driver != "i915" || got[1].GPUs != nil {
+		t.Errorf("graphics: %+v", got)
 	}
 	if u := got[0].USB; len(u) != 1 || u[0] != (config.ProxmoxUSB{Node: "pve1", ID: "10c4:ea60", Name: "SkyConnect", Path: "/dev/serial/by-id/usb-Sky-if00"}) {
 		t.Errorf("sticks: %+v", u)
