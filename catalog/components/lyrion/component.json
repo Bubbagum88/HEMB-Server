@@ -71,7 +71,61 @@
       "name": "music_dir",
       "label": "Your music folder",
       "type": "path",
-      "default": "{media_dir}/music"
+      "default": "{media_dir}/music",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/lyrion",
+      "is": "state",
+      "why": "settings, players and plugins (prefs), and playlists"
+    },
+    {
+      "path": "{data_dir}/lyrion/cache",
+      "is": "cache",
+      "why": "the music database and artwork, from a new scan"
+    },
+    {
+      "path": "{data_dir}/lyrion/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/LMS-Community/slimserver"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Squeezebox players as media players",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "squeezebox",
+          "data": {
+            "_menu": "edit",
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "squeezebox"
+      }
+    },
+    "music-assistant": {
+      "why": "Use Squeezebox players",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Squeezebox (Slimproto), at {provider.host}:{provider.port}."
+        }
+      ]
+    }
+  }
 }

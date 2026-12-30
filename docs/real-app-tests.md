@@ -15,6 +15,8 @@ Each **home** (`internal/realtest/homes_test.go`) is a set of apps that fits on 
 |---|---|
 | `media` | Jellyfin, qBittorrent, Transmission, SABnzbd (on a moved port), NZBGet, Deluge, Sonarr, Radarr, Lidarr, Prowlarr |
 | `family` | Immich, Mealie, Radicale, Audiobookshelf, Music Assistant, Mosquitto, Glances |
+| `library` | Bazarr, Calibre-Web, Kavita, Komga, Navidrome, gonic, Grocy, Syncthing, Duplicati, Seerr, Tautulli, Ombi, Gerbera, Owncast (its video on a moved port) |
+| `servers` | Nextcloud, PhotoPrism, Tandoor, Jellystat, Lyrion, Plex, Emby, ErsatzTV, Tdarr, Unmanic, Tvheadend |
 | `voice` | Piper, Whisper, openWakeWord |
 
 Then, in order:
@@ -47,6 +49,12 @@ One step, for a faster loop (install always has to be in it): `-run 'TestRealApp
 | `HEMB_TEST_APPS=1` | turns them on |
 | `HEMB_TEST_SKIP_APPS=immich,mealie` | leaves apps out, for images this machine can't download |
 | `HEMB_TEST_RESTART_DOCKER="systemctl restart docker"` | how to restart Docker itself; without it, each container is restarted |
+
+Grocy and Tandoor listen on IPv6 too, and don't start on a machine whose kernel has none: skip them there.
+
+Not in a home: Backrest (it needs a backup drive), Diun (nothing answers, so there's nothing to look at), and the
+devices HEMB connects but doesn't install. Plex's link into Home Assistant signs in at plex.tv with a person's account,
+so these tests can't make it.
 
 ## Adding an app
 

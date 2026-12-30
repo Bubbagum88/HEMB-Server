@@ -54,5 +54,27 @@
       "grocy"
     ]
   },
-  "notes": "Port is the linuxserver image's default; Home Assistant has a grocy custom integration (HACS)."
+  "notes": "Port is the linuxserver image's default; Home Assistant has a grocy custom integration (HACS).",
+  "data": [
+    {
+      "path": "{data_dir}/grocy",
+      "is": "state",
+      "why": "the pantry's database (data/grocy.db, SQLite), pictures and settings, so it's backed up with Grocy stopped"
+    },
+    {
+      "path": "{data_dir}/grocy/log",
+      "is": "cache",
+      "why": "log files"
+    },
+    {
+      "path": "{data_dir}/grocy/data/viewcache",
+      "is": "cache",
+      "why": "pages it makes again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/grocy/grocy/releases"
+  }
 }

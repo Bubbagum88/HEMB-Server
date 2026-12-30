@@ -60,7 +60,8 @@
       "name": "recordings_dir",
       "label": "Where TV recordings are saved",
       "type": "path",
-      "default": "{media_dir}/recordings"
+      "default": "{media_dir}/recordings",
+      "change": "recreate"
     },
     {
       "name": "tuner",
@@ -70,7 +71,25 @@
       "help": "Passes /dev/dvb into the container. Leave off for IPTV only.",
       "overlay": {
         "true": "compose.tuner.yaml"
-      }
+      },
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/tvheadend",
+      "is": "state",
+      "why": "tuners, channels, the guide, recording plans and users"
+    },
+    {
+      "path": "{recordings_dir}",
+      "is": "user",
+      "why": "the recordings"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/tvheadend/tvheadend/releases"
+  }
 }

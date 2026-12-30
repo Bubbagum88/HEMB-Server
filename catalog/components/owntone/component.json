@@ -27,5 +27,25 @@
       "websocket_port"
     ]
   },
-  "notes": "JSON API under /api on 3689. Home Assistant: forked_daapd."
+  "notes": "JSON API under /api on 3689. Home Assistant: forked_daapd.",
+  "integrations": {
+    "home-assistant": {
+      "why": "AirPlay/Chromecast outputs from OwnTone as media players",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "forked_daapd",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "forked_daapd"
+      }
+    }
+  }
 }

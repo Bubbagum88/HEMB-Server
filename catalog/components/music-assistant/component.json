@@ -53,69 +53,6 @@
           "text": "In Music Assistant: Settings > Providers > Add > Subsonic, at {provider.host}:{provider.port}."
         }
       ]
-    },
-    {
-      "kind": "media-library",
-      "protocol": "plex",
-      "optional": true,
-      "why": "Play music from Plex",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:8095/#/settings/providers",
-          "text": "In Music Assistant: Settings > Providers > Add > Plex, at {provider.host}:{provider.port}."
-        }
-      ]
-    },
-    {
-      "kind": "music-library",
-      "protocol": "lms",
-      "optional": true,
-      "why": "Use Squeezebox players",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:8095/#/settings/providers",
-          "text": "In Music Assistant: Settings > Providers > Add > Squeezebox (Slimproto), at {provider.host}:{provider.port}."
-        }
-      ]
-    },
-    {
-      "kind": "player-hub",
-      "protocol": "snapcast",
-      "optional": true,
-      "why": "Play to Snapcast multi-room speakers",
-      "link": [
-        {
-          "verb": "manual",
-          "url": "http://{host}:8095/#/settings/providers",
-          "text": "In Music Assistant: Settings > Providers > Add > Snapcast, at {provider.host}:{provider.port}."
-        }
-      ]
-    },
-    {
-      "kind": "audiobooks",
-      "protocol": "http",
-      "optional": true,
-      "why": "Audiobooks and podcasts from Audiobookshelf",
-      "link": [
-        {
-          "verb": "api-ensure",
-          "collection": "/config/providers?provider_domain=audiobookshelf",
-          "match": {
-            "domain": "audiobookshelf"
-          },
-          "create": "/config/providers/setup?provider_domain=audiobookshelf",
-          "flow": "/config/flows/submit",
-          "delete": "/config/providers/remove?instance_id={found.instance_id}",
-          "data": {
-            "url": "http://{provider.host}:{provider.port}",
-            "api_token": "{secret:provider.login}"
-          },
-          "url": "http://{host}:8095/#/settings/providers",
-          "text": "In Music Assistant: Settings > Providers > Add > Audiobookshelf, at http://{provider.host}:{provider.port}, with an Audiobookshelf API key (Settings > API Keys). Or save that key with hemb login audiobookshelf and run hemb apply."
-        }
-      ]
     }
   ],
   "options": [

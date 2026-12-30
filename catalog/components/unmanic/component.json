@@ -70,7 +70,30 @@
       "overlay": {
         "intel-amd": "compose.gpu-intel-amd.yaml",
         "nvidia": "compose.gpu-nvidia.yaml"
-      }
+      },
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/unmanic",
+      "is": "state",
+      "why": "settings, plugins and the record of what's done (SQLite), so it's backed up with Unmanic stopped"
+    },
+    {
+      "path": "{data_dir}/unmanic/cache",
+      "is": "cache",
+      "why": "files being converted"
+    },
+    {
+      "path": "{data_dir}/unmanic/.unmanic/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Unmanic/unmanic/releases"
+  }
 }

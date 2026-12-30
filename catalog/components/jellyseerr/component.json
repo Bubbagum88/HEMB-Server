@@ -122,5 +122,27 @@
       "Seerr"
     ]
   },
-  "notes": "API /api/v1 with X-Api-Key; /api/v1/status is public. Docs at /api-docs. Jellyseerr and Overseerr merged into Seerr in February 2026; this installs Seerr. It runs as user 1000, so HEMB makes its folder owned by 1000."
+  "notes": "API /api/v1 with X-Api-Key; /api/v1/status is public. Docs at /api-docs. Jellyseerr and Overseerr merged into Seerr in February 2026; this installs Seerr. It runs as user 1000, so HEMB makes its folder owned by 1000.",
+  "data": [
+    {
+      "path": "{data_dir}/jellyseerr",
+      "is": "state",
+      "why": "settings (settings.json, with its API key), users and requests (db, SQLite), so it's backed up with Seerr stopped"
+    },
+    {
+      "path": "{data_dir}/jellyseerr/logs",
+      "is": "cache",
+      "why": "log files"
+    },
+    {
+      "path": "{data_dir}/jellyseerr/cache",
+      "is": "cache",
+      "why": "posters, downloaded again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/seerr-team/seerr/releases"
+  }
 }

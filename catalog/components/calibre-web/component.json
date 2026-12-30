@@ -60,7 +60,20 @@
       "name": "calibre_library",
       "label": "Your Calibre library folder (the one with metadata.db)",
       "type": "path",
-      "default": "{media_dir}/calibre"
+      "default": "{media_dir}/calibre",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/calibre-web",
+      "is": "state",
+      "why": "settings, users, shelves and reading progress (app.db, SQLite), so it's backed up with Calibre-Web stopped; the books are in the Calibre library"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/janeczku/calibre-web/releases"
+  }
 }

@@ -82,5 +82,27 @@
       "Bazarr"
     ]
   },
-  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly."
+  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "data": [
+    {
+      "path": "{data_dir}/bazarr",
+      "is": "state",
+      "why": "settings (config), its database (db, SQLite), and its own weekly backups (backup), so it's backed up with Bazarr stopped"
+    },
+    {
+      "path": "{data_dir}/bazarr/cache",
+      "is": "cache",
+      "why": "posters and provider answers"
+    },
+    {
+      "path": "{data_dir}/bazarr/log",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/morpheus65535/bazarr/releases"
+  }
 }

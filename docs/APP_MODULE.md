@@ -104,6 +104,8 @@ module has to say what its data is. Today only the ledger knows which folders HE
 | `cache` | rebuilt by the app (thumbnails, transcodes) | no | deleted | left behind |
 | `user` | the person's own files (rare: most apps read them from a folder role, :ro) | yes | **never** | stays |
 
+A program that keeps nothing (Glances) says so with an empty list, `"data": []`; leaving `data` out is a gap.
+
 With that, one meaning for each word:
 
 - **Reinstall** = `remove` (data kept) + `apply`. First-run steps already skip when the app says it's done
@@ -196,7 +198,8 @@ possible, and each is brought up to date with `main` before it's called ready.
 5. **First app, end to end: Jellyfin** (done): the center of the media preset. Its Home Assistant and Music
    Assistant links moved into its `integrations`, its libraries are `configure` steps, and it has `data` and an
    `update` policy with the 10.10.7 stop. It's off the pending list.
-6. Then one app at a time in the tracker's order. Update, purge and move become commands when their app turns need
+6. **The other apps** (done): the download group one at a time, then the rest together. Only the hubs (Home Assistant,
+   Music Assistant) and the voice programs are left on the pending list. Update, purge and move become commands when their app turns need
    them ([lifecycle-and-data.md](lifecycle-and-data.md) order).
 
 **With the voice thread:** it's encoding the Music Assistant, Home Assistant and Echo fixes as catalog steps right

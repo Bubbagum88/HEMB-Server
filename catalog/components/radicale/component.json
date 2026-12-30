@@ -94,7 +94,8 @@
       "label": "Calendar login name (everyone in the home can share it)",
       "type": "text",
       "default": "family",
-      "help": "Letters, digits, dots, dashes and underscores."
+      "help": "Letters, digits, dots, dashes and underscores.",
+      "change": "recreate"
     },
     {
       "name": "calendar_password",
@@ -102,7 +103,54 @@
       "type": "secret",
       "env": "CALENDAR_PASSWORD",
       "required": true,
-      "help": "Phones and computers use this with the login name to add the shared calendars."
+      "help": "Phones and computers use this with the login name to add the shared calendars.",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/radicale",
+      "is": "state",
+      "why": "the calendars, tasks and contacts, one file each"
+    },
+    {
+      "path": "{data_dir}/config/radicale",
+      "is": "state",
+      "why": "its settings and login file; HEMB writes both again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Kozea/Radicale/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Shared calendars Awexa can read",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "caldav",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}/",
+            "username": "{provider.opt.calendar_user}",
+            "password": "{secret:provider.calendar_password}"
+          }
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "caldav",
+          "expose": [
+            "calendar",
+            "todo"
+          ]
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "caldav"
+      }
+    }
+  }
 }

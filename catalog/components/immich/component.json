@@ -131,7 +131,8 @@
       "label": "Where uploaded photos and videos are kept",
       "type": "path",
       "default": "{media_dir}/photos/immich",
-      "help": "On the big disk. Immich organizes this folder itself; point it at an empty one."
+      "help": "On the big disk. Immich organizes this folder itself; point it at an empty one.",
+      "change": "fixed"
     },
     {
       "name": "machine_learning",
@@ -141,7 +142,8 @@
       "help": "Needs about 2 GB more memory. Turn off on small machines (then also switch it off under Administration > Settings > Machine Learning).",
       "overlay": {
         "true": "compose.ml.yaml"
-      }
+      },
+      "change": "recreate"
     },
     {
       "name": "db_password",
@@ -149,7 +151,8 @@
       "type": "secret",
       "env": "DB_PASSWORD",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     },
     {
       "name": "admin_email",
@@ -157,7 +160,8 @@
       "type": "text",
       "default": "admin@example.com",
       "help": "HEMB creates this admin account in Immich's first run. You sign in with it; it doesn't have to be a real address.",
-      "advanced": true
+      "advanced": true,
+      "change": "fixed"
     },
     {
       "name": "admin_password",
@@ -167,5 +171,55 @@
       "generate": true,
       "help": "HEMB makes a random one and keeps it in its secrets folder; you sign in with it."
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{photos_dir}",
+      "is": "user",
+      "why": "the photos and videos themselves, as the phones sent them; Immich's own nightly database dumps are in here too (backups)"
+    },
+    {
+      "path": "{data_dir}/immich/postgres",
+      "is": "database",
+      "service": "database",
+      "dump": [
+        "pg_dump",
+        "--clean",
+        "--if-exists",
+        "--dbname=immich",
+        "--username=postgres"
+      ],
+      "why": "accounts, albums, faces and where every photo is: the photos folder is little use without it"
+    },
+    {
+      "path": "{data_dir}/immich/model-cache",
+      "is": "cache",
+      "why": "machine learning models, downloaded again"
+    }
+  ],
+  "update": {
+    "policy": "manual",
+    "before": "backup",
+    "notes": "https://github.com/immich-app/immich/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Photo albums as a media source and slideshow",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "immich",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.login}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "immich"
+      }
+    }
+  }
 }

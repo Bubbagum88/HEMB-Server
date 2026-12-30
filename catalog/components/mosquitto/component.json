@@ -30,5 +30,28 @@
       "text": "In Home Assistant, install and start the Mosquitto broker add-on (Settings > Apps or Add-ons > Add-on store > Mosquitto broker)."
     }
   ],
-  "notes": "For Home Assistant OS: the one-click add-on, which Home Assistant finds and connects by itself. On other installs, use mosquitto-docker."
+  "notes": "For Home Assistant OS: the one-click add-on, which Home Assistant finds and connects by itself. On other installs, use mosquitto-docker.",
+  "integrations": {
+    "home-assistant": {
+      "why": "Message broker for devices and add-ons",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mqtt",
+          "when": "provider.id!=mosquitto-docker",
+          "data": {
+            "broker": "{provider.host}",
+            "port": "{provider.port}",
+            "set_client_cert": "false",
+            "set_ca_cert": "off"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mqtt"
+      }
+    }
+  }
 }

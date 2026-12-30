@@ -57,6 +57,19 @@
   "settings": {
     "url": "http://{host}:2342/"
   },
+  "account": {
+    "fixed_user": "admin",
+    "password": "admin_password",
+    "method": "manual",
+    "min_password": 8,
+    "rules": "8 characters at least",
+    "verify": {
+      "path": "/api/v1/session",
+      "body": "{\"username\": \"admin\", \"password\": \"{secret:consumer.admin_password}\"}"
+    },
+    "where": "PhotoPrism: Settings > Account > Change Password",
+    "recover": "PhotoPrism's own command sets a new password: docker exec -it hemb-photoprism-photoprism-1 photoprism passwd admin. Then tell HEMB: hemb logins tell photoprism."
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -69,7 +82,8 @@
       "name": "photos_dir",
       "label": "Your photos and videos folder (PhotoPrism reads it; it doesn't move files)",
       "type": "path",
-      "default": "{media_dir}/photos"
+      "default": "{media_dir}/photos",
+      "change": "recreate"
     },
     {
       "name": "allow_uploads",
@@ -80,7 +94,8 @@
       "advanced": true,
       "overlay": {
         "true": "compose.uploads.yaml"
-      }
+      },
+      "change": "recreate"
     },
     {
       "name": "admin_password",
@@ -96,7 +111,8 @@
       "type": "secret",
       "env": "DB_PASSWORD",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     },
     {
       "name": "db_root_password",
@@ -104,8 +120,37 @@
       "type": "secret",
       "env": "DB_ROOT_PASSWORD",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     }
   ],
-  "notes": "Two containers: PhotoPrism and MariaDB. Indexing a big library takes hours on a slow CPU. The originals folder is mounted read-only with PHOTOPRISM_READONLY on (allow_uploads turns both off), and PHOTOPRISM_INDEX_SCHEDULE indexes it once a day. Its own thumbnails, sidecars and database stay in {data_dir}/photoprism."
+  "notes": "Two containers: PhotoPrism and MariaDB. Indexing a big library takes hours on a slow CPU. The originals folder is mounted read-only with PHOTOPRISM_READONLY on (allow_uploads turns both off), and PHOTOPRISM_INDEX_SCHEDULE indexes it once a day. Its own thumbnails, sidecars and database stay in {data_dir}/photoprism.",
+  "data": [
+    {
+      "path": "{data_dir}/photoprism/database",
+      "is": "database",
+      "service": "mariadb",
+      "dump": [
+        "sh",
+        "-c",
+        "exec mariadb-dump --single-transaction --user=root --password=\"$MARIADB_ROOT_PASSWORD\" photoprism"
+      ],
+      "why": "albums, labels, faces, accounts and where every photo is"
+    },
+    {
+      "path": "{data_dir}/photoprism/storage",
+      "is": "state",
+      "why": "settings, sidecar files and its own album backups"
+    },
+    {
+      "path": "{data_dir}/photoprism/storage/cache",
+      "is": "cache",
+      "why": "thumbnails, made again from the photos (hours, for a big library)"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://docs.photoprism.app/release-notes/"
+  }
 }

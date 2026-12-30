@@ -20,13 +20,17 @@
       "name": "notify",
       "label": "Where should update notices go?",
       "type": "choice",
-      "choices": ["home-assistant", "ntfy"],
+      "choices": [
+        "home-assistant",
+        "ntfy"
+      ],
       "default": "home-assistant",
       "overlay": {
         "home-assistant": "compose.notify-ha.yaml",
         "ntfy": "compose.notify-ntfy.yaml"
       },
-      "help": "home-assistant: a Home Assistant automation that starts from a webhook shows each notice. ntfy: a push notice on your phone through an ntfy server."
+      "help": "home-assistant: a Home Assistant automation that starts from a webhook shows each notice. ntfy: a push notice on your phone through an ntfy server.",
+      "change": "recreate"
     },
     {
       "name": "ha_webhook_id",
@@ -35,7 +39,8 @@
       "env": "DIUN_HA_WEBHOOK_ID",
       "required": true,
       "when": "notify=home-assistant",
-      "help": "In Home Assistant, create an automation whose trigger is Webhook; it shows a webhook ID. Paste that ID here. Anyone with the ID can send that automation a notice, so it's kept like a password."
+      "help": "In Home Assistant, create an automation whose trigger is Webhook; it shows a webhook ID. Paste that ID here. Anyone with the ID can send that automation a notice, so it's kept like a password.",
+      "change": "recreate"
     },
     {
       "name": "ntfy_server",
@@ -43,7 +48,8 @@
       "type": "text",
       "default": "https://ntfy.sh",
       "when": "notify=ntfy",
-      "help": "https://ntfy.sh is the free public server; your own ntfy server works too."
+      "help": "https://ntfy.sh is the free public server; your own ntfy server works too.",
+      "change": "recreate"
     },
     {
       "name": "ntfy_topic",
@@ -52,7 +58,8 @@
       "env": "DIUN_NOTIF_NTFY_TOPIC",
       "required": true,
       "when": "notify=ntfy",
-      "help": "A long, hard-to-guess topic name, subscribed to in the ntfy phone app. On the public server anyone who knows the topic can read it, so it's kept like a password."
+      "help": "A long, hard-to-guess topic name, subscribed to in the ntfy phone app. On the public server anyone who knows the topic can read it, so it's kept like a password.",
+      "change": "recreate"
     },
     {
       "name": "schedule",
@@ -60,7 +67,8 @@
       "type": "text",
       "default": "0 */6 * * *",
       "advanced": true,
-      "help": "Every six hours by default. Diun only reads registries; it never pulls or restarts anything."
+      "help": "Every six hours by default. Diun only reads registries; it never pulls or restarts anything.",
+      "change": "recreate"
     }
   ],
   "install": [
@@ -83,5 +91,17 @@
   ],
   "settings": {
     "note": "Diun has no web page. Its settings are the options above (hemb options diun), and it logs each check: docker logs hemb-diun-diun-1."
+  },
+  "data": [
+    {
+      "path": "{data_dir}/diun",
+      "is": "state",
+      "why": "which image versions it has seen (diun.db): without it, the next run notices every image again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/crazy-max/diun/releases"
   }
 }

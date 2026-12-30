@@ -82,7 +82,8 @@
       "type": "secret",
       "env": "DB_PASSWORD",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     },
     {
       "name": "jwt_secret",
@@ -90,7 +91,32 @@
       "type": "secret",
       "env": "JWT_SECRET",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/jellystat/postgres",
+      "is": "database",
+      "service": "jellystat-db",
+      "dump": [
+        "pg_dumpall",
+        "--clean",
+        "--if-exists",
+        "--username=postgres"
+      ],
+      "why": "the whole watch history it gathered"
+    },
+    {
+      "path": "{data_dir}/jellystat/backup-data",
+      "is": "state",
+      "why": "Jellystat's own backups"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/CyferShepard/Jellystat/releases"
+  }
 }

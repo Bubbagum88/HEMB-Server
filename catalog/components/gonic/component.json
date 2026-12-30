@@ -66,13 +66,37 @@
       "name": "music_dir",
       "label": "Your music folder",
       "type": "path",
-      "default": "{media_dir}/music"
+      "default": "{media_dir}/music",
+      "change": "recreate"
     },
     {
       "name": "podcasts_dir",
       "label": "Where podcasts are downloaded",
       "type": "path",
-      "default": "{media_dir}/podcasts"
+      "default": "{media_dir}/podcasts",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/gonic/data",
+      "is": "state",
+      "why": "users, stars, ratings and play counts (gonic.db, SQLite), so it's backed up with gonic stopped"
+    },
+    {
+      "path": "{data_dir}/gonic/playlists",
+      "is": "state",
+      "why": "playlists"
+    },
+    {
+      "path": "{data_dir}/gonic/cache",
+      "is": "cache",
+      "why": "covers and converted music"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/sentriz/gonic/releases"
+  }
 }

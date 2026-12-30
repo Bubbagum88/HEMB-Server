@@ -62,7 +62,25 @@
       "name": "music_dir",
       "label": "Your music folder",
       "type": "path",
-      "default": "{media_dir}/music"
+      "default": "{media_dir}/music",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/navidrome",
+      "is": "state",
+      "why": "users, playlists, stars and play counts (navidrome.db, SQLite), so it's backed up with Navidrome stopped"
+    },
+    {
+      "path": "{data_dir}/navidrome/cache",
+      "is": "cache",
+      "why": "covers and converted music"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/navidrome/navidrome/releases"
+  }
 }

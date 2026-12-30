@@ -85,21 +85,24 @@
         "sftp"
       ],
       "default": "usb",
-      "help": "usb: a drive plugged into this machine. share: a shared folder on another computer, mounted on this machine. sftp: another Linux machine over SSH."
+      "help": "usb: a drive plugged into this machine. share: a shared folder on another computer, mounted on this machine. sftp: another Linux machine over SSH.",
+      "change": "recreate"
     },
     {
       "name": "backup_dir",
       "label": "Folder on this machine where the backup drive or shared folder is mounted (usb and share)",
       "type": "path",
       "default": "/mnt/hemb-backup",
-      "help": "It must be a mount point: HEMB won't start backups onto this machine's own drive."
+      "help": "It must be a mount point: HEMB won't start backups onto this machine's own drive.",
+      "change": "recreate"
     },
     {
       "name": "backup_location",
       "label": "SSH address of the other machine, like me@backup-box:/srv/backups/hemb",
       "type": "text",
       "default": "",
-      "when": "backup_target=sftp"
+      "when": "backup_target=sftp",
+      "change": "recreate"
     },
     {
       "name": "repo_password",
@@ -107,7 +110,8 @@
       "type": "secret",
       "env": "BACKREST_REPO_PASSWORD",
       "required": true,
-      "help": "If this machine dies and the password is lost, the backups can never be opened."
+      "help": "If this machine dies and the password is lost, the backups can never be opened.",
+      "change": "fixed"
     },
     {
       "name": "backup_to",
@@ -131,5 +135,37 @@
       "default": "\"/media/photos\", \"/media/home-videos\", \"/media/music\", \"/hemb-data\"",
       "advanced": true
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/backrest/config",
+      "is": "state",
+      "why": "its repositories and plans (config.json); without it and the backup password, the backups can't be opened from Backrest"
+    },
+    {
+      "path": "{data_dir}/backrest/data",
+      "is": "state",
+      "why": "the history of its runs, and its copy of restic"
+    },
+    {
+      "path": "{data_dir}/backrest/ssh",
+      "is": "state",
+      "why": "the SSH key it reaches another machine with"
+    },
+    {
+      "path": "{data_dir}/backrest/cache",
+      "is": "cache",
+      "why": "restic's cache"
+    },
+    {
+      "path": "{backup_dir}",
+      "is": "user",
+      "why": "the backups themselves"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/garethgeorge/backrest/releases"
+  }
 }

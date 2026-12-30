@@ -56,5 +56,32 @@
       "Owncast"
     ]
   },
-  "notes": "Owncast uses port 8080 like qBittorrent and SABnzbd: move one with \"ports\" when both are installed."
+  "notes": "Owncast uses port 8080 like qBittorrent and SABnzbd: move one with \"ports\" when both are installed.",
+  "data": [
+    {
+      "path": "{data_dir}/owncast",
+      "is": "state",
+      "why": "settings, the stream key and the chat (owncast.db, SQLite), so it's backed up with Owncast stopped"
+    },
+    {
+      "path": "{data_dir}/owncast/hls",
+      "is": "cache",
+      "why": "the stream as it goes out"
+    },
+    {
+      "path": "{data_dir}/owncast/tmp",
+      "is": "cache",
+      "why": "temporary files"
+    },
+    {
+      "path": "{data_dir}/owncast/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/owncast/owncast/releases"
+  }
 }

@@ -187,13 +187,65 @@
       "name": "audiobooks_dir",
       "label": "Your audiobooks folder",
       "type": "path",
-      "default": "{media_dir}/audiobooks"
+      "default": "{media_dir}/audiobooks",
+      "change": "recreate"
     },
     {
       "name": "podcasts_dir",
       "label": "Where podcasts are downloaded",
       "type": "path",
-      "default": "{media_dir}/podcasts"
+      "default": "{media_dir}/podcasts",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/audiobookshelf/config",
+      "is": "state",
+      "why": "accounts, listening progress, libraries and the SQLite database, so it's backed up with Audiobookshelf stopped"
+    },
+    {
+      "path": "{data_dir}/audiobookshelf/metadata",
+      "is": "state",
+      "why": "covers, and Audiobookshelf's own nightly backups when they're on (backups)"
+    },
+    {
+      "path": "{data_dir}/audiobookshelf/metadata/cache",
+      "is": "cache",
+      "why": "resized covers"
+    },
+    {
+      "path": "{data_dir}/audiobookshelf/metadata/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/advplyr/audiobookshelf/releases"
+  },
+  "integrations": {
+    "music-assistant": {
+      "why": "Audiobooks and podcasts from Audiobookshelf",
+      "link": [
+        {
+          "verb": "api-ensure",
+          "collection": "/config/providers?provider_domain=audiobookshelf",
+          "match": {
+            "domain": "audiobookshelf"
+          },
+          "create": "/config/providers/setup?provider_domain=audiobookshelf",
+          "flow": "/config/flows/submit",
+          "delete": "/config/providers/remove?instance_id={found.instance_id}",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "api_token": "{secret:provider.login}"
+          },
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Audiobookshelf, at http://{provider.host}:{provider.port}, with an Audiobookshelf API key (Settings > API Keys). Or save that key with hemb login audiobookshelf and run hemb apply."
+        }
+      ]
+    }
+  }
 }

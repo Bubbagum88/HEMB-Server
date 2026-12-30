@@ -68,6 +68,18 @@
   "settings": {
     "url": "http://{host}:80/"
   },
+  "account": {
+    "user": "admin_user",
+    "password": "admin_password",
+    "method": "manual",
+    "verify": {
+      "method": "PROPFIND",
+      "path": "/remote.php/dav/",
+      "basic": true
+    },
+    "where": "Nextcloud: your profile picture > Personal settings > Security > Password",
+    "recover": "Nextcloud's own command sets a new password: docker exec -it -u www-data hemb-nextcloud-app-1 php occ user:resetpassword <user name>. Then tell HEMB: hemb logins tell nextcloud."
+  },
   "identify": {
     "probe": "http",
     "path": "/status.php",
@@ -80,7 +92,8 @@
       "name": "admin_user",
       "label": "Nextcloud admin login name",
       "type": "text",
-      "default": "admin"
+      "default": "admin",
+      "change": "fixed"
     },
     {
       "name": "admin_password",
@@ -95,7 +108,8 @@
       "label": "Where Nextcloud keeps everyone's files",
       "type": "path",
       "default": "{data_dir}/nextcloud/data",
-      "help": "On the big disk. Nextcloud owns this folder; don't point it at an existing library."
+      "help": "On the big disk. Nextcloud owns this folder; don't point it at an existing library.",
+      "change": "fixed"
     },
     {
       "name": "db_password",
@@ -103,8 +117,69 @@
       "type": "secret",
       "env": "DB_PASSWORD",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     }
   ],
-  "notes": "Three containers: Nextcloud, Postgres and Redis. Nextcloud provides port 80 by default: move it with \"ports\" if something else on the machine uses 80."
+  "notes": "Three containers: Nextcloud, Postgres and Redis. Nextcloud provides port 80 by default: move it with \"ports\" if something else on the machine uses 80.",
+  "data": [
+    {
+      "path": "{files_dir}",
+      "is": "user",
+      "why": "everyone's files, as Nextcloud keeps them"
+    },
+    {
+      "path": "{data_dir}/nextcloud/postgres",
+      "is": "database",
+      "service": "db",
+      "dump": [
+        "pg_dump",
+        "--clean",
+        "--if-exists",
+        "--username=nextcloud",
+        "nextcloud"
+      ],
+      "why": "accounts, shares, calendars and contacts"
+    },
+    {
+      "path": "{data_dir}/nextcloud/html",
+      "is": "state",
+      "why": "Nextcloud's program, its apps, and config/config.php, whose secret the database depends on"
+    }
+  ],
+  "update": {
+    "policy": "manual",
+    "before": "backup",
+    "notes": "https://nextcloud.com/changelog/"
+  },
+  "integrations": {
+    "home-assistant": {
+      "provides": "calendar",
+      "why": "Shared calendars Awexa can read",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "caldav",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}/remote.php/dav/",
+            "username": "{provider.opt.admin_user}",
+            "password": "{secret:provider.admin_password}"
+          }
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "caldav",
+          "expose": [
+            "calendar",
+            "todo"
+          ]
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "caldav"
+      }
+    }
+  }
 }
