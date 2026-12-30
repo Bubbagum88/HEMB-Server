@@ -38,7 +38,7 @@ home and delete data, so they stop at once if they find any. Everything they mak
 sudo env "PATH=$PATH" HEMB_TEST_APPS=1 go test ./internal/realtest -run TestRealApps/voice -v -timeout 95m
 ```
 
-One step, for a faster loop (install always has to be in it): `-run 'TestRealApps/media/(install|reinstall_sonarr)'`.
+One step, for a faster loop (install always has to be in it): `-run 'TestRealApps/media/^(install|reinstall_sonarr)$'`.
 
 | Variable | What |
 |---|---|

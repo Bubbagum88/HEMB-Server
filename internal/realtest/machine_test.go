@@ -160,7 +160,7 @@ func (m *machine) apply(t *testing.T, haReady bool) {
 		case o.Status == verbs.Failed:
 			t.Errorf("apply: %s: %s failed: %s", s.Component, s.Label, o.Detail)
 		case strings.HasPrefix(o.Text, "Nothing to share yet"): // no TV or phone has Jellyfin open here
-		case o.Status == verbs.Manual && !strings.HasSuffix(s.Label, "(manual)") && !strings.HasPrefix(o.Detail, "nothing in this home provides ") &&
+		case o.Status == verbs.Manual && o.Detail != "needs you" && !strings.HasPrefix(o.Detail, "nothing in this home provides ") &&
 			(haReady || s.Component != hub):
 			t.Errorf("apply: %s: %s needs a person: %s (%s)", s.Component, s.Label, o.Detail, o.Text)
 		}
