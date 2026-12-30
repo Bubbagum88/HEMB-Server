@@ -45,6 +45,7 @@ func changeOf(cmd string, args []string) string {
 		}
 	case "proxmox":
 		if slices.Contains([]string{"connect", "node", "set", "apply", "grouping", "packing", "undo"}, sub) ||
+			sub == "usb" && len(args) > 1 || // alone it only lists
 			sub == "backup" && !slices.Contains(args, "now") { // Proxmox makes those, for hours: HEMB can go on meanwhile
 			return "hemb proxmox " + sub + " in a terminal"
 		}

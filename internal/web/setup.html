@@ -315,7 +315,7 @@ function draftOf() {
     data_dir: S.data_dir, media_dir: S.media_dir, stack_dir: S.stack_dir, puid: S.puid, pgid: S.pgid, connect: S.connect, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "make", "url"]), voice: S.voice,
     lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
     drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
-    cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests"]), { id: S.proxmox.token_id }),
+    cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests", "usb"]), { id: S.proxmox.token_id }),
     guest_backup: pick(S.pmBk, ["on", "to", "storage", "server_storage", "days", "time", "keep", "all", "address", "datastore", "namespace", "user", "fingerprint"]),
     show_more: S.showMore, media_lib: S.mediaLib, media_share: pick(S.mShare, ["source", "read_only", "options", "user"]),
   };
@@ -618,6 +618,16 @@ function vStorageCluster() {
   return out + "</div>" + note("info", "Backups never go on the same drive as the library: you'll pick where next.") + "</div>";
 }
 
+// Letting HEMB's agent into the nodes that don't have it yet: one line for the person to run, then a button.
+function vNodeAccess(list, label) {
+  const missing = list.filter((nd) => !nd.agent).map((nd) => nd.node);
+  if (!missing.length) return "";
+  if (!S.pmNodeCmd) return '<div><button type="button" class="btn" data-action="pm-node-key">' + label + esc(missing.join(" and ")) + "</button></div>";
+  return "<div>Run this once in Proxmox's web page, in any node's Shell. It lets HEMB in to the nodes one time (they share root's keys); HEMB takes the key out right after.</div>" +
+    '<code class="secret" style="font-size:13px;word-break:break-all">' + esc(S.pmNodeCmd) + "</code>" +
+    '<div class="row"><button type="button" class="btn primary" data-action="pm-node-pair" data-nodes="' + esc(missing.join(",")) + '">' + (S.pmBusy === "pair" ? "Setting up…" : "I ran it: set up " + esc(missing.join(" and "))) + "</button></div>";
+}
+
 // Drives plugged into the nodes, read by HEMB's agent on each node (let in once by the person).
 function vNodeDrives() {
   const nodes = (S.pmFacts ? S.pmFacts.nodes : []).map((n) => n.name);
@@ -628,11 +638,7 @@ function vNodeDrives() {
   if (!list.length) out += '<div class="muted">HEMB lists each node\'s drives without changing anything.</div>';
   if (list.some((nd) => !nd.agent)) {
     out += '<div class="muted">Proxmox\'s API can\'t see what is on a drive, or mount one without formatting it, so HEMB needs its small agent on the node. No apps run on the node; the only other thing HEMB may add there is Samba, if you choose to share the drive on your network.</div>';
-    const missing = list.filter((nd) => !nd.agent).map((nd) => nd.node);
-    if (S.pmNodeCmd) out += "<div>Run this once in Proxmox's web page, in any node's Shell. It lets HEMB in to the nodes one time (they share root's keys); HEMB takes the key out right after.</div>" +
-      '<code class="secret" style="font-size:13px;word-break:break-all">' + esc(S.pmNodeCmd) + "</code>" +
-      '<div class="row"><button type="button" class="btn primary" data-action="pm-node-pair" data-nodes="' + esc(missing.join(",")) + '">' + (S.pmBusy === "pair" ? "Setting up…" : "I ran it: set up " + esc(missing.join(" and "))) + "</button></div>";
-    else out += '<div><button type="button" class="btn" data-action="pm-node-key">Let HEMB use the drives on ' + esc(missing.join(" and ")) + "</button></div>";
+    out += vNodeAccess(list, "Let HEMB use the drives on ");
   }
   for (const nd of list) {
     out += '<div class="label">' + esc(nd.node) + "</div>";
@@ -1097,7 +1103,41 @@ function pmGuestBox(g, nodes) {
     '<label class="f"><span>Address' + mark("address") + '</span><input' + f("address") + ' value="' + esc(g.address || "dhcp") + '"><span class="h">dhcp, or like 192.168.1.60/24</span></label>') +
     "</div>" +
     '<details><summary>Why this plan</summary><ul>' + (g.why || []).map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul></details>" +
-    pmNotes(g.problems) + "</div>";
+    (g.usb ? pmUSBBox(g) : "") + pmNotes(g.problems) + "</div>";
+}
+
+// The Zigbee or Z-Wave stick for Home Assistant's guest. A stick works only on the node it is plugged into, so
+// picking one puts a guest that isn't made yet there.
+const pmUSBKey = (u) => [u.node, u.id, u.path || "", u.port || ""].join("|");
+function pmUSBBox(g) {
+  const mine = (S.proxmox.usb || []).filter((u) => u.guest === g.name), list = S.pmDrives || [], made = g.exists || g.ready;
+  const all = mine.slice();
+  for (const nd of list) for (const u of nd.usb || []) if ((!made || nd.node === g.node) && !all.some((x) => pmUSBKey(x) === pmUSBKey(u))) all.push(u);
+  const can = all.filter((u) => g.kind === "vm" || u.path).sort((a, b) => (b.path ? 1 : 0) - (a.path ? 1 : 0));
+  let out = '<details' + (mine.length || S.pmUSBOpen ? " open" : "") + ' data-pmusbbox="1"><summary>Zigbee or Z-Wave stick' + (mine.length ? ": " + esc(mine.map((u) => u.name).join(", ")) : "") + "</summary>" +
+    '<div style="display:grid;gap:12px;padding:4px 0 12px"><div class="row"><span class="muted" style="flex:1">Plugged into a node, for Home Assistant. Leave it if you have none.</span><button type="button" class="btn" data-action="pm-usb">' +
+    (S.pmBusy === "drives" ? "Looking…" : list.length ? "Look again" : "Look for sticks") + "</button></div>" + (S.pmDriveError ? note("bad", esc(S.pmDriveError)) : "");
+  out += can.map((u) => '<label class="check"><input type="checkbox" data-pmusb="' + esc(pmUSBKey(u)) + '" data-guest="' + esc(g.name) + '"' + (mine.includes(u) ? " checked" : "") + ">" + esc(u.name) +
+    ' <span class="muted">' + esc(u.id) + " on " + esc(u.node) + (u.path ? "" : ", no serial port") + "</span></label>").join("");
+  if (list.length && !can.length && list.some((nd) => nd.agent)) out += '<div class="muted">No stick found' + (made ? " on " + esc(g.node) : "") + ". Plug it in and look again.</div>";
+  for (const nd of list) if (nd.error || nd.usb_error) out += note("bad", esc(nd.node + ": " + (nd.error || nd.usb_error)));
+  if (list.some((nd) => !nd.agent)) out += '<div class="muted">Proxmox shows a node\'s USB devices only to its administrator, so HEMB needs its small agent on the node.</div>' + vNodeAccess(list, "Let HEMB look on ");
+  const away = mine.filter((u) => g.node && u.node !== g.node);
+  if (away.length) out += note("warn", esc(away[0].name) + " is plugged into " + esc(away[0].node) + ", and this guest goes on " + esc(g.node) + ": put both on the same node.");
+  else if (mine.length && g.kind !== "vm") out += note("info", "Keep the stick plugged in: a container that was given one doesn't start without it.");
+  return out + "</div></details>";
+}
+
+function pmSetUSB(guest, key, on) {
+  const g = S.pmPlan.guests.find((x) => x.name === guest), was = S.proxmox.usb || [];
+  const u = was.concat(...(S.pmDrives || []).map((nd) => nd.usb || [])).find((x) => pmUSBKey(x) === key);
+  // it leaves the guest that had it; a container's app takes one stick
+  S.proxmox.usb = was.filter((x) => pmUSBKey(x) !== key && !(on && x.guest === guest && g.kind !== "vm"));
+  if (!on || !u) return render();
+  S.proxmox.usb.push(Object.assign({}, u, { guest }));
+  if (g.node === u.node || g.exists || g.ready) return render();
+  pmSetGuest(guest, "node", u.node);
+  return pmReplan();
 }
 
 function vWhere() {
@@ -1169,7 +1209,7 @@ function pmBody() { // the Proxmox answers as the server reads them
   const shares = (pm.shares || []).filter((x) => !x.media).concat(S.pmLib === "share" && m.on ? [Object.assign({}, old, {
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
   return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, packing: pm.packing, guests: pm.guests,
-    shares, drives, backup: pmBackupBody(), backup_pass: S.pmBk.on && S.pmBk.to === "server" ? S.pmBk.pass : "", share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
+    shares, drives, usb: pm.usb || [], backup: pmBackupBody(), backup_pass: S.pmBk.on && S.pmBk.to === "server" ? S.pmBk.pass : "", share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
     drive_share_pass: S.pmLib === "drive" && (dr.share_on || pmExistingShare(dr)) ? dr.share_pass || "" : "" };
 }
 
@@ -1599,6 +1639,7 @@ document.addEventListener("click", async (ev) => {
     case "pmbk-trust": S.pmBk.fingerprint = S.pmBk.check.fingerprint; S.pmBk.check = null; return render();
     case "pm-connect": return pmConnect();
     case "pm-drives": return pmLookDrives();
+    case "pm-usb": S.pmUSBOpen = true; return pmLookDrives();
     case "pm-node-key": {
       try { S.pmNodeCmd = (await api("api/setup/proxmox/node-key", {})).command; } catch (e) { S.pmDriveError = e.message; }
       return render();
@@ -1667,6 +1708,7 @@ document.addEventListener("change", (ev) => {
   }
   if (d.vprofile) { S.voice.profile = ev.target.value === (S.voiceRec || {}).suggested ? "" : ev.target.value; refreshVoice(); return; }
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
+  if (d.pmusb) return pmSetUSB(d.guest, d.pmusb, ev.target.checked);
   if (d.toggle === "pmbk") { S.pmBk.on = ev.target.checked; return render(); }
   if (d.toggle === "pmbk-all") { S.pmBk.all = ev.target.checked; return render(); }
   if (d.pmbk === "keep") { S.pmBk.keep = ev.target.value; return render(); }
@@ -1747,6 +1789,7 @@ document.addEventListener("input", (ev) => {
     backupPassword: makePassword(), pwShow: false, pwSaved: false, secrets: {}, showMore: apps.some((id) => !PRESETS.some((p) => (p.apps || []).includes(id))),
   };
   // an install already running (page reopened): show it
+  S.proxmox.usb = (S.proxmox.usb || []).filter((u) => !u.remove);
   S.proxmox.nodes = S.proxmox.nodes || {}; S.proxmox.guests = S.proxmox.guests || {};
   const ms = (S.proxmox.shares || []).find((x) => x.media);
   const md = (S.proxmox.drives || []).find((x) => x.media);

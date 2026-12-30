@@ -706,7 +706,7 @@ func notes(g *GuestPlan, known map[string]App) {
 		}
 	}
 	if contains(g.Devices, "usb") {
-		g.Problems = append(g.Problems, Finding{Level: Info, Rule: "usb", Text: "an app here may want a USB stick (Zigbee, Z-Wave): pass it through on " + g.Node + " once the guest exists"})
+		g.Problems = append(g.Problems, Finding{Level: Info, Rule: "usb", Text: "Home Assistant can use a Zigbee or Z-Wave stick plugged into " + g.Node + ": hand it over with hemb proxmox usb"})
 	}
 }
 

@@ -370,3 +370,51 @@ func TestWizardGuestBackups(t *testing.T) {
 		t.Errorf("writes:\n%s", got)
 	}
 }
+
+// A stick picked on the Guests step: saved, handed to its guest on Install, and taken out again when it is unpicked.
+func TestWizardUSB(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	var writes []string
+	url, fp := fakeProxmoxWith(t, map[string]string{
+		"/cluster/resources?type=vm":  `[{"vmid":202,"name":"haos","node":"pve1","type":"qemu","status":"running","tags":"hemb"}]`,
+		"/cluster/resources":          `[{"vmid":202,"name":"haos","node":"pve1","type":"qemu","status":"running","tags":"hemb"}]`,
+		"/nodes/pve1/qemu/202/config": `{}`, "/cluster/mapping/usb": `[]`}, &writes)
+	save := func(usb string) *httptest.ResponseRecorder {
+		return do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, `{"situation":"fresh","platform":"proxmox","apps":[],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":{"use":true,"url":"`+
+			url+`","token_id":"`+pmToken+`","fingerprint":"`+fp+`","secret":"`+pmSecret+`","usb":`+usb+`}}`)
+	}
+	if w := save(`[{"node":"pve1","guest":"haos","id":"10c4:ea60","path":"/dev/sda"}]`); w.Code == http.StatusOK {
+		t.Error("a drive passed as a stick is accepted")
+	}
+	if w := save(`[{"node":"pve1","guest":"haos","id":"10c4:ea60","name":"SkyConnect"}]`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	t.Cleanup(func(old func(*proxmox.Client, func(string, string)) (proxmox.Maker, error)) func() {
+		return func() { newMaker = old }
+	}(newMaker))
+	newMaker = func(c *proxmox.Client, log func(guest, msg string)) (proxmox.Maker, error) {
+		return proxmox.Maker{Client: c, Log: log}, nil
+	}
+	writes = nil
+	asked := false
+	for _, sr := range s.runCluster(context.Background(), func(ops.StepResult) {}) {
+		if sr.Outcome.Status == verbs.Failed {
+			t.Errorf("%+v", sr)
+		}
+		asked = asked || sr.Outcome.Status == verbs.Manual && strings.Contains(sr.Outcome.Detail, "Settings > Devices & services")
+	}
+	if got := strings.Join(writes, "\n"); !asked || !strings.Contains(got, "/cluster/mapping/usb") || !strings.Contains(got, "usb0=mapping%3Dhemb-10c4-ea60") {
+		t.Errorf("asked %v, writes:\n%s", asked, got)
+	}
+	if w := save(`[]`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	if cfg, err := config.Load(s.ConfigPath); err != nil || len(cfg.Proxmox.USB) != 1 || !cfg.Proxmox.USB[0].Remove {
+		t.Errorf("waiting to be taken out: %+v %v", cfg.Proxmox.USB, err)
+	}
+	s.runCluster(context.Background(), func(ops.StepResult) {})
+	if cfg, err := config.Load(s.ConfigPath); err != nil || len(cfg.Proxmox.USB) != 0 {
+		t.Errorf("%+v %v", cfg.Proxmox.USB, err)
+	}
+}

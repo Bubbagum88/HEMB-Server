@@ -693,6 +693,11 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		}
 		had := cfg.Proxmox
 		cfg.Proxmox = pm.toConfig()
+		var sticks []config.ProxmoxUSB
+		if had != nil {
+			sticks = had.USB
+		}
+		cfg.Proxmox.SetUSB(pm.USB, sticks)
 		if b := cfg.Proxmox.Backup; b != nil {
 			if had != nil && had.Backup != nil && had.Backup.Storage == b.Storage {
 				b.Since = had.Backup.Since

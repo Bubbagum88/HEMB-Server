@@ -409,6 +409,45 @@ get a step for the person instead.
 Samba runs on the node, not in a guest: the drive is plugged into the node, and a guest would need the drive passed in
 and the same node anyway. It is the one program HEMB installs on a node besides its agent, and only when asked.
 
+## USB sticks
+
+A Zigbee or Z-Wave stick plugged into a node can go to Home Assistant's guest on that node, whether that is the Home
+Assistant OS virtual machine or a container. In the wizard it is on the Guests step, under Home Assistant's guest;
+picking a stick puts a guest that isn't made yet on the stick's node. In a terminal:
+
+```bash
+hemb proxmox usb                          # the sticks on each node, and which guest has them
+hemb proxmox usb give haos skyconnect     # part of the name, the ID (10c4:ea60) or the /dev/serial/by-id path
+hemb proxmox usb take haos                # take it out again
+```
+
+It is kept in `hemb.json` under `proxmox.usb`:
+`{"node": "pve2", "guest": "haos", "id": "10c4:ea60", "name": "Nabu Casa SkyConnect", "path": "/dev/serial/by-id/..."}`.
+
+- **Finding them:** Proxmox lists a node's USB devices only to its administrator, so HEMB's agent on the node (see
+  "Drives on a node") reads them from the kernel (`GET /v1/usb`, read-only). Hubs, drives, keyboards, mice and network
+  adapters are left out: passing on a USB network adapter could cut the node off.
+- **A virtual machine** gets it through a Proxmox resource mapping HEMB makes (Datacenter > Resource Mappings,
+  `hemb-10c4-ea60`), which the token's PVEAdmin role allows (Proxmox VE 8 or newer). The stick may be plugged into any
+  port of the node; only when two sticks with the same ID are there does HEMB hold on to the port. Without the agent, the
+  ID that `lsusb` shows is enough.
+- **A container** gets the stick's serial port by its lasting name. Only root may do that, so the agent runs
+  `pct set <id> -devN /dev/serial/by-id/...,mode=0660` (`POST /v1/lxc/device`) and restarts the container if it runs.
+  HEMB then sets Home Assistant's options `usb_stick` and `usb_path`, and the next apply passes the port on to its
+  Docker container. One stick per container.
+- **Keep it plugged in.** Proxmox doesn't start a container whose device is missing ("Device ... does not exist"). Plug
+  the stick back in and start the container, or take it out: `pct set <id> --delete devN`, then
+  `hemb proxmox usb take`. After unplugging and replugging it while the container runs, restart the container.
+- The last step is in Home Assistant: Settings > Devices & services shows the stick under Discovered, or you add Zigbee
+  Home Automation and pick its serial port. HEMB says so when it has handed the stick over.
+- On a plain Docker machine the same options work: set `usb_stick` to yes and `usb_path` to the name under
+  `/dev/serial/by-id`.
+- A Coral USB stick has no serial port and changes its ID once it is in use, so it isn't handed to containers, and in a
+  virtual machine it needs a mapping made by hand.
+
+Tested with a fake Proxmox and agent only. To confirm on real hardware: the serial port working inside Docker in an
+unprivileged container, and a running virtual machine seeing the stick without a restart.
+
 ## Backups of the guests
 
 Proxmox backs up whole guests itself (`vzdump`); HEMB sets that up and looks whether new backups keep coming. In the
@@ -484,8 +523,8 @@ source), the `pvesh` command, and a backup to a real Proxmox Backup Server.
    on the network (Samba on the node).
 7. (done) Home Assistant OS in a VM.
 8. (done) Backups of the guests through vzdump, to any storage or a Proxmox Backup Server.
-9. Later: passthrough (USB, then GPU) from the device lists, migration with re-planned
-   settings.
+9. (done) USB sticks for Home Assistant's guest.
+10. Later: graphics cards, migration with re-planned settings.
 
 ## Trying it on a real cluster
 

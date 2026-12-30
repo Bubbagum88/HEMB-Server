@@ -39,6 +39,8 @@ type Proxmox struct {
 	// Drives are drives plugged into a node (a USB stick, a memory card, an old disk) for the apps in the guests on
 	// that node. HEMB's agent on the node mounts them; it never formats one (docs/proxmox.md, "Drives on a node").
 	Drives []ProxmoxDrive `json:"drives,omitempty"`
+	// USB are sticks plugged into a node (Zigbee, Z-Wave) for one guest there.
+	USB []ProxmoxUSB `json:"usb,omitempty"`
 	// Backup is the nightly backup of whole guests, made by Proxmox; nil when HEMB doesn't look after one.
 	Backup *ProxmoxBackup `json:"backup,omitempty"`
 }
