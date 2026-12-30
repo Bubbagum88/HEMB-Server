@@ -612,7 +612,7 @@
       "Home Assistant"
     ]
   },
-  "notes": "Connect to the Home Assistant you have (Home Assistant OS in a VM or on its own box), or let HEMB install Home Assistant Container (the official image, host networking so it finds devices; no add-ons, so the helpers it would get from add-ons are HEMB apps of their own: mosquitto-docker, the Wyoming speech engines). Either way, give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link.",
+  "notes": "Connect to the Home Assistant you have (Home Assistant OS in a VM or on its own box), let HEMB make Home Assistant OS in a VM on Proxmox, or let HEMB install Home Assistant Container (the official image, host networking so it finds devices; no add-ons, so the helpers it would get from add-ons are HEMB apps of their own: mosquitto-docker, the Wyoming speech engines). Either way, give HEMB a long-lived access token (your HA profile > Security) so it can add integrations itself; without one, those steps become 'needs you' steps with a link.",
   "help": [
     {
       "topic": "assistant-voice",
@@ -721,6 +721,21 @@
     "source": "measured 2026-12-06: Home Assistant Container 2026.11 with Assist, ESPHome, Wyoming, Anthropic, Jellyfin, CalDAV and Glances: 446 MB anonymous, 773 MB peak with its file cache"
   },
   "guest": {
-    "important": true
+    "kind": "either",
+    "important": true,
+    "vm_image": {
+      "name": "Home Assistant OS",
+      "platform": "haos",
+      "releases": "https://api.github.com/repos/home-assistant/operating-system/releases/latest",
+      "asset": "haos_ova-{version}.ova",
+      "disk": "home-assistant.vmdk",
+      "disk_gb": 32,
+      "ram_mb": 2048,
+      "cores": 2,
+      "x86_v2": true,
+      "port": 8123,
+      "why": "Home Assistant OS updates itself and has Home Assistant's own apps (add-ons) and backups; it needs more memory than the container",
+      "next": "Open {url} and make your account (the first start can take 20 minutes). Then your profile (bottom left) > Security > Long-lived access tokens > Create token, name it HEMB, and paste it on HEMB's setup page at the Smart home step (or save it in ha-token beside hemb.json), and run apply again"
+    }
   }
 }

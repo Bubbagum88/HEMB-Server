@@ -87,6 +87,42 @@ func (w *wizProxmox) toConfig() *config.Proxmox {
 		Nodes: w.Nodes, Grouping: w.Grouping, Packing: w.Packing, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives}
 }
 
+// haosGuest is the VM's name when HEMB makes Home Assistant OS.
+const haosGuest = "haos"
+
+// haosPlanned: Home Assistant goes in a VM in the plan of guests, not in a container.
+func haosPlanned(cfg config.Config) bool {
+	for _, g := range cfg.Proxmox.Guests {
+		if g.Kind == "vm" && !g.Skip && slices.Contains(g.Apps, "home-assistant") {
+			return true
+		}
+	}
+	return false
+}
+
+// planHAOS puts Home Assistant in a VM of its own in the plan of guests (the Smart home step's "Make one for me").
+// One that HEMB is linked to already isn't replaced: its data wouldn't come along.
+func planHAOS(cfg *config.Config, old map[string]config.Instance) error {
+	if !clusterMode(*cfg) {
+		return errors.New("HEMB makes Home Assistant OS in a VM on Proxmox: connect to Proxmox on the Where step, or link the Home Assistant you have")
+	}
+	if in, ok := old["home-assistant"]; ok && !in.InstallsHere() {
+		return errors.New("HEMB is linked to the Home Assistant at " + cfg.HA.URL + " already: keep that one, or take it out of HEMB first (hemb remove home-assistant)")
+	}
+	if haosPlanned(*cfg) {
+		return nil
+	}
+	guests := map[string]config.ProxmoxGuest{}
+	for k, v := range cfg.Proxmox.Guests {
+		guests[k] = v
+	}
+	g := guests[haosGuest]
+	g.Kind, g.Apps, g.Skip = "vm", []string{"home-assistant"}, false
+	guests[haosGuest] = g
+	cfg.Proxmox.Guests = guests
+	return nil
+}
+
 // pmClient is the client for these answers; the secret is the one typed now or the one saved before.
 func (s *Server) pmClient(cfg config.Config, w *wizProxmox) (*proxmox.Client, error) {
 	if w == nil || w.URL == "" || w.Fingerprint == "" {
@@ -238,6 +274,7 @@ type pmGuest struct {
 	Chosen   []string            `json:"chosen"`
 	Blocked  bool                `json:"blocked"`
 	Exists   *proxmox.Guest      `json:"exists,omitempty"`
+	Image    string              `json:"image,omitempty"` // Home Assistant OS: a VM from a ready-made disk
 	Ready    string              `json:"ready,omitempty"` // the paired machine, when it is made already
 }
 
@@ -269,13 +306,20 @@ func (s *Server) handleProxmoxPlan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	apps, err := proxmox.AppsFor(s.Catalog, s.withVoice(req.Apps), req.Vars)
+	ids := req.Apps
+	for _, in := range cfg.Components {
+		if m := cfg.Machines[in.Host]; m.ProxmoxGuest != "" && m.Appliance() {
+			ids = append(ids, in.ID) // a VM HEMB made stays in the plan, though the app in it is only linked
+		}
+	}
+	apps, err := proxmox.AppsFor(s.Catalog, s.withVoice(ids), req.Vars)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	pm := req.Proxmox
 	p := proxmox.MakePlan(proxmox.Input{Facts: f, Answers: pm.Nodes, Grouping: pm.Grouping, Packing: pm.Packing, Overrides: pm.Guests, Apps: apps})
+	proxmox.Conflicts(cfg, &p)
 	writeJSON(w, planJSON(cfg, f, p))
 }
 
@@ -294,7 +338,11 @@ func (s *Server) withVoice(ids []string) []string {
 func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan) map[string]any {
 	guests := []pmGuest{}
 	for _, g := range p.Guests {
-		guests = append(guests, pmGuest{Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
+		image := ""
+		if g.Image != nil {
+			image = g.Image.Name
+		}
+		guests = append(guests, pmGuest{Image: image, Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
 			DiskGB: g.DiskGB, Storage: g.Storage, Bridge: g.Bridge, Address: g.Address, CPUType: g.CPUType, Why: g.Why,
 			Problems: findingsJSON(g.Problems), Chosen: g.Chosen, Blocked: g.Blocked(), Exists: g.Exists,
 			Ready: proxmox.PairedGuest(cfg, g.Name)})
@@ -365,6 +413,7 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		return out
 	}
 	mk.Version = s.Version
+	mk.NeedsYou = func(guest, msg string) { emit(guest, "finish by hand", verbs.Manual, msg) }
 	guestOf := map[string]string{}
 	for _, g := range plan.Guests {
 		for _, a := range g.Apps {
@@ -375,7 +424,7 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		if ctx.Err() != nil { // stopped: a guest cut off half-way is finished the next time
 			return out
 		}
-		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil {
+		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil && !proxmox.Unfinished(paths.State(s.ConfigPath), g.Name) {
 			continue
 		}
 		if why, waits := proxmox.WaitsForNode(f, g); waits {
@@ -392,8 +441,8 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 				}
 			}
 			why = "can't be made as planned: " + strings.Join(reasons, "; ")
-		case g.Kind == "vm":
-			why = "is a VM, and HEMB makes only LXC containers so far"
+		case g.Kind == "vm" && g.Image == nil:
+			why = "is a VM, and HEMB makes those only for apps that come as a whole system (Home Assistant OS)"
 		case !f.CanCreate:
 			why = "can't be made: the Proxmox token may only read (give hemb@pve the PVEAdmin role on /)"
 		}
