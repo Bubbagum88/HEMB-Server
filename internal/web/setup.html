@@ -171,7 +171,7 @@ async function api(path, body) {
   const r = await fetch(path, opt);
   if (r.status === 401) { location.href = "/"; throw new Error("signed out"); }
   const text = await r.text();
-  if (!r.ok) throw new Error(text.trim() || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(text.trim() || r.statusText), { rev: r.headers.get("X-HEMB-Rev") });
   return text ? JSON.parse(text) : null;
 }
 
@@ -1224,7 +1224,8 @@ function vReview() {
     fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") + twiceNote(S.apps.map(alreadyRuns).filter(Boolean)) + dockerCard() +
     (removed.length ? note("info", esc(removed.join(", ")) + " will leave HEMB's list. HEMB stops managing " + (removed.length > 1 ? "them" : "it") + "; nothing is deleted.") : "") +
     (info.can_install ? "" : note("warn", "This page can't install here (" + esc(info.why_not) + "). Install saves your answers; then run <code>sudo hemb apply</code> on the server.")) +
-    (S.saveError ? note("bad", esc(S.saveError)) : "") + "</div>";
+    (S.saveError ? note("bad", esc(S.saveError)) : "") +
+    (S.newerRev ? '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" data-action="load-newer">Show me the setup as it is now</button><button type="button" class="btn" data-action="save-anyway">Use my answers instead</button></div>' : "") + "</div>";
 }
 
 // dockerCard: before Install, Docker has to answer. Stopped: one button starts it (now and at every boot).
@@ -1385,8 +1386,9 @@ function setPath(path, v) {
 }
 
 async function save() {
-  S.saving = true; S.saveError = ""; render();
+  S.saving = true; S.saveError = ""; S.newerRev = ""; render();
   const body = {
+    rev: info.rev, // the setup this page was opened with: saving over a newer one asks first
     situation: S.situation, platform: S.platform, platform_detail: S.platform_detail.trim(), apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
     backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include, user: (S.backups.user || "").trim(), pass: S.backups.pass || "" },
     stack_dir: String(S.stack_dir).trim(), puid: Number(S.puid) || 0, pgid: Number(S.pgid) || 0, connect: S.connect,
@@ -1399,12 +1401,15 @@ async function save() {
   };
   try {
     apply = await api("api/setup/save", body);
+    info.rev = apply.rev;
     sessionStorage.removeItem("hemb-restored"); S.restored = false;
     S.saving = false;
     go(AT.Installing);
     poll();
   } catch (e) {
-    S.saving = false; S.saveError = "Couldn't save: " + e.message; render();
+    S.saving = false; S.newerRev = e.rev || "";
+    S.saveError = e.rev ? "Not saved: " + e.message + ". Your answers here are still on this page. Using them replaces every answer that differs, also the other change." : "Couldn't save: " + e.message;
+    render();
   }
 }
 
@@ -1469,6 +1474,8 @@ document.addEventListener("click", async (ev) => {
       if (step === AT.Review) return save();
       return go(nextStep(1));
     case "review": return go(AT.Review);
+    case "load-newer": clearTimeout(draftTimer); location.hash = ""; return location.reload();
+    case "save-anyway": if (stepBlocked()) return render(); info.rev = S.newerRev; return save();
     case "start-over": return startOver();
     case "look-running": lookRunning(); return render();
     case "identify": return identify("");

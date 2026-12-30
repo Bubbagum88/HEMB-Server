@@ -137,6 +137,24 @@ func Record(w Who, e Event) {
 	problem = ""
 }
 
+// Stamp differs after anything was recorded, by any HEMB process.
+func Stamp() string {
+	mu.Lock()
+	defer mu.Unlock()
+	out := fmt.Sprint(len(ring), len(unsaved), problem)
+	if n := len(ring); n > 0 {
+		out += ring[n-1].Time.String()
+	}
+	if File != "" {
+		for _, p := range []string{File, historyFile()} {
+			if st, err := os.Stat(p); err == nil {
+				out += fmt.Sprintf(" %d.%d", st.Size(), st.ModTime().UnixNano())
+			}
+		}
+	}
+	return out
+}
+
 // Problem is why the history can't be written now, "" when it can. The entries wait in memory meanwhile.
 func Problem() string {
 	mu.Lock()

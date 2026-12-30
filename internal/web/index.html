@@ -82,6 +82,8 @@
   .answer ol { margin:0; padding-left:20px; font-size:14px } .answer li { margin:2px 0 }
   .optform { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:14px }
   .optform input, .optform select { font:inherit; min-height:38px; padding:0 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
+  /* statuses that may not be true any more: no colour, faded */
+  .old .stats, .old #appList, .old #recoveryBox, .old #routeList, .old #disks, .old #machine, .old #overall { filter:grayscale(1); opacity:.55 }
   code { font-size:13px; background:var(--line2); padding:1px 5px; border-radius:4px; overflow-wrap:anywhere }
 </style>
 </head>
@@ -93,6 +95,7 @@
       <div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 id="name">HEMB</h1><span id="overall" class="pill">checking…</span></div>
         <div class="sub" id="subline">Home Entertainment, Media and Backup</div>
+        <div class="sub" id="checkedAt" aria-live="off"></div>
       </div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -103,6 +106,7 @@
     </div>
   </header>
 
+  <div id="oldBanner" class="banner warnbanner" role="status" hidden></div>
   <div id="applyBanner" class="banner" hidden></div>
   <div id="failBanner" class="banner warnbanner" hidden></div>
   <div id="updateBanner" class="banner" hidden></div>
@@ -445,9 +449,62 @@ async function startUpdate() {
   pollUpdate();
 }
 
-async function load() {
-  try { render(await api("api/state")); } catch (e) { $("overall").className = "pill bad"; $("overall").textContent = "can't reach HEMB"; }
+// How true the page is: the age of the checks behind it, and whether HEMB still answers. Statuses that may be out of
+// date are grayed, with the reason on top.
+let gotAt = 0, lostAt = 0, loadAsk = 0, loadDone = 0, lostTimer = null;
+const agoText = (s) => s < 5 ? "just now" : s < 60 ? Math.floor(s) + " seconds ago" : s < 3600 ? Math.floor(s / 60) + " minute" + (s < 120 ? "" : "s") + " ago" : s < 86400 ? Math.floor(s / 3600) + " hour" + (s < 7200 ? "" : "s") + " ago" : Math.floor(s / 86400) + " day" + (s < 172800 ? "" : "s") + " ago";
+const put = (el, text) => { if (el.textContent !== text) el.textContent = text; }; // the same text again would be read out again
+function freshness() {
+  const c = (last && last.check) || {}, has = c.age_sec !== undefined;
+  const age = has ? c.age_sec + (Date.now() - gotAt) / 1000 : 0;
+  put($("checkedAt"), !last ? "" : (has ? "Checked " + agoText(age) : "Not checked yet") + (c.running && !lostAt ? ", checking again now…" : ""));
+  $("checkedAt").title = has ? "Checked at " + new Date(c.at).toLocaleString() + (c.every_sec ? ", and every " + span(c.every_sec) : "") : "";
+  const late = has && c.every_sec && age > 2 * c.every_sec + 60;
+  const why = lostAt ? "HEMB doesn't answer since " + new Date(lostAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". " + (last ? "What's below is from before that and may not be true now. " : "") + "This page keeps trying. Your apps run without HEMB." :
+    c.error ? c.error + "." + (has ? " The statuses below are from " + agoText(age).replace("just now", "a moment ago") + " and may not be true now." : "") :
+    late ? "HEMB hasn't finished a check for " + span(Math.floor(age)) + ". The statuses below may not be true now." : "";
+  $("oldBanner").hidden = !why;
+  put($("oldBanner"), why);
+  document.body.classList.toggle("old", !!why);
+  if (lostAt) { $("overall").className = "pill bad"; put($("overall"), "can't reach HEMB"); }
+  else if (why) put($("overall"), "not up to date");
 }
+setInterval(freshness, 5000);
+
+async function load() {
+  const ask = ++loadAsk;
+  clearTimeout(lostTimer);
+  try {
+    const r = await fetch("api/state", { signal: AbortSignal.timeout(20000) });
+    if (r.status === 401) { location.reload(); return; }
+    if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+    const st = await r.json();
+    if (ask < loadDone) return; // a later answer is on the page already
+    loadDone = ask; gotAt = Date.now(); lostAt = 0;
+    render(st);
+  } catch (e) {
+    if (ask < loadDone) return;
+    lostAt = lostAt || Date.now();
+    lostTimer = setTimeout(load, 5000);
+  }
+  freshness();
+}
+
+// HEMB says when something changed (internal/web/live.go), so another tab's or a terminal's change shows at once. Only
+// while this page is looked at: a browser allows few connections to one server. The timed load stays as the fallback.
+let live = null, liveTimer = null;
+function listen() {
+  if (document.hidden) { if (live) { live.close(); live = null; } clearTimeout(liveTimer); return; }
+  if (live) return;
+  live = new EventSource("api/live");
+  const heard = () => { clearTimeout(liveTimer); liveTimer = setTimeout(() => { if (live) live.close(); live = null; load(); listen(); }, 45000); }; // silent for three beats: the connection is dead
+  heard();
+  live.addEventListener("beat", heard);
+  live.addEventListener("changed", () => { heard(); load(); });
+  live.onerror = () => { load(); if (live && live.readyState === EventSource.CLOSED) { live = null; clearTimeout(liveTimer); liveTimer = setTimeout(listen, 10000); } };
+}
+document.addEventListener("visibilitychange", () => { listen(); if (!document.hidden && gotAt) load(); });
+
 async function recheck() {
   const b = $("recheck"); b.disabled = true; b.textContent = "Checking…";
   try { await api("api/check", {}); } catch (e) { /* shown by load */ } finally { b.disabled = false; b.textContent = "Check everything"; load(); }
@@ -480,7 +537,7 @@ document.addEventListener("click", async (ev) => {
   if (el.dataset.optApp) {
     const field = $("opt-" + el.dataset.optApp + "-" + el.dataset.optName);
     el.disabled = true; el.textContent = "Saving…";
-    try { const r = await api("api/help/option", { app: el.dataset.optApp, name: el.dataset.optName, value: field.value.trim() });
+    try { const r = await api("api/help/option", { app: el.dataset.optApp, name: el.dataset.optName, value: field.value.trim(), was: field.dataset.was });
       if (r && r.mode === "terminal") alertBox("Saved. This page can't restart apps here (" + (r.why || "") + "): run sudo hemb apply on this machine.");
       fastPoll(); loadHelp(); }
     catch (e) { alertBox(e.message); el.disabled = false; el.textContent = "Change it here"; }
@@ -584,8 +641,8 @@ function optForm(a) {
   if (!o.changeable) return cur + '<div class="muted" style="font-size:13px">On the machine that runs it: <code>' + esc(o.command) + "</code></div>";
   const id = "opt-" + a.app + "-" + o.name;
   const field = o.type === "choice" || o.type === "bool"
-    ? '<select id="' + esc(id) + '">' + (o.type === "bool" ? ["true", "false"] : o.choices).map((c) => "<option" + (c === o.value ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>"
-    : '<input id="' + esc(id) + '" value="' + esc(o.value) + '" size="28" spellcheck="false">';
+    ? '<select id="' + esc(id) + '" data-was="' + esc(o.value) + '">' + (o.type === "bool" ? ["true", "false"] : o.choices).map((c) => "<option" + (c === o.value ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>"
+    : '<input id="' + esc(id) + '" data-was="' + esc(o.value) + '" value="' + esc(o.value) + '" size="28" spellcheck="false">';
   return cur + (o.help ? '<div class="muted" style="font-size:13px">' + esc(o.help) + "</div>" : "") +
     '<div class="optform"><label class="muted" for="' + esc(id) + '">New value</label>' + field +
     '<button type="button" class="primary" data-opt-app="' + esc(a.app) + '" data-opt-name="' + esc(o.name) + '">Change it here</button></div>';
@@ -698,6 +755,7 @@ function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML =
 let fast = null;
 function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () => { await load(); if (last && !(last.apply || {}).running) { clearInterval(fast); fast = null; } }, 2000); }
 load();
+listen();
 pollUpdate(); // the Update HEMB button, and an update already running
 setInterval(load, 30000);
 </script>

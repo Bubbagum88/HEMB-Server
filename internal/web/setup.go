@@ -69,6 +69,7 @@ type need struct {
 }
 
 type wizAnswers struct {
+	Rev            string   `json:"rev,omitempty"`   // on the way in: the saved answers this page started from (revOf)
 	Situation      string   `json:"situation"`       // fresh, existing, reinstall, other
 	Platform       string   `json:"platform"`        // what HEMB runs on (config.HomePlatforms); "" = not answered yet
 	PlatformDetail string   `json:"platform_detail"` // which one: Synology, Hyper-V...
@@ -278,20 +279,8 @@ func (s *Server) fallbacks(c catalog.Component, answers map[string]string) map[s
 	return out
 }
 
-func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
-	cfg, configured, err := s.loadConfig()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var apps []wizApp
-	for _, c := range s.Catalog.List {
-		if installable(c) && !c.ConnectFirst {
-			apps = append(apps, s.appInfo(c, cfg))
-		}
-	}
-	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
-
+// answersOf is a saved setup as the wizard's answers.
+func (s *Server) answersOf(cfg config.Config, configured bool) wizAnswers {
 	connect := s.wizConnects(cfg)
 	ans := wizAnswers{Situation: "fresh", DataDir: cfg.DataDir, MediaDir: cfg.MediaDir, StackDir: cfg.StackDir, PUID: cfg.PUID, PGID: cfg.PGID, Connect: &connect}
 	if cfg.Home != nil && cfg.Home.Kind != "" {
@@ -336,6 +325,24 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	ans.Voice = cfg.Voice
 	ans.Proxmox = wizProxmoxFrom(cfg)
+	return ans
+}
+
+func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
+	cfg, configured, err := s.loadConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var apps []wizApp
+	for _, c := range s.Catalog.List {
+		if installable(c) && !c.ConnectFirst {
+			apps = append(apps, s.appInfo(c, cfg))
+		}
+	}
+	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
+
+	ans := s.answersOf(cfg, configured)
 	_, pwSet := cfg.Secret("backrest", "repo_password")
 	can, why := canInstall()
 
@@ -373,7 +380,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		drive = &d[0]
 	}
 	writeJSON(w, map[string]any{
-		"configured": configured, "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
+		"configured": configured, "rev": revOf(configured, ans), "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
 		"runs_on": detectRunsOn(), // proxmox.Detect: a hint for the Welcome step's cluster question
 		"nas":     detectNAS(),    // the same kind of hint, for a NAS
 		"apps":    apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
@@ -547,9 +554,14 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	cfg, _, err := s.loadConfig()
+	cfg, configured, err := s.loadConfig()
 	if err != nil {
 		http.Error(w, "the config file has a problem: "+err.Error(), http.StatusConflict)
+		return
+	}
+	if now := revOf(configured, s.answersOf(cfg, configured)); ans.Rev != "" && ans.Rev != now {
+		w.Header().Set("X-HEMB-Rev", now) // saving anyway sends this one
+		http.Error(w, "the setup was changed somewhere else since you opened this page"+lastChange(), http.StatusConflict)
 		return
 	}
 	cfg = cfg.For(s.who(r))
@@ -598,7 +610,9 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dropDraft() // the saved setup holds the answers now
 	release()     // the apply takes the lock itself
-	writeJSON(w, s.startApply(s.who(r), ans.Apps))
+	m := s.startApply(s.who(r), ans.Apps)
+	m["rev"] = revOf(true, s.answersOf(cfg, true))
+	writeJSON(w, m)
 }
 
 func (s *Server) isRequiredSecret(comp, opt string) bool {
