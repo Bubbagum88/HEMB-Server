@@ -69,15 +69,22 @@ func From(ctx context.Context) Who {
 	return Me
 }
 
-// File is where the checks' events go; the history is history.jsonl beside it. Empty: memory only, until the hemb
-// command says where this HEMB's state is.
-var File string
+// file is where the checks' events go; the history is history.jsonl beside it. Empty: memory only.
+var file string
+
+// KeepIn says where the events are kept; until then, and with "", they're in memory only. The hemb command calls it
+// with this HEMB's state folder.
+func KeepIn(path string) {
+	mu.Lock()
+	defer mu.Unlock()
+	file = path
+}
 
 func historyFile() string {
-	if File == "" {
+	if file == "" {
 		return ""
 	}
-	return filepath.Join(filepath.Dir(File), "history.jsonl")
+	return filepath.Join(filepath.Dir(file), "history.jsonl")
 }
 
 // Each file is rotated when it passes its size, keeping older ones (events.jsonl.1 is the newest), so a small SD
@@ -114,7 +121,7 @@ func Record(w Who, e Event) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if File == "" {
+	if file == "" {
 		if ring = append(ring, e); len(ring) > keep {
 			ring = ring[len(ring)-keep:]
 		}
@@ -145,8 +152,8 @@ func Stamp() string {
 	if n := len(ring); n > 0 {
 		out += ring[n-1].Time.String()
 	}
-	if File != "" {
-		for _, p := range []string{File, historyFile()} {
+	if file != "" {
+		for _, p := range []string{file, historyFile()} {
 			if st, err := os.Stat(p); err == nil {
 				out += fmt.Sprintf(" %d.%d", st.Size(), st.ModTime().UnixNano())
 			}
@@ -163,7 +170,7 @@ func Problem() string {
 }
 
 func write(e Event) error {
-	path, limit, backups := File, MaxBytes, Backups
+	path, limit, backups := file, MaxBytes, Backups
 	if e.Kind != "" {
 		path, limit, backups = historyFile(), HistoryBytes, HistoryBackups
 	}

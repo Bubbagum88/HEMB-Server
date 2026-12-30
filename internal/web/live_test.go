@@ -62,12 +62,13 @@ func TestStateSaysHowOldItIs(t *testing.T) {
 	if c := checkState(t, s); s.report != first || !strings.Contains(c["error"].(string), "cut off") {
 		t.Fatalf("a check that was cut off: %v", c)
 	}
+	began := time.Now() // the events in memory are every test's
 	s.Plan = func() (*engine.Plan, error) { return nil, errors.New("bad json") }
 	s.check(t.Context())
 	s.check(t.Context())
 	n := 0
 	for _, e := range events.Recent(50) {
-		if e.Text == "config: bad json" {
+		if e.Text == "config: bad json" && !e.Time.Before(began) {
 			n++
 		}
 	}

@@ -56,7 +56,7 @@ func faultRunner(t *testing.T, dir string) (config.Config, *catalog.Catalog, *ve
 	if err != nil {
 		t.Fatal(err)
 	}
-	events.File = ""
+	events.KeepIn("")
 	r := verbs.New(nil, cfg.StackDir, false)
 	r.Exec = faulttest.NewDocker(dir).Exec
 	r.Chown = func(string, int, int) error { return nil }
