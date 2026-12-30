@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
@@ -26,6 +27,7 @@ type fakeArr struct {
 	next     int
 	calls    []string
 	testFail string
+	failOnce bool // the test call fails with testFail only the first time
 	key      string
 }
 
@@ -70,6 +72,9 @@ func (f *fakeArr) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.testFail != "" {
 			w.WriteHeader(400)
 			json.NewEncoder(w).Encode([]map[string]any{{"propertyName": "Host", "errorMessage": f.testFail}})
+			if f.failOnce {
+				f.testFail = ""
+			}
 			return
 		}
 		w.WriteHeader(200)
@@ -139,6 +144,7 @@ func TestAPIEnsure(t *testing.T) {
 	f := &fakeArr{key: "k123"}
 	srv := httptest.NewServer(f)
 	defer srv.Close()
+	testAgain = time.Millisecond
 	r := &Runner{}
 	c := catalog.Component{ID: "sonarr", Name: "Sonarr"}
 	vars := arrVars(t, srv, true)
@@ -196,7 +202,11 @@ func TestAPIEnsure(t *testing.T) {
 	if strings.Contains(o.Detail, "s3cret") {
 		t.Fatalf("password in the outcome: %s", o.Detail)
 	}
-	f.testFail = ""
+	// Failing only the first time isn't broken (Sonarr's first call to a Deluge that has started again since).
+	f.failOnce = true
+	if o := r.Verify(ctx, c, arrStep, vars); o.Status != Done {
+		t.Fatalf("test that fails once: %+v", o)
+	}
 
 	// Undo: absent removes it, and running it again is fine.
 	undo := arrStep

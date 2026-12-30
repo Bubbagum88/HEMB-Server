@@ -84,7 +84,7 @@
       "change": "recreate"
     }
   ],
-  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. HEMB sets the web password before the first start (a one-off python:3-alpine container writes its salted hash into web.conf) and, only when there is no core.conf yet, the download folder (/data/downloads/torrents), the incoming port and the Label plugin. Home Assistant's Deluge integration talks to the daemon (port 58846, the daemon's own auth file), not the web page, so it stays a manual step for now.",
+  "notes": "Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. HEMB sets the web password before the first start (a one-off python:3-alpine container writes its salted hash into web.conf) and, only when there is no core.conf yet, the download folder (/data/downloads/torrents), the incoming port and the Label plugin. Home Assistant's Deluge integration talks to the daemon (port 58846, the daemon's own auth file), not the web page, so it stays a manual step for now. After Deluge has started again, the first call from an *arr app that was signed in fails (\"Authentication Failure\") and the next one works: HEMB runs a failed test a second time for that.",
   "data": [
     {
       "path": "{data_dir}/deluge",
@@ -100,6 +100,6 @@
   "update": {
     "policy": "ask",
     "before": "backup",
-    "notes": "https://deluge-torrent.org/changelog/"
+    "notes": "https://github.com/deluge-torrent/deluge/blob/develop/CHANGELOG.md"
   }
 }

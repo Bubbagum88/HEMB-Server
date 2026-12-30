@@ -746,11 +746,24 @@ func (a *apiClient) test(ctx context.Context, path string, obj map[string]any, n
 	if path == "" {
 		return Outcome{}, false
 	}
-	if _, err := a.do(ctx, "POST", path, obj); err != nil {
+	_, err := a.do(ctx, "POST", path, obj)
+	if err != nil {
+		// Once more before calling it broken: a program that held a sign-in to one that has started again since is
+		// refused the first time and signs in anew the second (Sonarr with Deluge: "Authentication Failure").
+		select {
+		case <-ctx.Done():
+		case <-time.After(testAgain):
+			_, err = a.do(ctx, "POST", path, obj)
+		}
+	}
+	if err != nil {
 		return Outcome{Status: Failed, Detail: fmt.Sprintf("%s's own test of %s failed: %v", name, what, err)}, true
 	}
 	return Outcome{}, false
 }
+
+// testAgain is how long after a failed test call the second one goes.
+var testAgain = 2 * time.Second
 
 // problem pulls the message out of an API's error answer (*arr: [{"errorMessage": ...}], others: message, title).
 func problem(b []byte) string {
