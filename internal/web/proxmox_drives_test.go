@@ -24,6 +24,10 @@ func (f fakeDrivesAgent) Drives(context.Context) ([]agent.Drive, error) { return
 func (f fakeDrivesAgent) MountDrive(context.Context, agent.MountRequest) (string, error) {
 	return "", nil
 }
+func (f fakeDrivesAgent) SetBackupJob(context.Context, agent.BackupJob) (string, error) {
+	return "", nil
+}
+
 func (f fakeDrivesAgent) LXCMount(context.Context, agent.LXCMountRequest) (string, error) {
 	return "", nil
 }

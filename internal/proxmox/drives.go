@@ -25,6 +25,7 @@ type NodeAgent interface {
 	LXCMount(ctx context.Context, req agent.LXCMountRequest) (string, error)
 	SMB(ctx context.Context) (agent.SMBState, error)
 	ShareFolder(ctx context.Context, req agent.SMBShareRequest) (string, error)
+	SetBackupJob(ctx context.Context, req agent.BackupJob) (string, error)
 }
 
 // NodeHost is the paired machine that is HEMB's agent on that node ("" when there is none).

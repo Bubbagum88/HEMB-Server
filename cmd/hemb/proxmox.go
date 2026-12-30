@@ -34,6 +34,12 @@ hemb proxmox apply [guest ...] [--dry-run] [--yes]
 hemb proxmox undo <guest> [--force]      remove a guest HEMB made that isn't finished yet (a make cut off half way
     and that can't be finished), so apply makes it again. Only HEMB's own (tagged hemb); --force when HEMB has no
     record of making it
+hemb proxmox backup storage=<id> [schedule=03:30] [keep=3,2,1] [all=yes]
+    have Proxmox back up the guests HEMB made (all=yes: every guest) every night to that storage, keeping so many
+    daily, weekly and monthly ones. Without settings: which storage can take backups, or how the backups stand.
+    now [guest ...] makes them at once; off takes the job away and leaves the backups
+hemb proxmox backup server <address> --datastore <name> --user <user@pbs> [--storage hemb-pbs] [--namespace <name>]
+    add a Proxmox Backup Server to Proxmox and back the guests up there. Shows its certificate, asks its password
 hemb proxmox grouping purpose|one|each    how apps share guests: by purpose (home, voice, media, files), all in
     one, or one guest per app
 hemb proxmox packing comfortable|tight    how much memory to leave spare: comfortable (room in RAM for the apps'
@@ -58,6 +64,11 @@ func cmdProxmox(cfgPath string, args []string) error {
 	dry := fs.Bool("dry-run", false, "show what would be made")
 	yes := fs.Bool("yes", false, "don't ask before making guests")
 	force := fs.Bool("force", false, "undo a guest HEMB has no record of making")
+	var bs backupServerFlags
+	fs.StringVar(&bs.datastore, "datastore", "", "backup server: the datastore's name")
+	fs.StringVar(&bs.user, "user", "", "backup server: the user or token, like hemb@pbs")
+	fs.StringVar(&bs.storage, "storage", "hemb-pbs", "backup server: what Proxmox calls it")
+	fs.StringVar(&bs.namespace, "namespace", "", "backup server: the namespace, if you use one")
 	pos, err := parseInterleaved(fs, args[1:])
 	if err != nil {
 		return err
@@ -101,6 +112,9 @@ func cmdProxmox(cfgPath string, args []string) error {
 		return proxmoxSet(cfg, pos[0], pos[1:], os.Stdout)
 	case "apply":
 		return proxmoxApply(cfg, pos, *dry, *yes, bufio.NewReader(os.Stdin), os.Stdout)
+	case "backup":
+		bs.fingerprint = *fingerprint
+		return proxmoxBackup(cfg, pos, bs, bufio.NewReader(os.Stdin), os.Stdout)
 	case "undo":
 		if len(pos) != 1 {
 			return errors.New("usage: hemb proxmox undo <guest> [--force]")

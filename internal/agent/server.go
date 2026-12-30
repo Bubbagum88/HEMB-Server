@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/drives", s.authed(s.drives))
 	mux.HandleFunc("/v1/drives/mount", s.authed(s.changing("mounting a drive", s.mountDrive)))
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
+	mux.HandleFunc("/v1/pve/backup-job", s.authed(s.changing("setting up the guests' backup job", s.backupJob)))
 	mux.HandleFunc("/v1/smb", s.authed(s.smb))
 	mux.HandleFunc("/v1/smb/share", s.authed(s.changing("sharing a folder", s.smbShare)))
 	mux.HandleFunc("/v1/update", s.authed(s.update))

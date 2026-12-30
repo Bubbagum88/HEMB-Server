@@ -370,6 +370,10 @@ func cmdCheck(path string, args []string) error {
 		}
 		fmt.Println()
 	}
+	if b := rep.GuestBackups; b != nil {
+		bad += printGuestBackups(os.Stdout, *b)
+		fmt.Println()
+	}
 	bad += printRecovery(rep.Recovery)
 	fmt.Println("Components:")
 	for _, n := range rep.Nodes {

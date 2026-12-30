@@ -84,7 +84,10 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		if dry {
 			return nil
 		}
-		return ga.shares(&cfg)
+		if err := ga.shares(&cfg); err != nil {
+			return err
+		}
+		return ga.backups(cfg)
 	}
 	var blocked []string
 	containers := false
@@ -159,6 +162,9 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		}
 	}
 	if err := ga.shares(&cfg); err != nil {
+		return err
+	}
+	if err := ga.backups(cfg); err != nil {
 		return err
 	}
 	if len(failed) > 0 {

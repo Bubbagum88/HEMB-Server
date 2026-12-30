@@ -347,7 +347,9 @@ function render(st) {
     '<div class="empty">Everything HEMB can install is already here.</div>';
 
   if (!rep) return;
-  const hostBad = (rep.host || []).filter((h) => !h.ok);
+  const gb = rep.guest_backups; // Proxmox's nightly backups of the guests
+  const hostBad = (rep.host || []).filter((h) => !h.ok).concat(!gb ? [] : (gb.fix ? [{ who: "Guest backups", detail: gb.detail, fix: gb.fix }] : [])
+    .concat((gb.guests || []).filter((g) => !g.ok).map((g) => ({ who: "Guest backups", name: g.name, detail: g.detail, fix: g.fix }))));
   // Docker's view counts too: an app can answer between crashes. One problem per app, not two.
   const unwell = (n) => (n.checked && !n.result.ok) || (n.docker && !n.docker.ok);
   const rec = rep.recovery || {}, recChecks = rec.checks || [], recDown = rec.down || [];
@@ -357,7 +359,7 @@ function render(st) {
   ov.className = "pill " + (broken ? "bad" : asks.length ? "warn" : "ok");
   ov.textContent = broken ? broken + " need attention" : asks.length ? asks.length + " step" + (asks.length > 1 ? "s" : "") + " need you" : "✓ All good";
 
-  const w = hostBad.map((h) => "This machine: " + h.name + ": " + h.detail + (h.fix ? " (fix: " + h.fix + ")" : ""))
+  const w = hostBad.map((h) => (h.who || "This machine") + ": " + (h.name ? h.name + ": " : "") + h.detail + (h.fix ? " (fix: " + h.fix + ")" : ""))
     .concat(rep.warnings || [], (rep.unknown || []).map((u) => "Not in the catalog: " + u),
       (rep.leftover_stacks || []).map((l) => "Left over: " + l.id + ": " + l.why + " (" + l.fix + ")"));
   $("warnings").hidden = !w.length;
