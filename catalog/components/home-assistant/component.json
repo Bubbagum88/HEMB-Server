@@ -709,7 +709,7 @@
       "where": "HEMB's phrase package: packages/hemb_media.yaml in Home Assistant's config folder",
       "steps": [
         "\"Play the movie Up on the living room TV\", \"play the show Bluey season 2 episode 3\": turns the TV on and opens its Jellyfin app, or casts to a Chromecast. Add the TV first (HEMB's Devices tab), and install Jellyfin on it and sign in once. A show without numbers starts at its first episode.",
-        "\"Play the next episode\", \"what's playing\", \"what's playing in the den\".",
+        "\"Play the next episode\", \"carry on with Bluey\" (once Home Assistant has seen it play), \"what's playing\", \"what's playing in the den\".",
         "Without a screen's name it uses the TV in the room of the speaker you talked to, so give each TV and speaker an area (Settings > Areas).",
         "\"Play the audiobook Dune in the kitchen\": plays through Music Assistant and Audiobookshelf, carrying on from where you stopped.",
         "\"What's for dinner\" (or breakfast, lunch): reads today's Mealie meal plan.",
