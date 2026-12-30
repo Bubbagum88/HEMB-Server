@@ -9,7 +9,7 @@ import (
 // test lets them owe answers. Take an app off when its module is complete; the test fails if one here is complete.
 var blueprintPending = map[string]bool{
 	"anthropic": true, "audiobookshelf": true, "backrest": true, "bazarr": true, "calibre-web": true,
-	"deluge": true, "diun": true, "duplicati": true, "echo-stt": true, "emby": true, "ersatztv": true,
+	"diun": true, "duplicati": true, "echo-stt": true, "emby": true, "ersatztv": true,
 	"gerbera": true, "glances": true, "gonic": true, "grocy": true, "home-assistant": true, "immich": true,
 	"jellyseerr": true, "jellystat": true, "kavita": true, "kodi": true, "komga": true,
 	"lyrion": true, "mealie": true, "mosquitto-docker": true, "mpd": true,

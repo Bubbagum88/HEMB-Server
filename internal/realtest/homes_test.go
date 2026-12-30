@@ -37,7 +37,7 @@ func inHA(domains map[string]string) (out []link) {
 
 var homes = map[string]home{
 	"media": {
-		apps: append(install(hub, "jellyfin", "qbittorrent", "transmission", "sonarr", "radarr", "lidarr", "prowlarr", "nzbget"),
+		apps: append(install(hub, "jellyfin", "qbittorrent", "transmission", "sonarr", "radarr", "lidarr", "prowlarr", "nzbget", "deluge"),
 			// 8080 is qBittorrent's here: a moved port has to reach every link too
 			config.Instance{ID: "sabnzbd", Install: true, Ports: map[string]int{"download-client": 8085}}),
 		// a sign-in set from the Logins tab has to come back with an app that lost its data
@@ -55,12 +55,14 @@ var homes = map[string]home{
 			link{"sonarr", "download clients", "Transmission", "transmission"},
 			link{"sonarr", "download clients", "SABnzbd", "sabnzbd"},
 			link{"sonarr", "download clients", "NZBGet", "nzbget"},
+			link{"sonarr", "download clients", "Deluge", "deluge"},
 			link{"sonarr", "connections", "Jellyfin", "jellyfin"},
 			link{"radarr", "root folders", "/data/media/movies", "radarr"},
 			link{"radarr", "download clients", "qBittorrent", "qbittorrent"},
 			link{"radarr", "download clients", "Transmission", "transmission"},
 			link{"radarr", "download clients", "SABnzbd", "sabnzbd"},
 			link{"radarr", "download clients", "NZBGet", "nzbget"},
+			link{"radarr", "download clients", "Deluge", "deluge"},
 			link{"radarr", "connections", "Jellyfin", "jellyfin"},
 			link{"prowlarr", "apps", "Sonarr", "sonarr"},
 			link{"lidarr", "root folders", "/data/media/music", "lidarr"},
@@ -68,6 +70,7 @@ var homes = map[string]home{
 			link{"lidarr", "download clients", "Transmission", "transmission"},
 			link{"lidarr", "download clients", "SABnzbd", "sabnzbd"},
 			link{"lidarr", "download clients", "NZBGet", "nzbget"},
+			link{"lidarr", "download clients", "Deluge", "deluge"},
 			link{"prowlarr", "apps", "Radarr", "radarr"},
 			link{"prowlarr", "apps", "Lidarr", "lidarr"},
 		),

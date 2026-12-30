@@ -95,9 +95,9 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 11 | 29 | 4 | 5 |
-| Update | 40 | 0 | 0 | 9 |
-| Reinstall | 0 | 0 | 40 | 9 |
+| Modify | 11 | 28 | 5 | 5 |
+| Update | 39 | 0 | 0 | 10 |
+| Reinstall | 0 | 0 | 39 | 10 |
 
 ## Every program, by tier
 
@@ -167,7 +167,7 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 | Radarr (`radarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
 | Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | n/a | n/a | n/a | 9/12 |
 | Sonarr (`sonarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
-| Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
+| Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 19/24 |
 | NZBGet (`nzbget`) | downloads | 2 · starting config; first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 18/24 |
 | qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 6 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 19/24 |
 | SABnzbd (`sabnzbd`) | downloads | 2 · starting config; first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 18/24 |
@@ -227,7 +227,7 @@ Programs that most others depend on come first (connections, either side), then 
 11. [SABnzbd](#sabnzbd): 18/24, 5 connections
 12. [qBittorrent](#qbittorrent): 19/24, 5 connections
 13. [Jellyseerr / Seerr](#jellyseerr): 9/24, 4 connections
-14. [Deluge](#deluge): 14/24, 4 connections
+14. [Deluge](#deluge): 19/24, 4 connections
 15. [Prowlarr](#prowlarr): 20/24, 4 connections
 16. [Emby](#emby): 13/24, 3 connections
 17. [Tunarr](#tunarr): 4/12, 2 connections
@@ -1022,8 +1022,6 @@ Gaps:
 - Settings: HEMB doesn't change settings in the running program yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file (no remove command yet).
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
