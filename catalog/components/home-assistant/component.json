@@ -140,7 +140,9 @@
             "broker": "{provider.host}",
             "port": "{provider.port}",
             "username": "{provider.opt.mqtt_user}",
-            "password": "{secret:provider.mqtt_password}"
+            "password": "{secret:provider.mqtt_password}",
+            "set_client_cert": "false",
+            "set_ca_cert": "off"
           }
         },
         {
@@ -149,7 +151,9 @@
           "when": "provider.id!=mosquitto-docker",
           "data": {
             "broker": "{provider.host}",
-            "port": "{provider.port}"
+            "port": "{provider.port}",
+            "set_client_cert": "false",
+            "set_ca_cert": "off"
           }
         }
       ],
@@ -596,7 +600,7 @@
   "check": {
     "verb": "test",
     "probe": "http",
-    "path": "/api/"
+    "path": "/manifest.json"
   },
   "settings": {
     "url": "http://{host}:{port}/config/dashboard"

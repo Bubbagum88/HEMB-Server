@@ -15,6 +15,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -131,6 +132,48 @@ func TestReconcile(t *testing.T) {
 		t.Fatalf("prune: %+v, items %v", res, f.items)
 	}
 	if got := ReadLinks(p.Cfg); len(got) != 0 {
+		t.Fatalf("ledger after prune: %+v", got)
+	}
+}
+
+// A link made inside the provider (a *arr app on Prowlarr's list) is still there when the consumer leaves the home:
+// removing Sonarr takes it off Prowlarr's list, instead of leaving Prowlarr an app that never answers.
+func TestPruneInsideTheProvider(t *testing.T) {
+	var mu sync.Mutex
+	deleted := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/api/v1/applications":
+			json.NewEncoder(w).Encode([]map[string]any{{"id": 1, "name": "Radarr"}, {"id": 2, "name": "Sonarr"}})
+		case r.Method == "DELETE":
+			deleted += r.URL.Path
+		}
+	}))
+	defer srv.Close()
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default().WithPath(filepath.Join(t.TempDir(), "hemb.json"))
+	cfg.Components = []config.Instance{{ID: "prowlarr", URL: srv.URL}} // Sonarr is out already
+	if err := cfg.SetSecret("prowlarr", "login", "key"); err != nil {
+		t.Fatal(err)
+	}
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	if err := writeLinks(cfg, []LinkRecord{{Consumer: "sonarr", Kind: "indexers", Protocol: "arr", Provider: "prowlarr",
+		ProviderName: "Prowlarr", ProviderHost: host, ProviderPort: atoi(port)}}); err != nil {
+		t.Fatal(err)
+	}
+	p := engine.Build(cfg, cat, sysinfo.Info{Arch: "amd64", RAMMB: 16000})
+	res := Prune(context.Background(), p, verbs.New(nil, t.TempDir(), false), cat, nil)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(res) != 1 || res[0].Outcome.Status != verbs.Done || deleted != "/api/v1/applications/2" {
+		t.Fatalf("%+v, deleted %q", res, deleted)
+	}
+	if got := ReadLinks(cfg); len(got) != 0 {
 		t.Fatalf("ledger after prune: %+v", got)
 	}
 }

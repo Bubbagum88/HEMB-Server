@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -239,5 +240,25 @@ func TestFriendlyAndUnknown(t *testing.T) {
 	}
 	if r := Run(context.Background(), Target{Kind: "carrier-pigeon"}); r.OK || r.Detail != "unknown probe carrier-pigeon" {
 		t.Errorf("%+v", r)
+	}
+}
+
+// Speech to text, voices and the wake word are a Wyoming entry each, named after the service: the check of one
+// finds its own entry among them.
+func TestHAEntryPicksTheWyomingService(t *testing.T) {
+	h, p := listen(t, func(c net.Conn) {
+		_, _ = bufio.NewReader(c).ReadString('\n')
+		data := `{"asr": [{"name": "parakeet", "installed": true}]}`
+		fmt.Fprintf(c, "{\"type\": \"info\", \"data_length\": %d}\n%s", len(data), data)
+	})
+	check := func(entries string) Result {
+		c := ha.New(fakeHA(t, entries), "good")
+		return Run(context.Background(), Target{Kind: "ha-entry", Domain: "wyoming", Host: h, Port: p, HA: c})
+	}
+	if r := check(`[{"domain":"wyoming","title":"openwakeword","state":"loaded"},{"domain":"wyoming","title":"parakeet","state":"loaded"}]`); !r.OK || !strings.Contains(r.Detail, "parakeet") {
+		t.Errorf("its entry is there: %+v", r)
+	}
+	if r := check(`[{"domain":"wyoming","title":"openwakeword","state":"loaded"},{"domain":"wyoming","title":"other","state":"loaded"}]`); r.OK {
+		t.Errorf("only other services are there: %+v", r)
 	}
 }

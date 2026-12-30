@@ -13,6 +13,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/ha/hatest"
 )
 
 // A Home Assistant restored from a backup made elsewhere still points Music Assistant at the old add-on. The new
@@ -158,5 +159,96 @@ func TestHTTPBasicAuthMakesCalendar(t *testing.T) {
 	}
 	if !made["/family/home/"] {
 		t.Fatal("no calendar made")
+	}
+}
+
+// Home Assistant's Sonarr and Radarr setups take the same program twice: an apply that finds the entry for this
+// address adds nothing, and the check of the link asks about the provider's address, not Home Assistant's own.
+func TestHAIntegrationAlreadyThere(t *testing.T) {
+	h := hatest.Start(t, &hatest.HA{})
+	h.Mu.Lock()
+	h.Entries = []map[string]any{{"entry_id": "a", "domain": "radarr", "title": "Radarr", "state": "loaded"},
+		{"entry_id": "b", "domain": "radarr", "title": "Radarr", "state": "loaded"}}
+	h.Devices = []map[string]any{{"config_entries": []string{"a"}, "configuration_url": "http://10.0.0.9:7878"},
+		{"config_entries": []string{"b"}, "configuration_url": "http://10.0.0.5:7878"}}
+	h.Mu.Unlock()
+	r := &Runner{HA: ha.New(h.URL, hatest.Token)}
+	vars := map[string]string{"host": "10.0.0.2", "port": "8123", "provider.host": "10.0.0.5", "provider.port": "7878", "ha_url": h.URL}
+	s := catalog.Step{Verb: "ha-integration", Domain: "radarr", Data: map[string]string{"url": "http://{provider.host}:{provider.port}"}}
+	if o := r.Run(context.Background(), catalog.Component{}, s, vars); o.Status != Done || !strings.Contains(o.Detail, "already") {
+		t.Fatalf("%+v", o) // the fake answers 404 to a new setup flow, so adding one would fail
+	}
+	check := catalog.Step{Verb: "test", Probe: "ha-entry", Domain: "radarr"}
+	if o := r.Verify(context.Background(), catalog.Component{}, check, vars); o.Status != Done {
+		t.Fatalf("check: %+v", o)
+	}
+	vars["provider.host"] = "10.0.0.7"
+	if o := r.Verify(context.Background(), catalog.Component{}, check, vars); o.Status == Done {
+		t.Fatalf("no entry for 10.0.0.7, but the check passed: %+v", o)
+	}
+}
+
+// A switch written in a manifest reaches Home Assistant as a JSON boolean: it would take the text "false" as on.
+func TestHAIntegrationSendsSwitchesAsBooleans(t *testing.T) {
+	var sent map[string]any
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		switch r.URL.Path {
+		case "/api/config/config_entries/entry":
+			reply([]any{})
+		case "/api/config/config_entries/flow":
+			reply(map[string]any{"type": "form", "flow_id": "f", "data_schema": []map[string]any{{"name": "other_settings", "type": "expandable",
+				"schema": []map[string]any{{"name": "set_client_cert", "required": true}, {"name": "set_ca_cert", "required": true}}}}})
+		default:
+			_ = json.NewDecoder(r.Body).Decode(&sent)
+			reply(map[string]any{"type": "create_entry", "title": "broker"})
+		}
+	}))
+	defer haSrv.Close()
+	s := catalog.Step{Verb: "ha-integration", Domain: "mqtt", Data: map[string]string{"set_client_cert": "false", "set_ca_cert": "off"}}
+	o := (&Runner{HA: ha.New(haSrv.URL, "tok")}).Run(context.Background(), catalog.Component{}, s, map[string]string{"ha_url": haSrv.URL})
+	got, _ := sent["other_settings"].(map[string]any)
+	if o.Status != Done || got["set_client_cert"] != false || got["set_ca_cert"] != "off" {
+		t.Fatalf("%+v, sent %v", o, sent)
+	}
+}
+
+// Mealie after losing its data: Home Assistant still calls the old entry loaded and takes the program as a new one.
+// The entry whose login is refused goes; one for another server that is only switched off stays.
+func TestHAIntegrationReplacesEntryOfLostServer(t *testing.T) {
+	state := map[string]string{"old": "loaded", "other": "loaded"}
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		const entry = "/api/config/config_entries/entry"
+		switch {
+		case r.URL.Path == entry:
+			list := []map[string]any{}
+			for id, st := range state {
+				list = append(list, map[string]any{"entry_id": id, "domain": "mealie", "title": "Mealie", "state": st})
+			}
+			reply(list)
+		case r.URL.Path == entry+"/old/reload":
+			state["old"] = "setup_error"
+			reply(map[string]any{})
+		case r.URL.Path == entry+"/other/reload":
+			state["other"] = "setup_retry"
+			reply(map[string]any{})
+		case r.Method == "DELETE":
+			delete(state, strings.TrimPrefix(r.URL.Path, entry+"/"))
+			reply(map[string]any{})
+		case r.URL.Path == "/api/config/config_entries/flow":
+			reply(map[string]any{"type": "form", "flow_id": "f", "data_schema": []map[string]any{{"name": "host", "required": true}}})
+		case r.URL.Path == "/api/config/config_entries/flow/f":
+			state["new"] = "loaded"
+			reply(map[string]any{"type": "create_entry", "title": "Mealie"})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer haSrv.Close()
+	s := catalog.Step{Verb: "ha-integration", Domain: "mealie", Data: map[string]string{"host": "http://10.0.0.5:9000"}}
+	o := (&Runner{HA: ha.New(haSrv.URL, "tok")}).Run(context.Background(), catalog.Component{}, s, map[string]string{"ha_url": haSrv.URL})
+	if o.Status != Done || len(state) != 2 || state["new"] != "loaded" || state["other"] != "setup_retry" {
+		t.Fatalf("%+v, entries %v", o, state)
 	}
 }

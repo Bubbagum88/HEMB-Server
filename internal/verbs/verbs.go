@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -386,6 +387,8 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			ev := r.fillSecrets(x(v), vars)
 			if n, err := strconv.Atoi(ev); err == nil && k == "port" {
 				data[k] = n
+			} else if v == "true" || v == "false" { // a switch written in the manifest: Home Assistant takes the text "false" as on
+				data[k] = v == "true"
 			} else {
 				data[k] = ev
 			}
@@ -402,6 +405,22 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		entries, err := r.HA.Entries(ctx, s.Domain)
 		if err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
+		}
+		// A program that was only away for a moment (a restart, taken out and put back) needs no new entry: Home
+		// Assistant is waiting for its next retry, so have it look now.
+		if broken := brokenOnly(entries); len(broken) > 0 {
+			for _, e := range broken {
+				_ = r.HA.Reload(ctx, e.EntryID) // still broken: handled below
+			}
+			if entries, err = r.HA.Entries(ctx, s.Domain); err != nil {
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
+		}
+		// Some integrations take the same program twice, so every apply would add another entry: look for one first.
+		if host, port := addressIn(data); host != "" && len(entries) > 0 {
+			if e, err := r.HA.EntryAt(ctx, s.Domain, host, port); err == nil && e != nil {
+				return Outcome{Status: Done, Detail: fmt.Sprintf("%q is already in Home Assistant", e.Title)}
+			}
 		}
 		broken := brokenOnly(entries)
 		for _, e := range broken {
@@ -426,10 +445,14 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			}
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
-		if len(broken) > 0 && len(broken) == len(entries) && strings.HasPrefix(msg, "added") {
+		if strings.HasPrefix(msg, "added") {
 			// The only entry Home Assistant had was broken, it couldn't follow the program (another server, or
 			// no reconfigure), and the new one works: the old one is only an error on HA's integrations page.
-			for _, e := range broken {
+			gone := broken
+			if len(broken) < len(entries) {
+				gone = r.refusedNow(ctx, s.Domain, entries)
+			}
+			for _, e := range gone {
 				if err := r.HA.RemoveEntry(ctx, e.EntryID); err != nil {
 					msg += fmt.Sprintf("; the old entry %q (%s) is still there: %v", e.Title, reasonOf(e), err)
 					continue
@@ -540,6 +563,9 @@ func (r *Runner) alreadyDone(ctx context.Context, u catalog.Unless, vars map[str
 func (r *Runner) Target(s catalog.Step, vars map[string]string) probe.Target {
 	x := func(v string) string { return engine.Expand(v, vars) }
 	host, port := x(s.Host), x(s.Port)
+	if host == "" && s.Probe == "ha-entry" && vars["provider.host"] != "" {
+		host, port = vars["provider.host"], vars["provider.port"] // the entry is for the provider, not for Home Assistant's own address
+	}
 	if host == "" {
 		host = vars["host"]
 	}
@@ -560,7 +586,7 @@ func (r *Runner) Target(s catalog.Step, vars map[string]string) probe.Target {
 		side, user = "provider", vars["provider.opt.mqtt_user"]
 	}
 	return probe.Target{Kind: s.Probe, Host: host, Port: port, Path: path, Domain: s.Domain, HA: r.HA,
-		User: user, Password: vars[engine.SecretKey("secret:"+side+".mqtt_password")], Scheme: scheme}
+		User: user, Password: vars[engine.SecretKey("secret:"+side+".mqtt_password")], Scheme: scheme, Contains: s.Contains}
 }
 
 func writeIfChanged(path, content string, mode os.FileMode) error {
@@ -617,6 +643,24 @@ func (r *Runner) wyomingAlreadyAdded(ctx context.Context, data map[string]any) (
 		}
 	}
 	return false, ""
+}
+
+// addressIn is the program's host and port in an integration's setup data: its url, or its host and port fields.
+func addressIn(data map[string]any) (host, port string) {
+	addr, _ := data["url"].(string)
+	if addr == "" {
+		addr, _ = data["host"].(string)
+	}
+	if u, err := url.Parse(addr); err == nil && u.Host != "" {
+		if u.Port() != "" {
+			return u.Hostname(), u.Port()
+		}
+		return u.Hostname(), map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	if p, ok := data["port"]; ok && addr != "" {
+		return addr, fmt.Sprint(p)
+	}
+	return "", ""
 }
 
 // haExpose shares an integration's entities (its media players, to-do lists...) with Home Assistant's own voice
@@ -777,6 +821,30 @@ func brokenOnly(entries []ha.Entry) []ha.Entry {
 	var out []ha.Entry
 	for _, e := range entries {
 		if e.Broken() {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// refusedNow has Home Assistant try its working entries again and returns those whose login the program now refuses.
+// A program that lost its data is a new server to Home Assistant, but the entry for the old one stays "loaded" until
+// its next look (minutes for Mealie), so a new entry lands beside it. One that only doesn't answer is left alone.
+func (r *Runner) refusedNow(ctx context.Context, domain string, entries []ha.Entry) []ha.Entry {
+	worked := map[string]bool{}
+	for _, e := range entries {
+		if e.State == "loaded" {
+			worked[e.EntryID] = true
+			_ = r.HA.Reload(ctx, e.EntryID)
+		}
+	}
+	now, err := r.HA.Entries(ctx, domain)
+	if err != nil {
+		return nil
+	}
+	var out []ha.Entry
+	for _, e := range now {
+		if worked[e.EntryID] && e.State == "setup_error" {
 			out = append(out, e)
 		}
 	}

@@ -77,6 +77,7 @@
       "match": {
         "path": "/data/media/music"
       },
+      "body": "{\"name\": \"Music\", \"defaultQualityProfileId\": 1, \"defaultMetadataProfileId\": 1}",
       "url": "http://{host}:{port}/settings/mediamanagement",
       "text": "In Lidarr: Settings > Media Management > Root Folders: add /data/media/music"
     },

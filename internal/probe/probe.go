@@ -36,6 +36,7 @@ type Target struct {
 	Scheme   string            // http: "http" (default) or "https"
 	Header   map[string]string // http: sent with the request (a login)
 	Login    bool              // http: only a 2xx answer counts (the request carries a login to test)
+	Contains string            // http: the page must say this too (a program that answers before it's ready)
 }
 
 func Run(ctx context.Context, t Target) Result {
@@ -93,7 +94,7 @@ func httpProbe(ctx context.Context, t Target) Result {
 	if err != nil {
 		return Result{Detail: friendly(err)}
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	if t.Login {
 		switch {
 		case resp.StatusCode >= 200 && resp.StatusCode < 300:
@@ -106,6 +107,12 @@ func httpProbe(ctx context.Context, t Target) Result {
 	}
 	if resp.StatusCode >= 500 {
 		return Result{Detail: fmt.Sprintf("web page answers with an error (%d)", resp.StatusCode)}
+	}
+	if t.Contains != "" {
+		page, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if !strings.Contains(string(page), t.Contains) {
+			return Result{Detail: fmt.Sprintf("answers, but isn't ready yet (its page doesn't say %q)", t.Contains)}
+		}
 	}
 	return Result{OK: true, Detail: fmt.Sprintf("web page answers (%d)", resp.StatusCode)}
 }
@@ -303,6 +310,21 @@ func haEntry(ctx context.Context, t Target) Result {
 	}
 	for _, e := range entries {
 		if e.State == "loaded" && (t.Host == "" || strings.Contains(strings.ToLower(e.Title), strings.ToLower(t.Host)) || len(entries) == 1) {
+			return Result{OK: true, Detail: fmt.Sprintf("Home Assistant has %q (%s) set up", e.Title, t.Domain)}
+		}
+	}
+	if len(entries) > 1 && t.Domain == "wyoming" && t.Host != "" {
+		// speech to text, voices and the wake word are an entry each, named after the service, not its address
+		if name, err := WyomingName(ctx, t.Host, t.Port); err == nil && name != "" {
+			for _, e := range entries {
+				if e.State == "loaded" && e.Title == name {
+					return Result{OK: true, Detail: fmt.Sprintf("Home Assistant has %q (%s) set up", e.Title, t.Domain)}
+				}
+			}
+		}
+	}
+	if len(entries) > 1 && t.Host != "" && t.Port != "" { // several, named after the program: which one is at this address?
+		if e, err := t.HA.EntryAt(ctx, t.Domain, t.Host, t.Port); err == nil && e != nil {
 			return Result{OK: true, Detail: fmt.Sprintf("Home Assistant has %q (%s) set up", e.Title, t.Domain)}
 		}
 	}

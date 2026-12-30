@@ -77,7 +77,7 @@ For each need of each component in the home, the engine finds the components in 
 | `ha-integration` | `domain`, `data` | Home Assistant's own setup flow; "already configured" = done; anything it asks that isn't in `data` → needs you |
 | `ha-expose` | `domain`, `expose` | shares the entities an integration made (`expose`: entity domains such as `media_player`, `todo`, `calendar`) with Assist, Home Assistant's voice assistant, through its websocket API; only ones not shared yet are changed; `hide` keeps matching entities away; `features` shares only entities whose supported features include those bits and keeps the rest of those kinds away (Jellyfin: only apps that can be told what to play); with no token → needs you, with the Expose page |
 | `ha-address` | `url` | makes Home Assistant's own local address (its internal URL, Settings > System > Network) the one devices reach it at; voice satellites like the Echo fetch every spoken reply from it, so after Home Assistant moves an old one leaves them silent. Already right → nothing changes; with no token → needs you, with the Network page |
-| `wait-for` | `probe`, `timeout` | until a probe passes |
+| `wait-for` | `probe`, `timeout`; `contains` (http: words the page must have, for a program that answers before it's ready) | until a probe passes |
 | `test` | `probe` | one probe |
 | `manual` | `text`, `url` | a "needs you" step |
 | `api-ensure` | `on`, `collection`, `match`, `schema`, `pick`, `data`, `body`, `create`, `delete`, `test`, `absent`, `flow` | makes sure one named object exists in a program through its own API, signing in with its `login`: looks first, then creates, updates or leaves it; check mode is a verify, `absent` an undo ([APP_STANDARD.md](APP_STANDARD.md#the-api-ensure-verb)) |
