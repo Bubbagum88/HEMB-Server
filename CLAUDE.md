@@ -40,7 +40,9 @@ go test ./catalog -run TestSupportDoc -update     # docs/APP_SUPPORT.md
 
 Tests against real software are skipped unless their variable is set: `HEMB_TEST_DOCKER=1` (real Docker,
 `internal/ops`), `HEMB_TEST_HA_URL` + `HEMB_TEST_HA_TOKEN_FILE` (a real Home Assistant, `internal/ha`; also
-`HEMB_TEST_HA_CONFIG_DIR`, `HEMB_TEST_HA_EXPOSE`), `HEMB_TEST_ABS_URL` (Audiobookshelf). The fake Home Assistant
+`HEMB_TEST_HA_CONFIG_DIR`, `HEMB_TEST_HA_EXPOSE`), `HEMB_TEST_ABS_URL` (Audiobookshelf), `HEMB_TEST_APPS=1`
+(installs, connects, removes and wipes whole sets of real apps, `internal/realtest`; only on a machine without HEMB
+apps; the weekly `real apps` workflow runs it: [docs/real-app-tests.md](docs/real-app-tests.md)). The fake Home Assistant
 for ordinary tests is `internal/ha/hatest`.
 
 `go.mod` says Go 1.26 (the oldest Go release still getting security fixes) and CI builds with the newest 1.26.x:
@@ -70,6 +72,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/discover` | speakers, TVs and Cast devices (mDNS, SSDP) for Home Assistant ([docs/devices.md](docs/devices.md)) |
 | `internal/migrate` | move between programs of one kind, Plex to Jellyfin ([docs/migrate.md](docs/migrate.md)) |
 | `internal/faulttest` | power-cut tests: runs a scenario in a child process, ends it at every file write and outside command (`os.Exit`, no cleanup), runs it again and compares with an uninterrupted run; also fails each command once. Fakes: Docker with its state on disk. Cases in `internal/ops/fault_test.go` |
+| `internal/realtest` | tests with real apps in Docker, driven through the `hemb` program ([docs/real-app-tests.md](docs/real-app-tests.md)) |
 | `internal/proxmox` | Proxmox VE API client (token, pinned certificate), node facts and placement rules ([docs/proxmox.md](docs/proxmox.md)) |
 | `internal/help`, `internal/events`, `internal/sysinfo` | the per-home "how do I" guide; HEMB's event log; what this machine is (CPU, RAM, graphics, disks, Docker) |
 | `voice/` | the Echo speech bridge (Python, its own installer); `home-assistant/`: the Awexa package |

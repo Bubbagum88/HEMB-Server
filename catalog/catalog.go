@@ -374,16 +374,19 @@ type Step struct {
 	// ha-expose: the integration's entities to keep away from Assist, as patterns ("button.*_identify"): controls
 	// that make no sense by voice or confuse the agent (an Echo's Identify, Bluetooth pairing, its own assistant
 	// choice). Every exposed entity is also more text the agent reads on every request.
-	Hide    []string          `json:"hide,omitempty"`
-	Data    map[string]string `json:"data,omitempty"`    // ha-integration form fields
-	Probe   string            `json:"probe,omitempty"`   // test/wait-for/check: tcp, http, wyoming, mqtt, ha, ha-entry
-	Host    string            `json:"host,omitempty"`    // probe target (default {host})
-	Port    string            `json:"port,omitempty"`    // probe port (default {port})
-	Path    string            `json:"path,omitempty"`    // http probe path
-	Timeout int               `json:"timeout,omitempty"` // seconds
-	Text    string            `json:"text,omitempty"`    // manual: what the person does; run: what to do when the command fails
-	When    string            `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp"); in a link, also "provider.id=radicale"
-	Once    bool              `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
+	Hide  []string          `json:"hide,omitempty"`
+	Data  map[string]string `json:"data,omitempty"`  // ha-integration form fields
+	Probe string            `json:"probe,omitempty"` // test/wait-for/check: tcp, http, wyoming, mqtt, ha, ha-entry
+	Host  string            `json:"host,omitempty"`  // probe target (default {host})
+	Port  string            `json:"port,omitempty"`  // probe port (default {port})
+	Path  string            `json:"path,omitempty"`  // http probe path
+	// http probe: words the page must have too, for a program that answers before it's ready (Jellyfin's start-up
+	// page answers /health with "Degraded")
+	Contains string `json:"contains,omitempty"`
+	Timeout  int    `json:"timeout,omitempty"` // seconds
+	Text     string `json:"text,omitempty"`    // manual: what the person does; run: what to do when the command fails
+	When     string `json:"when,omitempty"`    // only when an option has a value ("backup_target=usb") or hasn't ("backup_target!=sftp"); in a link, also "provider.id=radicale"
+	Once     bool   `json:"once,omitempty"`    // template: write only if dest doesn't exist yet (a starting config the program then owns)
 
 	// ha-expose: share only the entities whose supported features include all these bits, and keep the rest of
 	// those kinds away from Assist. Jellyfin makes a media player for every session, also for programs that only
@@ -613,6 +616,9 @@ func (cat *Catalog) Validate() []error {
 	checkStep := func(c Component, where string, s Step) {
 		if !Verbs[s.Verb] {
 			bad(c, "%s: unknown verb %q", where, s.Verb)
+		}
+		if s.Contains != "" && s.Probe != "http" {
+			bad(c, "%s: contains is for an http probe", where)
 		}
 		if (s.Verb == "test" || s.Verb == "wait-for") && !Probes[s.Probe] {
 			bad(c, "%s: unknown probe %q", where, s.Probe)

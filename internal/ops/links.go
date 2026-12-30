@@ -146,6 +146,21 @@ func Prune(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catalog.Ca
 	return pruneWhere(ctx, p, r, cat, progress, nil)
 }
 
+// undoneInProvider says whether a link of c is taken down in the program it leads to, not in c itself.
+func undoneInProvider(c catalog.Component, l LinkRecord) bool {
+	for _, n := range c.Needs {
+		if n.Kind != l.Kind || n.Protocol != l.Protocol {
+			continue
+		}
+		for _, s := range n.UndoSteps() {
+			if s.On == "provider" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // pruneWhere is Prune for the left-over links only wants (nil: all of them).
 func pruneWhere(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catalog.Catalog, progress func(StepResult), only func(LinkRecord) bool) []StepResult {
 	var out []StepResult
@@ -162,6 +177,13 @@ func pruneWhere(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catal
 		}
 		label := fmt.Sprintf("take down %s → %s %s", lo.Provider, lo.Consumer, lo.Kind)
 		consumer := nodeByID(p, lo.Consumer)
+		if consumer == nil && nodeByID(p, lo.Provider) != nil {
+			// The consumer is gone, but a link made inside the provider (a *arr app on Prowlarr's list) stays there
+			// until it's taken down.
+			if c, ok := cat.Get(lo.Consumer); ok && undoneInProvider(c, lo.LinkRecord) {
+				consumer = &engine.Node{Component: c, Instance: config.Instance{ID: c.ID}}
+			}
+		}
 		if consumer == nil {
 			gone[lo.key()] = true
 			emit(StepResult{lo.Consumer, label, verbs.Outcome{Status: verbs.Done, Detail: lo.Why}})

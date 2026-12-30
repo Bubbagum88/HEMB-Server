@@ -39,6 +39,7 @@
       "verb": "wait-for",
       "probe": "http",
       "path": "/health",
+      "contains": "Healthy",
       "timeout": 300
     },
     {

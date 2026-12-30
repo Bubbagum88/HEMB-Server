@@ -103,6 +103,9 @@ writer to it, and turns a panic in a web job into a failed step.
 
 ### 2.5 Tests that exist but never run
 
+Fixed 2026-12-30 (R6): the weekly `real apps` workflow installs real apps end to end and runs the Docker test
+([real-app-tests.md](real-app-tests.md)). As it was:
+
 - `internal/ops/containers_real_test.go` (`HEMB_TEST_DOCKER=1`) and `internal/ha/real_test.go`
   (`HEMB_TEST_HA_URL`) skip in CI. GitHub's Ubuntu runners have Docker, and Home Assistant can be started as a
   container and onboarded through its API to get a token.
@@ -145,7 +148,7 @@ Each is one small PR with its own tests. Sizes: S = under a day, M = a few days.
 | R3 | **`hemb service install`**: systemd unit for `hemb serve` (`After=docker.service network-online.target`, `Restart=on-failure`), plus the S3 boot check "HEMB's service is enabled". Cap `events.jsonl` (rotate at 1 MB, keep 3). | M | nothing comes back after a power cut |
 | R4 | **Supported Go + govulncheck**: build with Go stable, keep `go 1.22` as the floor (vet's stdversion enforces it), add `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` to CI. **Needs isaac's OK.** | S | releases built without security fixes |
 | R5 | **Config version + migrations**: `"version": 1` in `hemb.json`; Load reads unknown fields from a newer version with a warning instead of refusing; a `migrate` step per version with a test for each. | S | rollback after a bad release |
-| R6 | **Weekly real-world CI job**: `HEMB_TEST_DOCKER=1` tests, an end-to-end apply/apply/check/remove of two Docker Hub components in a temp stack folder, and a Home Assistant container onboarded by API for `internal/ha` real tests. Weekly + manual, so PR CI stays fast. | M | catches install bugs without the field test |
+| R6 | Done ([real-app-tests.md](real-app-tests.md)). **Weekly real-world CI job**: `HEMB_TEST_DOCKER=1` tests, an end-to-end apply/apply/check/remove of two Docker Hub components in a temp stack folder, and a Home Assistant container onboarded by API for `internal/ha` real tests. Weekly + manual, so PR CI stays fast. | M | catches install bugs without the field test |
 | R7 | **Fuzz targets**: `protoStrings`, `engine.Expand`, `config.Load`, `apiensure` matching, the scan's page reader. Seeds run with every `go test`; a weekly job fuzzes each for 60 s and opens an issue on a crash. | S | parsers fed by the network |
 | R8 | **CLI tests**: run `cmdPlan`, `cmdApply --dry-run`, `cmdCheck`, `cmdRemove --dry-run` against a temp config and a fake runner, with golden output. Raises cmd/hemb from 39%. | M | the commands people type are the least tested |
 | R9 | **Validate IDs and option names**: `^[a-z0-9][a-z0-9-]*$` in `config.Validate` and `SetSecret`; refuse an unknown component ID with a "did you mean". | S | path out of the secrets folder |

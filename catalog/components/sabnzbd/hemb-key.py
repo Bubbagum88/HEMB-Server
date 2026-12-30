@@ -1,6 +1,6 @@
 # Sets SABnzbd's API key to the one HEMB made, before SABnzbd starts, so Sonarr, Radarr and Home Assistant can be
 # given it. SABnzbd keeps the key in sabnzbd.ini ([misc] api_key) and makes a random one only when there is none
-# (sabnzbd/cfg.py). On a first start it also writes the download folders HEMB uses. Only the api_key line is ever
+# (sabnzbd/cfg.py). On a first start it also writes the download folders and categories HEMB uses. Only the api_key line is ever
 # changed in an existing file, and only when it differs, so running it again changes nothing.
 import os
 
@@ -12,6 +12,11 @@ if os.path.exists(INI):
     lines = open(INI, encoding="utf-8").read().splitlines()
 else:
     lines = ["[misc]", "download_dir = /data/downloads/usenet/incomplete", "complete_dir = /data/downloads/usenet/complete"]
+    # Sonarr, Radarr and Lidarr refuse SABnzbd until the category they use is there. SABnzbd adds its own (movies,
+    # tv, audio, software) only once something asks for the list, never one named music, and none when "*" exists.
+    lines += ["[categories]", "[[*]]", "name = *", "order = 0", "pp = 3", "script = None", "priority = 0"]
+    for order, name in enumerate(["movies", "tv", "music", "audio", "software"], 1):
+        lines += ["[[%s]]" % name, "name = " + name, "order = %d" % order]
 
 if "[misc]" not in lines:
     lines = ["[misc]"] + lines

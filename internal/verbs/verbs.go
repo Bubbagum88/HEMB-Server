@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -400,6 +401,22 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
+		// A program that was only away for a moment (a restart, taken out and put back) needs no new entry: Home
+		// Assistant is waiting for its next retry, so have it look now.
+		if broken := brokenOnly(entries); len(broken) > 0 {
+			for _, e := range broken {
+				_ = r.HA.Reload(ctx, e.EntryID) // still broken: handled below
+			}
+			if entries, err = r.HA.Entries(ctx, s.Domain); err != nil {
+				return Outcome{Status: Failed, Detail: err.Error()}
+			}
+		}
+		// Some integrations take the same program twice, so every apply would add another entry: look for one first.
+		if host, port := addressIn(data); host != "" && len(entries) > 0 {
+			if e, err := r.HA.EntryAt(ctx, s.Domain, host, port); err == nil && e != nil {
+				return Outcome{Status: Done, Detail: fmt.Sprintf("%q is already in Home Assistant", e.Title)}
+			}
+		}
 		broken := brokenOnly(entries)
 		for _, e := range broken {
 			if !e.SupportsReconfigure {
@@ -530,6 +547,9 @@ func (r *Runner) alreadyDone(ctx context.Context, u catalog.Unless, vars map[str
 func (r *Runner) Target(s catalog.Step, vars map[string]string) probe.Target {
 	x := func(v string) string { return engine.Expand(v, vars) }
 	host, port := x(s.Host), x(s.Port)
+	if host == "" && s.Probe == "ha-entry" && vars["provider.host"] != "" {
+		host, port = vars["provider.host"], vars["provider.port"] // the entry is for the provider, not for Home Assistant's own address
+	}
 	if host == "" {
 		host = vars["host"]
 	}
@@ -550,7 +570,7 @@ func (r *Runner) Target(s catalog.Step, vars map[string]string) probe.Target {
 		side, user = "provider", vars["provider.opt.mqtt_user"]
 	}
 	return probe.Target{Kind: s.Probe, Host: host, Port: port, Path: path, Domain: s.Domain, HA: r.HA,
-		User: user, Password: vars[engine.SecretKey("secret:"+side+".mqtt_password")], Scheme: scheme}
+		User: user, Password: vars[engine.SecretKey("secret:"+side+".mqtt_password")], Scheme: scheme, Contains: s.Contains}
 }
 
 func writeIfChanged(path, content string, mode os.FileMode) error {
@@ -607,6 +627,24 @@ func (r *Runner) wyomingAlreadyAdded(ctx context.Context, data map[string]any) (
 		}
 	}
 	return false, ""
+}
+
+// addressIn is the program's host and port in an integration's setup data: its url, or its host and port fields.
+func addressIn(data map[string]any) (host, port string) {
+	addr, _ := data["url"].(string)
+	if addr == "" {
+		addr, _ = data["host"].(string)
+	}
+	if u, err := url.Parse(addr); err == nil && u.Host != "" {
+		if u.Port() != "" {
+			return u.Hostname(), u.Port()
+		}
+		return u.Hostname(), map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	if p, ok := data["port"]; ok && addr != "" {
+		return addr, fmt.Sprint(p)
+	}
+	return "", ""
 }
 
 // haExpose shares an integration's entities (its media players, to-do lists...) with Home Assistant's own voice

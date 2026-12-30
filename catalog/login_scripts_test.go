@@ -92,7 +92,8 @@ func TestSABnzbdKeyScript(t *testing.T) {
 	}
 	read := func() string { b, _ := os.ReadFile(ini); return string(b) }
 	run("k1")
-	if s := read(); !strings.Contains(s, "[misc]\napi_key = k1\n") || !strings.Contains(s, "complete_dir = /data/downloads/usenet/complete") {
+	if s := read(); !strings.Contains(s, "[misc]\napi_key = k1\n") || !strings.Contains(s, "complete_dir = /data/downloads/usenet/complete") ||
+		!strings.Contains(s, "[categories]\n[[*]]\n") || !strings.Contains(s, "[[movies]]\n") || !strings.Contains(s, "[[tv]]\n") || !strings.Contains(s, "[[music]]\n") {
 		t.Fatalf("first start:\n%s", s)
 	}
 	if out := run("k1"); out != "" {

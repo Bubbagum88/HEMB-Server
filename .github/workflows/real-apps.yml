@@ -1,0 +1,72 @@
+name: real apps
+
+# Once a week, installs real apps with HEMB on a clean machine and connects them (internal/realtest,
+# docs/real-app-tests.md): then applies again, restarts Docker, removes and adds back every app, and loses every
+# app's data. The apps are the newest versions, so this also finds an app release that broke HEMB's setup of it.
+# A failed weekly run opens an issue, or adds to the open one. Pull requests run it only when they change the tests
+# themselves: it takes the better part of an hour, too long for every change.
+
+on:
+  schedule:
+    - cron: "43 7 * * 3"   # Wednesdays, 07:43 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: ["internal/realtest/**", ".github/workflows/real-apps.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false # one home's broken app says nothing about the others
+      matrix:
+        home: [media, family, voice]
+    name: ${{ matrix.home }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.26", check-latest: true} # newest 1.26.x patch; keep in step with go.mod
+      - name: Install, connect, repeat (${{ matrix.home }})
+        env:
+          HEMB_TEST_APPS: "1"
+          HEMB_TEST_RESTART_DOCKER: systemctl restart docker
+        # as root, like hemb apply; the output is kept short on a pass and has every app's log on a failure
+        run: |
+          sudo --preserve-env=HEMB_TEST_APPS,HEMB_TEST_RESTART_DOCKER env "PATH=$PATH" \
+            go test ./internal/realtest -run 'TestRealApps/^${{ matrix.home }}$' -v -count=1 -timeout 95m
+
+  docker:
+    # hemb check's reading of crash loops, memory kills and failed health checks, on real containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.26", check-latest: true}
+      - run: go test ./internal/ops -run RealDocker -v -count=1
+        env: {HEMB_TEST_DOCKER: "1"}
+
+  report:
+    needs: [apps, docker]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Real apps: an install or a connection broke"
+          body="The weekly [real apps run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) failed. Open the red job: the lines starting with \`--- FAIL\` name the app and what was done to it, and the app logs are below them. How to run it yourself: docs/real-app-tests.md."
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi

@@ -13,6 +13,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/ha/hatest"
 )
 
 // A Home Assistant restored from a backup made elsewhere still points Music Assistant at the old add-on. The new
@@ -158,5 +159,31 @@ func TestHTTPBasicAuthMakesCalendar(t *testing.T) {
 	}
 	if !made["/family/home/"] {
 		t.Fatal("no calendar made")
+	}
+}
+
+// Home Assistant's Sonarr and Radarr setups take the same program twice: an apply that finds the entry for this
+// address adds nothing, and the check of the link asks about the provider's address, not Home Assistant's own.
+func TestHAIntegrationAlreadyThere(t *testing.T) {
+	h := hatest.Start(t, &hatest.HA{})
+	h.Mu.Lock()
+	h.Entries = []map[string]any{{"entry_id": "a", "domain": "radarr", "title": "Radarr", "state": "loaded"},
+		{"entry_id": "b", "domain": "radarr", "title": "Radarr", "state": "loaded"}}
+	h.Devices = []map[string]any{{"config_entries": []string{"a"}, "configuration_url": "http://10.0.0.9:7878"},
+		{"config_entries": []string{"b"}, "configuration_url": "http://10.0.0.5:7878"}}
+	h.Mu.Unlock()
+	r := &Runner{HA: ha.New(h.URL, hatest.Token)}
+	vars := map[string]string{"host": "10.0.0.2", "port": "8123", "provider.host": "10.0.0.5", "provider.port": "7878", "ha_url": h.URL}
+	s := catalog.Step{Verb: "ha-integration", Domain: "radarr", Data: map[string]string{"url": "http://{provider.host}:{provider.port}"}}
+	if o := r.Run(context.Background(), catalog.Component{}, s, vars); o.Status != Done || !strings.Contains(o.Detail, "already") {
+		t.Fatalf("%+v", o) // the fake answers 404 to a new setup flow, so adding one would fail
+	}
+	check := catalog.Step{Verb: "test", Probe: "ha-entry", Domain: "radarr"}
+	if o := r.Verify(context.Background(), catalog.Component{}, check, vars); o.Status != Done {
+		t.Fatalf("check: %+v", o)
+	}
+	vars["provider.host"] = "10.0.0.7"
+	if o := r.Verify(context.Background(), catalog.Component{}, check, vars); o.Status == Done {
+		t.Fatalf("no entry for 10.0.0.7, but the check passed: %+v", o)
 	}
 }
