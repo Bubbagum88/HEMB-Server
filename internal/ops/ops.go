@@ -15,6 +15,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -231,6 +232,8 @@ type Report struct {
 	// HABroken are Home Assistant's integrations that it has but can't set up (they point at a program that's
 	// gone or moved), whether HEMB made them or not: hemb apply repairs the ones HEMB links.
 	HABroken []ha.Entry `json:"ha_broken,omitempty"`
+	// GuestBackups: how Proxmox's nightly backups of the guests stand (guest_backup.go).
+	GuestBackups *proxmox.BackupState `json:"guest_backups,omitempty"`
 }
 
 // Check tests every component and route (in parallel; a slow machine doesn't hold up the rest).
@@ -273,6 +276,11 @@ func Check(ctx context.Context, p *engine.Plan, r *verbs.Runner) Report {
 	go func() {
 		defer wg.Done()
 		rep.Host = hostChecks(ctx, p)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		rep.GuestBackups = guestBackups(ctx, p.Cfg, rep.Time)
 	}()
 	if r.HA.HasToken() {
 		wg.Add(1)

@@ -10,6 +10,13 @@ on:
   schedule:
     - cron: "43 7 * * 3"   # Wednesdays, 07:43 UTC
   workflow_dispatch:
+    inputs: # to chase a failure that only happens now and then
+      phases:
+        description: "Only these phases, e.g. install|apply_again (install is always needed; empty: all)"
+        default: ""
+      times:
+        description: "How many times to repeat them"
+        default: "1"
   pull_request:
     paths: ["internal/realtest/**", ".github/workflows/real-apps.yml"]
 
@@ -37,10 +44,12 @@ jobs:
         env:
           HEMB_TEST_APPS: "1"
           HEMB_TEST_RESTART_DOCKER: systemctl restart docker
+          PHASES: ${{ inputs.phases || '.*' }}
+          TIMES: ${{ inputs.times || '1' }}
         # as root, like hemb apply; the output is kept short on a pass and has every app's log on a failure
         run: |
           sudo --preserve-env=HEMB_TEST_APPS,HEMB_TEST_RESTART_DOCKER env "PATH=$PATH" \
-            go test ./internal/realtest -run 'TestRealApps/^${{ matrix.home }}$' -v -count=1 -timeout 95m
+            go test ./internal/realtest -run "TestRealApps/^${{ matrix.home }}\$/^($PHASES)\$" -v -count="$TIMES" -timeout 95m
 
   docker:
     # hemb check's reading of crash loops, memory kills and failed health checks, on real containers

@@ -111,6 +111,24 @@ Home Assistant's voice phrases (`hemb voice phrases`) reach a Home Assistant on 
 agent reads and writes `packages/<name>.yaml` in the config folder of the Home Assistant it installed, and no other
 file. It says whether `configuration.yaml` loads that folder without sending the file, which can hold passwords.
 
+### When the connection drops during an install
+
+An install or removal on another machine belongs to that machine's agent, not to the connection. If the Wi-Fi drops,
+the router restarts or HEMB here restarts, the agent finishes the app by itself:
+
+- HEMB keeps trying to reach the machine for 5 minutes. Once it's back, HEMB gets the steps it missed, then follows the
+  rest. The live view says so meanwhile.
+- If HEMB here was restarted, press Finish it on the dashboard (or run `hemb resume`): it joins the install that still
+  runs there instead of starting a second one, and running a finished one again changes nothing.
+- After 5 minutes the app waits, like one whose machine was off. The next apply picks it up.
+- If the other machine itself restarted, the app's steps begin again there; the ones already done are skipped.
+- **Stop** is sent to the agent, which ends the running step. If it can't be reached, HEMB says so, because that
+  machine will finish the app it's on.
+
+The agent remembers a finished job for an hour, in memory only, and tells only the HEMB that asked for it. Its own
+`hemb history` keeps each job with the same number as the history here. Copying an app's data with `hemb move` is
+different: it does need its connection, and the same `hemb move` starts it again.
+
 ### Keeping the agents up to date
 
 An agent only installs for a HEMB of its own version. After updating HEMB here, send the same build to every paired

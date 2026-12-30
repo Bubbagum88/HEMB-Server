@@ -1,8 +1,8 @@
 # Proxmox VE
 
 Status: reading facts (`hemb proxmox connect|facts|node`), planning (`hemb proxmox plan|set|grouping`) and
-creating LXC guests with HEMB's agent inside (`hemb proxmox apply`) are built, and so is the setup wizard's part
-(below); VMs are next. The plan for letting HEMB create and look after guests (LXC containers and
+creating guests (`hemb proxmox apply`: LXC containers with HEMB's agent inside, and Home Assistant OS in a VM) are
+built, and so is the setup wizard's part (below). The plan for letting HEMB create and look after guests (LXC containers and
 VMs) on a Proxmox VE host or cluster, then install apps inside them the way it installs on any other machine.
 
 The rule from [design.md](design.md) holds here too: HEMB reads what each machine **provides**, matches it against
@@ -109,9 +109,9 @@ says what the app needs from the guest it lands in; most apps need nothing new (
 
 ```json
 "guest": {
-  "kind": "vm",                     // lxc (default) | vm | either
-  "why": "Home Assistant OS is a whole operating system",
-  "image": "haos-qcow2",            // for appliances: a disk image instead of a template
+  "kind": "either",                 // lxc (default) | vm | either
+  "why": "...",                     // needed with vm: why it can't share a container
+  "vm_image": { ... },              // it also comes as a whole system on a ready-made disk ("Home Assistant OS in a VM")
   "own_guest": true,                // never shares a guest with other apps
   "devices": ["usb"],               // passthrough it may want: usb, gpu (later PRs)
   "lxc_features": ["nesting"]       // what an LXC must allow (Docker inside LXC needs nesting, keyctl when unprivileged)
@@ -238,7 +238,46 @@ finishes what is left:
    already running on this machine keeps running until it is stopped.
 
 A guest that already exists (tagged `hemb`) is compared, not recreated: cores, RAM and start-at-boot are brought in
-line, nothing else. If it isn't paired, HEMB says how to pair it from its Console. VMs (Home Assistant OS) come later.
+line, nothing else. If it isn't paired, HEMB says how to pair it from its Console.
+
+### Home Assistant OS in a VM
+
+Home Assistant runs as a container in a guest unless the person chooses the VM: in the wizard, "Make one for me" on
+the Smart home step; on the command line, `hemb add home-assistant` and then
+`hemb proxmox set haos kind=vm apps=home-assistant`. What the VM needs is data in the catalog
+(`guest.vm_image` of `home-assistant`): where its releases are, the disk's name and size, the least RAM and cores.
+
+- **Where**: a node with VT-x / AMD-V, an x86-64-v2 processor (HAOS 18.2 was
+  [reported to hang on `kvm64`](https://github.com/home-assistant/operating-system/issues/5020)), 2 GB of free RAM and
+  32 GB for the disk. An older node in the cluster can't take it, and doesn't hold its CPU type back either.
+- **The disk**: Proxmox can't unpack the `.qcow2.xz` Home Assistant publishes, and downloading by itself needs rights
+  the PVEAdmin role lacks. So HEMB downloads the `.ova` and passes the disk in it straight on to the node
+  (`POST /nodes/{node}/storage/{storage}/upload`, `content=import`), keeping nothing on its own disk, and checks the
+  SHA-256 GitHub publishes. A download that doesn't match is removed and never used. This needs Proxmox VE 8.4 or later
+  and a folder storage with the content type Import; HEMB turns that on for `local` when no storage has it. The upload
+  is removed once the VM has its own copy.
+- **Create** (`POST /nodes/{node}/qemu`): UEFI without Secure Boot's keys, q35, virtio disk and network, the guest agent
+  on, start at boot, tagged `hemb`. The disk is grown when more than 32 GB was chosen.
+- **Address**: from the router (HAOS can't be given one from outside), read through the guest agent from the network
+  card with the VM's MAC address, because the agent also lists HAOS's internal networks. HEMB asks the person to
+  reserve it in the router.
+- **Link**: there is no agent to pair and nothing to install. The VM becomes a `machines` entry with platform `haos`,
+  `home-assistant` is linked there, and `home_assistant.url` points at it. The account and the access token are the
+  person's steps.
+- **Afterwards** HEMB leaves the VM's size alone: change it in Proxmox. A Home Assistant that already runs elsewhere is
+  never moved into the VM; the plan says how to do it with a backup.
+
+A cut while the VM is made is finished on the next run like a container's: the record also names the uploaded disk and
+whether it was checked, so a half-finished upload is replaced and a good one is used again.
+`TestPowerCutWhileMakingAVM` cuts it at every write and API call.
+
+Home Assistant also has [an installer of its own](https://www.home-assistant.io/installation/proxmox/), a desktop app
+that makes such a VM. One made with it (or by hand) is linked on the Smart home step with "Link the one I have".
+
+Other apps can't be put in a VM yet: they run in Docker in a container.
+
+To confirm on a real cluster: that Proxmox takes the `.vmdk` from the `.ova` as an upload; that a PVEAdmin token may
+turn on Import for a storage and read the guest agent; how long the first start takes.
 
 `hemb remove` of a guest HEMB created stops and deletes it only after asking, and backups (if configured) run first
 (later).
@@ -370,6 +409,60 @@ get a step for the person instead.
 Samba runs on the node, not in a guest: the drive is plugged into the node, and a guest would need the drive passed in
 and the same node anyway. It is the one program HEMB installs on a node besides its agent, and only when asked.
 
+## Backups of the guests
+
+Proxmox backs up whole guests itself (`vzdump`); HEMB sets that up and looks whether new backups keep coming. In the
+wizard it is on the Backups step ("Have Proxmox back them up every night"); in a terminal:
+
+```bash
+hemb proxmox backup                                   # which storage takes backups; later: how the backups stand
+hemb proxmox backup storage=nas-backup                # every night at 03:30, keeping 3 daily, 2 weekly, 1 monthly
+hemb proxmox backup schedule="sat 02:00" keep=1,4,2   # change something
+hemb proxmox backup now hemb-home                     # one guest (or all of them) at once
+hemb proxmox backup off                               # take the job away; the backups stay
+```
+
+It is kept in `hemb.json` under `proxmox.backup`. HEMB makes one backup job in Proxmox, `hemb-guests` (Datacenter >
+Backup), and never touches another. What it sets: the storage, the time, how many to keep, and which guests. The mode
+(snapshot, so guests keep running), compression and notifications can be changed in Proxmox and stay that way, and a
+job turned off there stays off (HEMB says so).
+
+- **Which guests:** the ones HEMB made. They are put in the Proxmox pool `hemb` and the job backs up the pool, so a
+  guest made later is covered without changing the job. A guest in a pool of your own is left there and reported.
+  `all=yes` backs up every guest on the cluster instead, HEMB's own container included.
+- **Where to:** any storage with "Backup" under Content: a NAS share (also one HEMB added, if it isn't read-only), a
+  folder, a Proxmox Backup Server. HEMB warns about storage on the node itself: it is lost with the node's disk.
+- **What isn't in them:** folders and drives passed into a container (the media library). The apps' settings and
+  databases, on the guest's own disk, are.
+- **Rights:** Proxmox lets only its administrator (`Sys.Modify` on `/`) change backup jobs, and the PVEAdmin role
+  lacks that. HEMB tries with its token, then through its agent on a node (`POST /v1/pve/backup-job`, which can
+  change only the job `hemb-guests`), and otherwise shows the `pvesh` command to run once in a node's Shell. The
+  token needs nothing extra for the pool, the storage and `backup now`.
+
+`hemb check` and the dashboard say when a guest's newest backup is more than a day overdue, with what the last run
+ended with. The list is read at most once an hour, so a sleeping NAS isn't woken every minute.
+
+### A Proxmox Backup Server
+
+```bash
+hemb proxmox backup server 192.168.1.60 --datastore main --user hemb@pbs
+```
+
+HEMB shows the server's certificate to compare (Dashboard > Show Fingerprint there), asks for the password (kept in
+`secrets/proxmox-backup-server.password`, 0600, and given to Proxmox), and adds it as the storage `hemb-pbs`
+(`--storage` for another name). The user, or an API token like `hemb@pbs!proxmox`, needs the **DatastorePowerUser**
+role on the datastore: with DatastoreBackup alone, Proxmox can't remove old backups. It stores only what changed, so
+HEMB keeps more there: 7 daily, 4 weekly, 6 monthly.
+
+### Putting a guest back
+
+In Proxmox: the guest > Backup > pick one > Restore (or the storage > Backups when the guest is gone; give it its old
+ID). It comes back with its address and HEMB's agent, so HEMB finds it as before. A folder or drive passed into the
+container may need passing in again: `hemb proxmox apply` checks that.
+
+To confirm on a real cluster: the whole flow with a PVEAdmin token (the rights above were read from Proxmox's
+source), the `pvesh` command, and a backup to a real Proxmox Backup Server.
+
 ## What stays the same
 
 - HEMB is never in the data path: it calls the Proxmox API to create and check guests, then apps talk to each other.
@@ -389,7 +482,10 @@ and the same node anyway. It is the one program HEMB installs on a node besides 
 6. (done) Shares for guests: Proxmox storage on every node, passed into the guests (above).
    (done) Drives on a node, HEMB's agent on the nodes, right-sizing HEMB's own container, sharing a node's drive
    on the network (Samba on the node).
-7. Later: passthrough (GPU, USB) from the device lists, backups through vzdump/PBS, migration with re-planned settings.
+7. (done) Home Assistant OS in a VM.
+8. (done) Backups of the guests through vzdump, to any storage or a Proxmox Backup Server.
+9. Later: passthrough (USB, then GPU) from the device lists, migration with re-planned
+   settings.
 
 ## Trying it on a real cluster
 

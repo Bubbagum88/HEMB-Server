@@ -62,7 +62,7 @@ hemb proxmox       a Proxmox VE host or cluster: connect with an API token, then
                    RAM, storage, bridges, quorum) and says what fits where; plan proposes guests for your apps (which node,
                    LXC or VM, size, address, and why), set changes them, and apply makes them with HEMB's agent inside and
                    moves their apps there (docs/proxmox.md); the setup wizard does the same in its Where and
-                   Guests steps
+                   Guests steps; backup has Proxmox back the guests up every night (docs/proxmox.md)
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```
@@ -119,6 +119,9 @@ The page can change the machine, so it is locked down:
   and every link that uses the login. A lost password or a locked account is reset there too (Jellyfin,
   Audiobookshelf), and each app's own way back in is in [docs/login-recovery.md](docs/login-recovery.md).
   `hemb logins` does the same in a terminal. See [docs/logins.md](docs/logins.md).
+- **The dashboard says how old its statuses are** ("Checked 2 minutes ago"). When HEMB doesn't answer, or a check fails or
+  is overdue, they turn gray with the reason on top. A change from another tab or a terminal shows within seconds, and
+  saving the setup from a page that is out of date asks first instead of undoing the newer change.
 - **History**: every change, who made it, what it was before and after, and how it went; searchable, and saved as a
   spreadsheet or JSON ([docs/history.md](docs/history.md)). `hemb history` shows the same in a terminal.
 - Writes must come from the page itself (same origin, JSON only), so another website can't trigger them.

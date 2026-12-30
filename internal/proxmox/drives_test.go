@@ -28,6 +28,11 @@ func (f *fakeNodeAgent) LXCMount(_ context.Context, r agent.LXCMountRequest) (st
 	return "passed in", nil
 }
 
+func (f *fakeNodeAgent) SetBackupJob(_ context.Context, r agent.BackupJob) (string, error) {
+	f.calls = append(f.calls, r.Command())
+	return "set", nil
+}
+
 func (f *fakeNodeAgent) SMB(context.Context) (agent.SMBState, error) { return agent.SMBState{}, nil }
 func (f *fakeNodeAgent) ShareFolder(_ context.Context, r agent.SMBShareRequest) (string, error) {
 	b, _ := json.Marshal(r)
