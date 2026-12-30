@@ -44,6 +44,8 @@ type wizProxmox struct {
 	Shares []config.ProxmoxShare `json:"shares,omitempty"`
 	// Drives are drives on the nodes for the guests (the Storage step).
 	Drives []config.ProxmoxDrive `json:"drives,omitempty"`
+	// USB are the sticks for the guests (the Guests step).
+	USB []config.ProxmoxUSB `json:"usb,omitempty"`
 	// ShareUser and SharePass are the media share's SMB login, only on the way in; ShareLoginSet says one is saved.
 	ShareUser     string `json:"share_user,omitempty"`
 	SharePass     string `json:"share_pass,omitempty"`
@@ -75,7 +77,7 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		return nil
 	}
 	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
-		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives, Backup: p.Backup}
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives, USB: p.USB, Backup: p.Backup}
 	_, w.BackupPassSet = cfg.Secret(config.BackupServerSecret, "password")
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
@@ -274,6 +276,7 @@ func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
 type pmGuest struct {
 	Name     string              `json:"name"`
 	Kind     string              `json:"kind"`
+	USB      bool                `json:"usb,omitempty"` // it can use a Zigbee or Z-Wave stick
 	Node     string              `json:"node"`
 	Apps     []string            `json:"apps"`
 	Cores    int                 `json:"cores"`
@@ -356,10 +359,11 @@ func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan) map[string]any
 		if g.Image != nil {
 			image = g.Image.Name
 		}
+		g.Problems = slices.DeleteFunc(slices.Clone(g.Problems), func(f proxmox.Finding) bool { return f.Rule == "usb" }) // the page has a box for it
 		guests = append(guests, pmGuest{Image: image, Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
 			DiskGB: g.DiskGB, Storage: g.Storage, Bridge: g.Bridge, Address: g.Address, CPUType: g.CPUType, Why: g.Why,
 			Problems: findingsJSON(g.Problems), Chosen: g.Chosen, Blocked: g.Blocked(), Exists: g.Exists,
-			Ready: proxmox.PairedGuest(cfg, g.Name)})
+			Ready: proxmox.PairedGuest(cfg, g.Name), USB: slices.Contains(g.Devices, "usb")})
 	}
 	nodes := []string{}
 	for i, n := range f.Nodes {
@@ -504,6 +508,23 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 	}
 	if err != nil {
 		emit("proxmox", "shares", verbs.Failed, err.Error())
+	}
+	if len(cfg.Proxmox.USB) > 0 {
+		uctx, end := live.Begin(ctx, "proxmox", "usb sticks", "handing the USB sticks to their guests", live.Limits{Total: 10 * time.Minute})
+		manual, err := mk.USB(uctx, &cfg, s.Catalog)
+		if limit := end(); err != nil && limit != nil {
+			err = limit
+		}
+		if err == nil {
+			err = cfg.Save(s.ConfigPath)
+		}
+		for _, m := range manual {
+			guest, text, _ := strings.Cut(m, ": ")
+			emit(guest, "usb stick", verbs.Manual, text)
+		}
+		if err != nil {
+			emit("proxmox", "usb sticks", verbs.Failed, err.Error())
+		}
 	}
 	// the guests' nightly backup, made by Proxmox: after the guests and shares, which it covers and may use
 	if cfg.Proxmox.Backup != nil {

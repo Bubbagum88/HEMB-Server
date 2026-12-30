@@ -62,7 +62,8 @@ hemb proxmox       a Proxmox VE host or cluster: connect with an API token, then
                    RAM, storage, bridges, quorum) and says what fits where; plan proposes guests for your apps (which node,
                    LXC or VM, size, address, and why), set changes them, and apply makes them with HEMB's agent inside and
                    moves their apps there (docs/proxmox.md); the setup wizard does the same in its Where and
-                   Guests steps; backup has Proxmox back the guests up every night (docs/proxmox.md)
+                   Guests steps; backup has Proxmox back the guests up every night, usb hands a
+                   Zigbee or Z-Wave stick on a node to Home Assistant's guest (docs/proxmox.md)
 hemb serve         the web page: setup wizard, then the dashboard  (http://<server>:8780)
 hemb link          the sign-in link for the web page
 ```

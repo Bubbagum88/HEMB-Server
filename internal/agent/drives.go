@@ -238,6 +238,8 @@ type System struct {
 	// ExecIn runs a command with input on stdin (a password, never on the command line).
 	ExecIn   func(ctx context.Context, in []byte, name string, args ...string) ([]byte, error)
 	SambaDir string // /etc/samba
+	// USBDir and SerialDir are where the kernel lists USB devices and their serial ports (empty: the real ones).
+	USBDir, SerialDir string
 }
 
 // RealSystem runs commands and writes units on this machine.

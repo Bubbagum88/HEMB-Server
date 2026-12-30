@@ -146,8 +146,11 @@ type pmNodeDrives struct {
 	Error  string        `json:"error,omitempty"`
 	Drives []agent.Drive `json:"drives"`
 	// SMB is Samba on the node (its shares, so one made by hand is kept), and Addr the node's address.
-	SMB  *agent.SMBState `json:"smb,omitempty"`
-	Addr string          `json:"addr,omitempty"`
+	SMB *agent.SMBState `json:"smb,omitempty"`
+	// USB are the sticks an app could use (the Guests step), as the config keeps them, without a guest.
+	USB      []config.ProxmoxUSB `json:"usb,omitempty"`
+	USBError string              `json:"usb_error,omitempty"`
+	Addr     string              `json:"addr,omitempty"`
 }
 
 // agentFor is the client for a paired machine; tests replace it.
@@ -181,6 +184,13 @@ func (s *Server) handleNodeDrives(w http.ResponseWriter, r *http.Request) {
 				nd.Error = err.Error()
 			} else {
 				nd.Drives, nd.Addr = d, h
+				if ds, err := ag.USB(ctx); err == nil { // an agent from before USB sticks has none to show
+					for _, d := range ds {
+						nd.USB = append(nd.USB, proxmox.StickFor(n, "", d, ds))
+					}
+				} else {
+					nd.USBError = err.Error()
+				}
 				if st, err := ag.SMB(ctx); err == nil {
 					nd.SMB = &st
 				}

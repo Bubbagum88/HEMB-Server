@@ -30,6 +30,32 @@
     }
   ],
   "connect_first": true,
+  "options": [
+    {
+      "name": "usb_stick",
+      "label": "A Zigbee or Z-Wave stick plugged into this machine",
+      "type": "choice",
+      "choices": [
+        "no",
+        "yes"
+      ],
+      "default": "no",
+      "advanced": true,
+      "help": "Hands the stick to Home Assistant. On Proxmox, HEMB sets this when you pick the stick on the Guests step (or with hemb proxmox usb).",
+      "overlay": {
+        "yes": "compose.usb.yaml"
+      }
+    },
+    {
+      "name": "usb_path",
+      "label": "The stick's serial port",
+      "type": "text",
+      "default": "/dev/ttyUSB0",
+      "advanced": true,
+      "when": "usb_stick=yes",
+      "help": "The name under /dev/serial/by-id (ls /dev/serial/by-id shows it), like /dev/serial/by-id/usb-Nabu_Casa_SkyConnect_v1.0_0123-if00-port0. It must be plugged in whenever Home Assistant starts."
+    }
+  ],
   "folders": [
     {
       "path": "{data_dir}/home-assistant",
@@ -725,6 +751,9 @@
   "guest": {
     "kind": "either",
     "important": true,
+    "devices": [
+      "usb"
+    ],
     "vm_image": {
       "name": "Home Assistant OS",
       "platform": "haos",

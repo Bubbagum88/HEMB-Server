@@ -34,6 +34,9 @@ hemb proxmox apply [guest ...] [--dry-run] [--yes]
 hemb proxmox undo <guest> [--force]      remove a guest HEMB made that isn't finished yet (a make cut off half way
     and that can't be finished), so apply makes it again. Only HEMB's own (tagged hemb); --force when HEMB has no
     record of making it
+hemb proxmox usb                          the USB sticks (Zigbee, Z-Wave) plugged into the nodes, and which guest has them
+hemb proxmox usb give <guest> [stick]     hand one to Home Assistant's guest (stick: part of its name, its ID like
+    10c4:ea60, or its /dev/serial/by-id path); take <guest> [stick] takes it out again
 hemb proxmox backup storage=<id> [schedule=03:30] [keep=3,2,1] [all=yes]
     have Proxmox back up the guests HEMB made (all=yes: every guest) every night to that storage, keeping so many
     daily, weekly and monthly ones. Without settings: which storage can take backups, or how the backups stand.
@@ -115,6 +118,8 @@ func cmdProxmox(cfgPath string, args []string) error {
 	case "backup":
 		bs.fingerprint = *fingerprint
 		return proxmoxBackup(cfg, pos, bs, bufio.NewReader(os.Stdin), os.Stdout)
+	case "usb":
+		return proxmoxUSB(cfg, pos, os.Stdout)
 	case "undo":
 		if len(pos) != 1 {
 			return errors.New("usage: hemb proxmox undo <guest> [--force]")
