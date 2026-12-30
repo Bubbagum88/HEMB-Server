@@ -275,7 +275,7 @@ func (m *machine) linked(t *testing.T) {
 	}
 	for name := range m.all.secrets {
 		app, option, _ := strings.Cut(name, ".")
-		if option != "web_password" || !m.now.has(app) {
+		if option != "web_password" || !m.now.has(app) || m.secret(app, "api_key") == "" { // the *arr apps
 			continue
 		}
 		var conf struct{ AuthenticationMethod, Username string }
@@ -284,6 +284,8 @@ func (m *machine) linked(t *testing.T) {
 		} else if conf.AuthenticationMethod != "forms" || conf.Username != "admin" {
 			t.Errorf("%s: sign-in is %q for %q, want forms for admin", app, conf.AuthenticationMethod, conf.Username)
 		}
+	}
+	if len(m.all.secrets) > 0 {
 		if out, err := m.run(t, "logins"); err != nil || strings.Contains(out, "WRONG") {
 			t.Errorf("hemb logins: %v\n%s", err, out)
 		}
