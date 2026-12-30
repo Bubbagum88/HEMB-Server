@@ -45,8 +45,8 @@ func faultSetup(t *testing.T, dir string) {
 	}
 }
 
-// faultRunner is what hemb apply runs with, against the fake Docker in dir. The context is already done, so the
-// wait-for steps after each compose up end at once: what's tested is everything up to the program answering.
+// faultRunner is what hemb apply runs with, against the fake Docker in dir. Nothing answers
+// there, so the wait-for steps after each compose up try once: what's tested is everything up to the program answering.
 func faultRunner(t *testing.T, dir string) (config.Config, *catalog.Catalog, *verbs.Runner, context.Context) {
 	cfg, err := config.Load(filepath.Join(dir, "etc", "hemb.json"))
 	if err != nil {
@@ -60,9 +60,9 @@ func faultRunner(t *testing.T, dir string) (config.Config, *catalog.Catalog, *ve
 	r := verbs.New(nil, cfg.StackDir, false)
 	r.Exec = faulttest.NewDocker(dir).Exec
 	r.Chown = func(string, int, int) error { return nil }
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return cfg, cat, r, ctx
+	r.NoWait = true
+	logWait = 0
+	return cfg, cat, r, context.Background()
 }
 
 func faultApply(t *testing.T, dir string) {
@@ -151,6 +151,7 @@ func (a diskAgent) Install(ctx context.Context, req agent.InstallRequest, progre
 	r := verbs.New(nil, cfg.StackDir, false)
 	r.Exec = faulttest.NewDocker(a.dir).Exec
 	r.Chown = func(string, int, int) error { return nil }
+	r.NoWait = true
 	saved, err := InstallOne(ctx, engine.Build(cfg, cat, sysinfo.Info{Arch: "amd64", RAMMB: 16000}), r, req.ID, func(sr StepResult) {
 		progress(agent.Step{Component: sr.Component, Label: sr.Label, Outcome: sr.Outcome})
 	})

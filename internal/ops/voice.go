@@ -10,6 +10,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -27,6 +28,11 @@ func applyVoice(ctx context.Context, p *engine.Plan, r *verbs.Runner) (StepResul
 	v := p.Cfg.Voice
 	if !v.Active() {
 		return StepResult{}, false
+	}
+	if !r.DryRun {
+		sctx, end := live.Begin(ctx, "home-assistant", "voice pipeline", "setting up the voice assistant", live.Limits{Total: stepLimit})
+		ctx = sctx
+		defer func() { _ = end() }()
 	}
 	var stt, tts *engine.Route
 	haInPlan := false

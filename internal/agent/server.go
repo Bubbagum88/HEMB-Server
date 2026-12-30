@@ -20,6 +20,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/homenet"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
@@ -66,6 +67,7 @@ type Server struct {
 	install sync.Mutex       // one install at a time
 	offers  map[string]offer // tickets for fetching data folders (data.go), by their SHA-256
 	now     func() time.Time
+	beat    time.Duration // beatEvery; tests set another
 }
 
 // controller is one HEMB allowed to use this agent.
@@ -269,22 +271,64 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	enc := json.NewEncoder(w)
-	fl, _ := w.(http.Flusher)
-	send := func(l installLine) {
-		_ = enc.Encode(l)
-		if fl != nil {
-			fl.Flush()
-		}
-	}
-	saved, err := s.Install(r.Context(), cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	ctx, send, quit := s.stream(w, r)
+	defer quit()
+	saved, err := s.Install(ctx, cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
 	unlock() // before the last line: the controller may ask for the next app as soon as it reads it
 	if err != nil {
 		send(installLine{Error: err.Error()})
 		return
 	}
 	send(installLine{Done: true, Saved: saved})
+}
+
+// beatEvery is how often a streamed answer says the agent is still there.
+const beatEvery = 10 * time.Second
+
+// stream starts a streamed answer: send writes one line, live progress of the work run with ctx goes out as it
+// happens, and so does a sign of life every few seconds. ctx ends when the controller hangs up (the person stopped
+// the job, or that machine is gone), which stops the work here too. quit must be called before the handler returns.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) (ctx context.Context, send func(installLine), quit func()) {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	var mu sync.Mutex
+	closed := false
+	enc := json.NewEncoder(w)
+	fl, _ := w.(http.Flusher)
+	send = func(l installLine) {
+		mu.Lock()
+		defer mu.Unlock()
+		if closed {
+			return // the answer has ended
+		}
+		_ = enc.Encode(l)
+		if fl != nil {
+			fl.Flush()
+		}
+	}
+	send(installLine{Beat: true})
+	done := make(chan struct{})
+	every := s.beat
+	if every == 0 {
+		every = beatEvery
+	}
+	go func() {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				send(installLine{Beat: true})
+			}
+		}
+	}()
+	return live.With(r.Context(), func(e live.Event) { send(installLine{Live: &e}) }), send, func() {
+		close(done)
+		mu.Lock()
+		closed = true
+		mu.Unlock()
+	}
 }
 
 // stacks answers with the Compose projects HEMB made on this machine and Docker's record of their containers
@@ -349,15 +393,8 @@ func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	enc := json.NewEncoder(w)
-	fl, _ := w.(http.Flusher)
-	send := func(l installLine) {
-		_ = enc.Encode(l)
-		if fl != nil {
-			fl.Flush()
-		}
-	}
+	ctx, send, quit := s.stream(w, r)
+	defer quit()
 	cfg, err := config.Load(s.ConfigPath())
 	installed := false
 	if err == nil {
@@ -371,7 +408,7 @@ func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
 		send(installLine{Done: true})
 		return
 	}
-	err = s.Remove(r.Context(), cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	err = s.Remove(ctx, cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
 	unlock()
 	if err != nil {
 		send(installLine{Error: err.Error()})

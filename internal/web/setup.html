@@ -99,6 +99,10 @@
   .open:hover { border-color:var(--selborder); background:var(--selbg) } .open .n { font-weight:600 } .open .u { font-size:13px; color:var(--accent) }
   .needs { display:flex; flex-direction:column; gap:10px } .need { padding:14px 16px; border:1px solid #F0C9A0; background:#FFFBF6; border-radius:10px; display:flex; flex-direction:column; gap:6px; font-size:14px }
   .need .n { font-weight:600 }
+  .need.fail { border-color:#F0B4AE; background:var(--badbg) } .need > div { overflow-wrap:anywhere } .need details { background:#fff } .need pre { max-height:260px; overflow:auto; overflow-wrap:anywhere }
+  .now { border:1px solid var(--selborder); background:var(--selbg); border-radius:10px; padding:14px 16px; display:flex; flex-direction:column; gap:10px }
+  .now .top { display:flex; gap:12px; align-items:center } .now .t { flex:1; min-width:0 } .now .n { font-weight:600 }
+  .now .slow { font-size:14px; color:var(--warn) } .now details { background:#fff } .now pre { max-height:260px; overflow:auto; overflow-wrap:anywhere }
   footer { display:flex; align-items:center; gap:12px; margin-top:auto; padding-top:20px; border-top:1px solid var(--line2) }
   footer .msg { flex:1; text-align:right; font-size:14px; color:var(--warn) }
   .err { color:var(--bad); font-size:14px }
@@ -1096,6 +1100,27 @@ function dockerCard() {
     '<button type="button" class="btn" data-action="docker-check"' + (busy ? " disabled" : "") + ">" + (busy === "check" ? "Checking…" : "Check again") + "</button></div></div>";
 }
 
+// How long, for a person: "45 s", "12 min".
+const span = (s) => s < 60 ? s + " s" : s < 600 && s % 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h" + (s % 3600 >= 60 ? " " + Math.floor(s % 3600 / 60) + " min" : "");
+// A step that has said nothing for two minutes: say so, and when HEMB ends it by itself.
+const silent = (n) => n.silent_sec >= 120 && n.quiet_sec ? "Nothing new for " + span(n.silent_sec) + ". That can be normal on a slow machine or connection; HEMB ends this step by itself after " + span(n.quiet_sec) + " of silence." : "";
+// Open <details> stay open when the page redraws itself.
+const openDetails = new Set();
+document.addEventListener("toggle", (ev) => { const k = ev.target.dataset && ev.target.dataset.keep; if (k) openDetails[ev.target.open ? "add" : "delete"](k); }, true);
+const keep = (k) => ' data-keep="' + k + '"' + (openDetails.has(k) ? " open" : "");
+
+// The running step: what it does, for how long, how far it is, and what its command prints.
+function nowBox() {
+  if (!apply || !apply.running) return "";
+  const n = apply.now;
+  const stop = '<button type="button" class="btn" data-action="stop"' + (apply.stopping ? " disabled" : "") + ">" + (apply.stopping ? "Stopping…" : "Stop") + "</button>";
+  if (!n) return '<div class="now"><div class="top"><div class="t"><div class="n">Working…</div></div>' + stop + "</div></div>";
+  const name = (appById(n.component) || { name: n.component === "hemb" ? "HEMB" : n.component }).name;
+  return '<div class="now"><div class="top"><div class="t"><div class="n">' + esc(name) + ": " + esc(n.doing || n.label) + '</div><div class="muted" aria-live="off">' + span(n.elapsed_sec) + (n.note ? " · " + esc(n.note) : "") + "</div></div>" + stop + "</div>" +
+    (silent(n) ? '<div class="slow">' + esc(silent(n)) + "</div>" : "") +
+    (n.lines.length ? "<details" + keep("live") + "><summary>Show what it's printing</summary><pre>" + n.lines.map(esc).join("\n") + "</pre></details>" : "") + "</div>";
+}
+
 // Installing: one line per app, built from the steps apply reports.
 function taskRows() {
   const steps = (apply && apply.steps) || [];
@@ -1119,18 +1144,27 @@ function taskRows() {
     const laterStarted = rows.slice(i + 1).some((x) => x.mine.length) || links.length;
     if (failed) { cls = "failed"; ic = "!"; d = failed.outcome.detail; }
     else if (needs.length) { cls = "needsyou"; ic = "→"; d = needs[0].outcome.detail || "needs you after this"; }
+    else if (apply && apply.now && apply.now.component === r.id) { cls = "cur"; ic = "…"; d = apply.now.doing || apply.now.label; }
     else if (r.mine.length && (finished || laterStarted)) { cls = "done"; ic = "✓"; d = r.verb === "Making " ? "made" : "running"; }
     else if (r.mine.length || (!steps.length && i === 0 && apply && apply.running)) { cls = "cur"; ic = "…"; d = r.mine.length ? r.mine[r.mine.length - 1].label : ""; }
-    if (finished && !r.mine.length && apply.mode === "apply") { cls = "done"; ic = "✓"; d = "nothing to change"; }
+    if (finished && !r.mine.length && apply.mode === "apply") { cls = apply.stopped ? "wait" : "done"; ic = apply.stopped ? "" : "✓"; d = apply.stopped ? "not started" : "nothing to change"; }
     return '<div class="task ' + cls + '"><span class="ic">' + ic + '</span><span class="n">' + r.verb + esc(r.name) + '</span><span class="d" title="' + esc(d) + '">' + esc(d) + "</span></div>";
   });
-  if (links.length || finished) {
+  if (links.length || (finished && !apply.stopped)) {
     const bad = links.filter((s) => s.outcome.status !== "done").length;
     const cls = !finished ? "cur" : bad ? "needsyou" : "done";
     out.push('<div class="task ' + cls + '"><span class="ic">' + (cls === "done" ? "✓" : cls === "cur" ? "…" : "→") + '</span><span class="n">Connecting the apps to each other</span><span class="d">' +
       (links.length ? links.length + " link" + (links.length > 1 ? "s" : "") + (bad ? ", " + bad + " need you" : "") : "nothing to connect") + "</span></div>");
   }
   return out.join("") || '<div class="muted">Starting…</div>';
+}
+
+// What failed, by app, with why and what to do about it.
+function failBox(steps) {
+  const bad = steps.filter((s) => s.outcome.status === "failed");
+  return '<div class="needs">' + bad.map((s) => '<div class="need fail"><div class="n">' + esc((appById(s.component) || { name: s.component }).name) + "</div><div>" + esc(s.outcome.detail) + "</div>" +
+    (s.outcome.text ? "<div>" + esc(s.outcome.text) + "</div>" : "") +
+    (s.outcome.log ? "<details" + keep("log-" + s.component) + "><summary>Show its log</summary><pre>" + esc(s.outcome.log) + "</pre></details>" : "") + "</div>").join("") + "</div>";
 }
 
 function vInstalling() {
@@ -1142,10 +1176,11 @@ function vInstalling() {
   const done = apply && apply.done;
   const needs = steps.filter((s) => s.outcome.status === "needs-you").length;
   const failed = steps.filter((s) => s.outcome.status === "failed").length;
-  const title = !done ? "Setting up your server" : failed ? "Set up, with problems" : needs ? "Set up: a few steps need you" : "All set up";
-  return '<div class="step"><div><h1>' + title + '</h1><p class="lead">You can close this page; setup keeps going on the server.</p></div><div class="tasks">' + taskRows() + "</div>" +
-    (failed ? note("bad", failed + " step" + (failed > 1 ? "s" : "") + " failed. Details below; fix the cause, then press Run setup again in the dashboard's Change setup.") : "") +
-    '<details><summary>Show details</summary><pre>' + (steps.length ? steps.map((s) => s.outcome.status.padEnd(10) + s.component + ": " + s.label + "\n          " + s.outcome.detail).map(esc).join("\n") : "Waiting for the first step…") + "</pre></details></div>";
+  const title = !done ? (apply && apply.stopping ? "Stopping…" : "Setting up your server") : apply.stopped ? "Stopped" : failed ? "Set up, with problems" : needs ? "Set up: a few steps need you" : "All set up";
+  return '<div class="step"><div><h1>' + title + '</h1><p class="lead">' + (done && apply.stopped ? "What's done stays. Try again carries on with the rest." : done ? "" : "You can close this page; setup keeps going on the server.") + "</p></div>" + nowBox() + '<div class="tasks">' + taskRows() + "</div>" +
+    (failed && !(done && apply.stopped) ? failBox(steps) : "") +
+    (done && (failed || apply.stopped) && apply.mode === "apply" ? '<div><button type="button" class="btn primary" data-action="retry">Try again</button></div>' : "") +
+    "<details" + keep("steps") + '><summary>Show details</summary><pre>' + (steps.length ? steps.map((s) => s.outcome.status.padEnd(10) + s.component + ": " + s.label + "\n          " + s.outcome.detail).map(esc).join("\n") : "Waiting for the first step…") + "</pre></details></div>";
 }
 
 function appURL(a) { return a.port ? location.protocol + "//" + location.hostname + ":" + a.port + "/" : ""; }
@@ -1290,6 +1325,12 @@ document.addEventListener("click", async (ev) => {
       return go(nextStep(1));
     case "review": return go(AT.Review);
     case "start-over": return startOver();
+    case "stop": case "retry": {
+      const act = el.dataset.action;
+      el.disabled = true;
+      try { apply = await api("api/apply/" + act, {}); } catch (e) { /* it ended in between: poll shows how */ }
+      return poll();
+    }
     case "look-folder": {
       const path = S.media_dir.trim();
       S.folder = { busy: true, path }; render();

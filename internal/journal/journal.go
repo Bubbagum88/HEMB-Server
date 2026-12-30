@@ -134,7 +134,7 @@ func Last(state string) (Job, bool) {
 func (job Job) Interrupted() (bool, string) {
 	switch job.Status {
 	case Stopped:
-		return true, "it was stopped before it finished (Ctrl-C, the service stopping, or it ran out of time)"
+		return true, "it was stopped before it finished (the Stop button, Ctrl-C or the service stopping)"
 	case Running:
 	default:
 		return false, ""

@@ -12,6 +12,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -114,6 +115,10 @@ func Remove(ctx context.Context, before, after *engine.Plan, r *verbs.Runner, ca
 
 	// The links HEMB made to and from it, taken down with their undo steps (the same as hemb apply --prune).
 	out = append(out, pruneWhere(ctx, after, r, cat, progress, func(l LinkRecord) bool { return l.Provider == id || l.Consumer == id })...)
+
+	if ctx.Err() != nil {
+		return out, fmt.Errorf("stopped: %s is still in this home; remove it again to finish", id)
+	}
 
 	// On a paired machine, its agent runs the remove steps and takes the containers down there.
 	if remote {
@@ -283,10 +288,14 @@ func takeDownHere(ctx context.Context, before *engine.Plan, r *verbs.Runner, id 
 				if !s.Applies(vars) {
 					continue
 				}
-				o := r.Run(ctx, n.Component, s, vars)
-				emit(StepResult{id, fmt.Sprintf("remove step %d (%s)", i+1, s.Verb), o})
+				label := fmt.Sprintf("remove step %d (%s)", i+1, s.Verb)
+				o := runStep(ctx, r, n.Component, s, label, vars)
+				emit(StepResult{id, label, o})
 			}
 		}
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("stopped: %s is still in this home; remove it again to finish", id)
 	}
 	if !down {
 		return nil
@@ -296,11 +305,15 @@ func takeDownHere(ctx context.Context, before *engine.Plan, r *verbs.Runner, id 
 		emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Planned, Detail: "docker " + strings.Join(args, " ") + " (its data, secrets and compose folder stay)"}})
 		return nil
 	}
-	o, err := r.Exec(ctx, "docker", args...)
-	if err != nil {
-		emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Failed, Detail: "docker compose down: " + lastLine(string(o))}})
+	o := timed(ctx, r, id, "stop", "stopping it and taking its containers down", live.Limits{Total: stepLimit}, func(ctx context.Context) verbs.Outcome {
+		if out, err := r.Exec(ctx, "docker", args...); err != nil {
+			return verbs.Outcome{Status: verbs.Failed, Detail: "docker compose down: " + lastLine(string(out))}
+		}
+		return verbs.Outcome{Status: verbs.Done, Detail: "containers and network removed (docker compose -p hemb-" + id + " down)"}
+	})
+	emit(StepResult{id, "stop", o})
+	if o.Status != verbs.Done {
 		return fmt.Errorf("couldn't take %s's containers down; nothing else was changed", id)
 	}
-	emit(StepResult{id, "stop", verbs.Outcome{Status: verbs.Done, Detail: "containers and network removed (docker compose -p hemb-" + id + " down)"}})
 	return nil
 }

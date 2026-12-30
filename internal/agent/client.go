@@ -14,9 +14,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 )
 
@@ -25,6 +27,7 @@ type Client struct {
 	Addr        string // host:port
 	Fingerprint string // the agent's certificate, pinned at pairing
 	Token       string
+	silent      time.Duration // agentSilent; tests set another
 	Timeout     time.Duration // per request; installs pull images and can take long (0: 30 minutes)
 }
 
@@ -59,6 +62,9 @@ func pinned(fp string, timeout time.Duration) *http.Client {
 			},
 		},
 		Proxy: nil, // an agent is on the home network: never through a proxy
+		// a machine that's off doesn't refuse, it says nothing: don't wait minutes for it
+		DialContext:         (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
+		TLSHandshakeTimeout: 15 * time.Second,
 	}
 	return &http.Client{Transport: tr, Timeout: timeout}
 }
@@ -142,6 +148,9 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (*http.R
 	if t == 0 {
 		t = 30 * time.Minute
 	}
+	if d, ok := ctx.Value(dogKey{}).(*watchdog); ok && d != nil {
+		t = 0 // a job that reports as it goes: the watchdog ends it when the reports stop, however long it takes
+	}
 	resp, err := pinned(c.Fingerprint, t).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("the agent at %s: %w", c.Addr, err)
@@ -185,18 +194,24 @@ func (c *Client) DiskOf(ctx context.Context, folder string) (*DiskUse, error) {
 // Install has the agent install one app, reporting each step as it finishes. It returns the app's secrets
 // afterwards.
 func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(Step)) (map[string]string, error) {
+	ctx, dog := c.watch(ctx)
+	defer dog.stop()
 	resp, err := c.do(ctx, http.MethodPost, "/v1/install", req)
 	if err != nil {
-		return nil, err
+		return nil, dog.or(err)
 	}
 	defer resp.Body.Close()
-	return readSteps(resp.Body, "install", progress)
+	saved, err := readSteps(ctx, resp.Body, "install", progress)
+	return saved, dog.or(err)
 }
 
 // Remove has the agent take one app it installed off its machine, reporting each step as it finishes.
 func (c *Client) Remove(ctx context.Context, req RemoveRequest, progress func(Step)) error {
+	ctx, dog := c.watch(ctx)
+	defer dog.stop()
 	resp, err := c.do(ctx, http.MethodPost, "/v1/remove", req)
 	if err != nil {
+		err = dog.or(err)
 		var nf notFound
 		if errors.As(err, &nf) {
 			return ErrOldAgent
@@ -204,8 +219,8 @@ func (c *Client) Remove(ctx context.Context, req RemoveRequest, progress func(St
 		return err
 	}
 	defer resp.Body.Close()
-	_, err = readSteps(resp.Body, "removal", progress)
-	return err
+	_, err = readSteps(ctx, resp.Body, "removal", progress)
+	return dog.or(err)
 }
 
 // Stacks asks the agent for the Compose projects HEMB made on its machine, with Docker's record of each container.
@@ -223,8 +238,74 @@ func (c *Client) Stacks(ctx context.Context) ([]stacks.Project, error) {
 	return out, json.NewDecoder(resp.Body).Decode(&out)
 }
 
-// readSteps reads a streamed answer (newline-delimited JSON): the steps as they finish, then the end.
-func readSteps(body io.Reader, what string, progress func(Step)) (map[string]string, error) {
+// A streamed job may take hours, so it isn't bounded as a whole. Its agent sends a sign of life every few seconds
+// (beatEvery): agentSilent without one and the machine is taken for gone (off, or off the network). firstSign is
+// the wait for the first, for an agent too old to send any.
+const (
+	agentSilent = 90 * time.Second
+	firstSign   = 30 * time.Minute
+)
+
+type dogKey struct{}
+
+// watchdog ends a streamed job when its agent goes silent.
+type watchdog struct {
+	mu     sync.Mutex
+	timer  *time.Timer
+	silent time.Duration
+	cancel context.CancelCauseFunc
+	ctx    context.Context
+}
+
+// errSilent is a machine that stopped answering in the middle of a job. It counts as a network timeout, so the
+// app waits for the machine like one that was off from the start.
+type errSilent struct{ addr string }
+
+func (e errSilent) Error() string {
+	return "the agent at " + e.addr + " went silent in the middle of the job (that machine is off, or lost the network)"
+}
+func (errSilent) Timeout() bool   { return true }
+func (errSilent) Temporary() bool { return true }
+
+func (c *Client) watch(ctx context.Context) (context.Context, *watchdog) {
+	d := &watchdog{silent: c.silent}
+	if d.silent == 0 {
+		d.silent = agentSilent
+	}
+	cctx, cancel := context.WithCancelCause(ctx)
+	first := firstSign
+	if c.Timeout > 0 {
+		first = c.Timeout
+	}
+	d.ctx, d.cancel = cctx, cancel
+	d.timer = time.AfterFunc(first, func() { cancel(errSilent{c.Addr}) })
+	return context.WithValue(cctx, dogKey{}, d), d
+}
+
+// sign is a sign of life from the agent.
+func (d *watchdog) sign() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.timer.Reset(d.silent)
+}
+
+func (d *watchdog) stop() {
+	d.timer.Stop()
+	d.cancel(nil)
+}
+
+// or is the reason a job ended: the agent's silence when that's what cut it, else err.
+func (d *watchdog) or(err error) error {
+	var s errSilent
+	if err != nil && errors.As(context.Cause(d.ctx), &s) {
+		return s
+	}
+	return err
+}
+
+// readSteps reads a streamed answer (newline-delimited JSON): the steps as they finish, with what the running one
+// is doing in between (passed on to whoever listens on ctx), then the end.
+func readSteps(ctx context.Context, body io.Reader, what string, progress func(Step)) (map[string]string, error) {
 	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 64*1024), 4<<20)
 	for sc.Scan() {
@@ -232,7 +313,12 @@ func readSteps(body io.Reader, what string, progress func(Step)) (map[string]str
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
 			return nil, fmt.Errorf("the agent's answer: %w", err)
 		}
+		if d, _ := ctx.Value(dogKey{}).(*watchdog); d != nil && (l.Beat || l.Live != nil) {
+			d.sign()
+		}
 		switch {
+		case l.Live != nil:
+			live.Send(ctx, *l.Live)
 		case l.Step != nil:
 			if progress != nil {
 				progress(*l.Step)

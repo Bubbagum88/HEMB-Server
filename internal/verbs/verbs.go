@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -23,6 +22,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 )
 
@@ -40,6 +40,7 @@ type Outcome struct {
 	Detail string `json:"detail"`
 	URL    string `json:"url,omitempty"`   // settings page for a needs-you step
 	Text   string `json:"text,omitempty"`  // what the person does
+	Log    string `json:"log,omitempty"`   // a failed step: the last lines of the app's own log (never written to disk)
 	Waits  bool   `json:"waits,omitempty"` // the component's later steps wait until this is sorted
 }
 
@@ -53,6 +54,9 @@ type Runner struct {
 	SaveSecret func(component, name, value string) error
 	// Chown gives a folder HEMB made to its owner (nil: os.Chown); replaceable in tests, which don't run as root.
 	Chown func(path string, uid, gid int) error
+
+	// NoWait makes wait-for steps try once instead of waiting (tests, where no program ever answers).
+	NoWait bool
 
 	logDrv  string // the Docker daemon's default log driver, read once
 	logRead bool
@@ -133,9 +137,7 @@ func ServiceNames(compose string) []string {
 }
 
 func New(haClient *ha.Client, stackDir string, dry bool) *Runner {
-	return &Runner{HA: haClient, StackDir: stackDir, DryRun: dry, Exec: func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
-	}}
+	return &Runner{HA: haClient, StackDir: stackDir, DryRun: dry, Exec: live.Command}
 }
 
 // Run does one step for component c with vars expanded.
@@ -448,7 +450,7 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			return plan(fmt.Sprintf("check %s at %s:%s", t.Kind, t.Host, t.Port))
 		}
 		deadline := time.Now()
-		if s.Verb == "wait-for" {
+		if s.Verb == "wait-for" && !r.NoWait {
 			to := s.Timeout
 			if to == 0 {
 				to = 120
@@ -463,7 +465,11 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			if time.Now().After(deadline) || ctx.Err() != nil {
 				return Outcome{Status: Failed, Detail: res.Detail}
 			}
-			time.Sleep(3 * time.Second)
+			live.Say(ctx, "no answer yet: "+res.Detail)
+			select {
+			case <-ctx.Done():
+			case <-time.After(3 * time.Second):
+			}
 		}
 
 	case "api-ensure":
@@ -743,10 +749,12 @@ func (r *Runner) composeUp(ctx context.Context, args []string) (out []byte, trie
 		if err == nil || tries > len(ComposeRetry) || !isPassing(string(out)) {
 			return out, tries, err
 		}
+		wait := ComposeRetry[tries-1]
+		live.Say(ctx, "the download was cut off ("+lastLine(string(out))+"); trying again in "+live.Span(wait))
 		select {
 		case <-ctx.Done():
 			return out, tries, err
-		case <-time.After(ComposeRetry[tries-1]):
+		case <-time.After(wait):
 		}
 	}
 }

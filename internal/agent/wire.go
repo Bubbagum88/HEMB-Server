@@ -2,6 +2,7 @@ package agent
 
 import (
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -93,6 +94,11 @@ type installLine struct {
 	Done  bool              `json:"done,omitempty"`
 	Saved map[string]string `json:"saved,omitempty"` // the app's secrets afterwards (a key the program made)
 	Error string            `json:"error,omitempty"`
+	// Live is what the running step is doing (a line a command printed, how far a download is). Beat is sent every
+	// few seconds whatever happens, so the controller can tell a slow step from a machine that's gone. A controller
+	// older than these skips the lines.
+	Live *live.Event `json:"live,omitempty"`
+	Beat bool        `json:"beat,omitempty"`
 }
 
 // NotInstalledHere is the agent's answer to a removal of an app it doesn't have (never installed there, or removed

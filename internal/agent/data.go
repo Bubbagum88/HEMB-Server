@@ -33,8 +33,10 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -606,13 +608,15 @@ func (s *Server) receiveData(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this machine is already installing something: try again when it's done", http.StatusConflict)
 		return
 	}
-	defer s.install.Unlock()
+	var change *changelock.Lock
+	var once sync.Once
+	unlock := func() { once.Do(func() { change.Release(); s.install.Unlock() }) }
+	defer unlock()
 	change, err := s.lock("receiving an app's data")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
-	defer change.Release()
 	for _, d := range req.To {
 		if err := checkDataFolder(d); err != nil {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
@@ -640,6 +644,7 @@ func (s *Server) receiveData(w http.ResponseWriter, r *http.Request) {
 	err = ReadData(bufio.NewReaderSize(body, 1<<20), req.To, func(c Copied) {
 		send(installLine{Step: &Step{Label: dataStepLabel, Outcome: verbs.Outcome{Status: verbs.Done, Detail: c.Detail()}}})
 	})
+	unlock() // before the last line: the controller may ask for the next thing as soon as it reads it
 	if err != nil {
 		send(installLine{Error: err.Error()})
 		return
@@ -775,6 +780,6 @@ func (c *Client) receive(ctx context.Context, body io.Reader, ctype string, hdr 
 	default:
 		return answerError(resp)
 	}
-	_, err = readSteps(resp.Body, "copy", progress)
+	_, err = readSteps(ctx, resp.Body, "copy", progress)
 	return err
 }

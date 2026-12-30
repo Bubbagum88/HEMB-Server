@@ -29,6 +29,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/journal"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
@@ -120,15 +121,19 @@ var backupFolders = map[string]string{
 // applyState is the progress of the one apply the page may run at a time.
 type applyState struct {
 	mu      sync.Mutex
-	Running bool               `json:"running"`
-	Done    bool               `json:"done"`
-	Mode    string             `json:"mode"` // "apply": running here; "terminal": saved, run sudo hemb apply
-	Why     string             `json:"why,omitempty"`
-	Steps   []ops.StepResult   `json:"steps"`
-	Started time.Time          `json:"started"`
-	Apps    []string           `json:"apps"`
-	Kind    string             `json:"-"` // "apply" or "remove"
-	cancel  context.CancelFunc `json:"-"`
+	Running bool             `json:"running"`
+	Done    bool             `json:"done"`
+	Mode    string           `json:"mode"` // "apply": running here; "terminal": saved, run sudo hemb apply
+	Why     string           `json:"why,omitempty"`
+	Steps   []ops.StepResult `json:"steps"`
+	Started time.Time        `json:"started"`
+	Apps    []string         `json:"apps"`
+	Kind    string           `json:"-"` // "apply" or "remove"
+	// Stopping: the person pressed Stop and the running step is being ended. Stopped: the job ended that way.
+	Stopping bool               `json:"-"`
+	Stopped  bool               `json:"-"`
+	now      *live.View         `json:"-"` // what the running step is doing
+	cancel   context.CancelFunc `json:"-"`
 }
 
 func (a *applyState) snapshot() map[string]any {
@@ -138,8 +143,15 @@ func (a *applyState) snapshot() map[string]any {
 	if steps == nil {
 		steps = []ops.StepResult{}
 	}
-	return map[string]any{"running": a.Running, "done": a.Done, "mode": a.Mode, "why": a.Why, "steps": steps,
-		"started": a.Started, "apps": a.Apps, "kind": a.Kind}
+	m := map[string]any{"running": a.Running, "done": a.Done, "mode": a.Mode, "why": a.Why, "steps": steps,
+		"started": a.Started, "apps": a.Apps, "kind": a.Kind, "stopping": a.Stopping && a.Running, "stopped": a.Stopped}
+	if a.Running {
+		m["elapsed_sec"] = int(time.Since(a.Started).Seconds())
+		if n := a.now.Now(); n != nil {
+			m["now"] = n
+		}
+	}
+	return m
 }
 
 // canInstall is canInstallHere; tests replace it so they never install anything.
@@ -868,6 +880,7 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 		return a.snapshot()
 	}
 	a.Steps, a.Done, a.Started, a.Apps, a.Why, a.Kind = nil, false, time.Now(), apps, "", kind
+	a.Stopping, a.Stopped = false, false
 	can, why := canInstall()
 	if !can {
 		a.Mode, a.Why, a.Done = "terminal", why, true
@@ -887,8 +900,10 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 		log.Printf("the change lock: %v (going on without it)", err)
 	}
 	a.Mode, a.Running = "apply", true
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
-	a.cancel = cancel
+	ctx, cancel := context.WithTimeout(context.Background(), jobLimit)
+	view := &live.View{}
+	ctx = live.With(ctx, view.Hear)
+	a.now, a.cancel = view, cancel
 	a.mu.Unlock()
 	// on the disk too, so a power cut or a crash mid-job is found and offered to finish (journal, /api/apply/resume)
 	jr, err := journal.Start(s.statePath(), kind, apps, nil, "web")
@@ -907,18 +922,60 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 		}
 		results := guardJob(kind, func() []ops.StepResult { return run(ctx, step) }, step)
 		jr.Finish(ctx.Err() != nil)
-		if b, err := json.MarshalIndent(results, "", "  "); err == nil && kind == "apply" { // feeds "Needs you"
+		if b, err := json.MarshalIndent(ops.WithoutLogs(results), "", "  "); err == nil && kind == "apply" { // feeds "Needs you"
 			_ = os.MkdirAll(filepath.Dir(LastApplyFile), 0o755)
 			_ = atomicfile.Write(LastApplyFile, b, 0o644)
 		}
 		a.mu.Lock()
-		a.Running, a.Done = false, true
+		a.Running, a.Done, a.Stopped = false, true, ctx.Err() != nil
 		a.mu.Unlock()
 		cctx, ccancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer ccancel()
 		s.safeCheck(cctx)
 	}()
 	return a.snapshot()
+}
+
+// jobLimit is a last resort for a job that never ends. Each step has its own limits (ops.limitsFor), so a big
+// setup on a slow connection isn't cut off here.
+const jobLimit = 24 * time.Hour
+
+// handleStop ends the running job: the step it's on is ended, nothing new is started, and what's done stays. The
+// dashboard then offers to finish it, like any job that was cut off.
+func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
+	a := &s.apply
+	a.mu.Lock()
+	if !a.Running {
+		a.mu.Unlock()
+		http.Error(w, "nothing is running", http.StatusConflict)
+		return
+	}
+	first := !a.Stopping
+	a.Stopping = true
+	a.cancel()
+	a.mu.Unlock()
+	if first {
+		events.Add("done", "stopped from the web page: "+jobName(a.Kind))
+	}
+	writeJSON(w, a.snapshot())
+}
+
+// handleRetry runs the last job again, after a step failed or the person stopped it. Every step checks first, so
+// what worked is left alone.
+func (s *Server) handleRetry(w http.ResponseWriter, r *http.Request) {
+	s.apply.mu.Lock()
+	running := s.apply.Running
+	s.apply.mu.Unlock()
+	if running {
+		http.Error(w, "it's still running", http.StatusConflict)
+		return
+	}
+	job, ok := journal.Last(s.statePath())
+	if !ok {
+		http.Error(w, "nothing to try again", http.StatusConflict)
+		return
+	}
+	s.runAgain(w, job)
 }
 
 func (s *Server) statePath() string { return paths.State(s.ConfigPath) }
@@ -963,12 +1020,26 @@ func (s *Server) handleResume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job, _ := journal.Last(s.statePath())
+	s.runAgain(w, job)
+}
+
+// runAgain starts a job like the one recorded.
+func (s *Server) runAgain(w http.ResponseWriter, job journal.Job) {
+	cfg, err := config.Load(s.ConfigPath)
 	if job.Kind == journal.Remove && len(job.Apps) == 1 {
+		here := err != nil // a config that can't be read: the removal itself says so
+		for _, c := range cfg.Components {
+			here = here || c.ID == job.Apps[0]
+		}
+		if !here {
+			http.Error(w, job.Apps[0]+" is removed already", http.StatusConflict)
+			return
+		}
 		writeJSON(w, s.startRemove(job.Apps[0]))
 		return
 	}
 	apps := job.Apps
-	if cfg, err := config.Load(s.ConfigPath); err == nil && len(apps) == 0 {
+	if err == nil && len(apps) == 0 {
 		for _, c := range cfg.Components {
 			if c.Install {
 				apps = append(apps, c.ID)

@@ -48,6 +48,9 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 	dockerWait, dockerOK := dockerGate(ctx, p, r) // asked once, not once per app
 	down := map[string]string{}                   // paired machines found off in this apply
 	for _, n := range p.Nodes {
+		if ctx.Err() != nil { // stopped: nothing new is started, and what's left isn't reported as failed
+			return out
+		}
 		mv, moving := PendingMove(p.Cfg, n.Component.ID)
 		switch {
 		case n.Instance.Install && moving: // moved, its data not copied yet: it would start empty (copydata.go)
@@ -64,6 +67,9 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 	}
 	var gate haGate // Home Assistant is backed up before its first change
 	for _, rt := range p.Routes {
+		if ctx.Err() != nil {
+			return out
+		}
 		if rt.Provider == nil {
 			emit(StepResult{rt.Consumer.Component.ID, "route " + rt.Name(), verbs.Outcome{Status: verbs.Manual,
 				Detail: "nothing in this home provides " + rt.Need.Kind, Text: "Add one of: " + fmt.Sprint(rt.Candidates)}})
@@ -91,7 +97,7 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 				allDone = false
 				break
 			}
-			o := r.Run(ctx, rt.Consumer.Component, s, vars)
+			o := runStep(ctx, r, rt.Consumer.Component, s, "link "+rt.Name(), vars)
 			emit(StepResult{rt.Consumer.Component.ID, "link " + rt.Name(), o})
 			automated = automated || s.Verb != "manual"
 			allDone = allDone && o.Status == verbs.Done
@@ -103,13 +109,16 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 			recordLink(p.Cfg, routeRecord(rt))
 		}
 	}
+	if ctx.Err() != nil {
+		return out
+	}
 	if p.Cfg.Voice.Active() && planHas(p, "home-assistant") && !gate.ready(ctx, p, r, emit) {
 		emit(StepResult{"home-assistant", "voice pipeline", verbs.Outcome{Status: verbs.Manual,
 			Detail: "not changed: Home Assistant's backup didn't work", Text: "Fix the backup (above), then run apply again."}})
 	} else if sr, ok := applyVoice(ctx, p, r); ok {
 		emit(sr)
 	}
-	if planHas(p, "home-assistant") {
+	if ctx.Err() == nil && planHas(p, "home-assistant") {
 		applyHAPackages(ctx, p, r, &gate, emit)
 	}
 	return out
@@ -156,8 +165,9 @@ func installNode(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine
 		if !s.Applies(vars) {
 			continue
 		}
-		o := r.Run(ctx, n.Component, s, vars)
-		emit(StepResult{n.Component.ID, fmt.Sprintf("install step %d (%s)", i+1, s.Verb), o})
+		label := fmt.Sprintf("install step %d (%s)", i+1, s.Verb)
+		o := withLog(ctx, r, n, vars, runStep(ctx, r, n.Component, s, label, vars))
+		emit(StepResult{n.Component.ID, label, o})
 		if o.Status == verbs.Failed || o.Waits {
 			break // later steps depend on earlier ones
 		}
