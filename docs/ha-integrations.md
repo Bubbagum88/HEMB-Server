@@ -14,11 +14,10 @@ Built 2026-11-20 (the first five steps of the order in section 6):
 
 | Area | Auto | Manual | Still missing |
 |---|---|---|---|
-<<<<<<< HEAD
 | Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | |
 | Music by voice | Wyoming entries, the voice pipeline, MA in HA, Jellyfin and Audiobookshelf in MA, **MA players shared with Assist** (`ha-expose`) | MA's HA player provider (HEMB doesn't hand its HA token to MA); the MA sign-in during the HA flow | spoken test; devices adopted into the pipeline |
-| Movies by voice | **"play the movie Up on the living room TV"** (`hemb_media.yaml`) | open the Jellyfin app on the TV first | |
-| Casting | | **help topic `casting`** (`hemb devices add all` or the Devices tab, HA's Discovered card, MA's Chromecast provider) | |
+| Movies and shows by voice | **"play the movie Up on the living room TV"**, "play the show Bluey season 2 episode 3", "play the next episode", "what's playing" (`hemb_media.yaml`): turns the TV on and opens its Jellyfin app, or casts | the Jellyfin app installed and signed in on the TV; an area for each TV | "carry on with Bluey": HA's Jellyfin integration doesn't say which episode is next; a test on real TVs |
+| Casting | `hemb devices` / Devices tab adds HA's discovered Cast, DLNA, Sonos and TV cards and shares the players with Assist; "cast the movie Up to the bedroom TV" | TVs that need a PIN or an on-screen OK; help topic `casting` | test on the real home network; enabling MA player providers ([devices.md](devices.md)) |
 | Audiobooks | **ABS root user, `HEMB` API key, Audiobooks and Podcasts libraries**; ABS in MA; **"play the audiobook Dune in the kitchen"** | | "resume whatever I was listening to" (MA's last-played order is unreliable for ABS) |
 | Recipes, Mealie | install, HEMB token, HA `mealie` integration, **lists and meal-plan calendars shared with Assist**; **"what's for dinner"** | Mealie's own first-run account | |
 | Recipes, Tandoor | install | first admin user; **its Home Assistant connector, with exact steps** | |
@@ -27,18 +26,32 @@ The phrases are a Home Assistant package, [`home-assistant/packages/hemb_media.y
 automations with conversation triggers that find every entity by integration (`integration_entities`), so nothing
 in it names a device, and no keys or passwords are in it. It is built into hemb with the other packages: add
 `"hemb_media"` to `home_assistant.packages` in hemb.json (or use `["*"]`) and apply installs it, checks Home
-Assistant's configuration and reloads ([voice-adopt.md](voice-adopt.md), step 4). Tested against Home Assistant 2026.11 in Docker: the movie phrase with a real Jellyfin 12.4 (search and play
+Assistant's configuration and reloads ([voice-adopt.md](voice-adopt.md), step 4).
+
+Tested against Home Assistant 2026.11 in Docker: the movie phrase with a real Jellyfin 12.4 (search and play
 sent to the TV's session), the dinner phrase with a calendar, the not-set-up answers for all three. The audiobook
 phrase is a single `music_assistant.play_media` call (`media_type: audiobook`) and is untested until Music Assistant
 runs here (its image is on ghcr.io, which this test environment can't pull).
-=======
-| Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | voice phrases for video ("play X on the TV"); check that sessions show up |
-| Music by voice | Wyoming STT/TTS/wake entries, the `HEMB voice` pipeline (preferred), MA in HA, Jellyfin in MA | MA's HA player provider; the MA sign-in during the HA flow | exposing MA players to Assist; spoken test; devices adopted into the pipeline |
-| Casting | `hemb devices` / Devices tab adds HA's discovered Cast, DLNA, Sonos and TV cards | TVs that need a PIN or an on-screen OK | test on the real home network; enabling MA player providers ([devices.md](devices.md)) |
-| Audiobooks | Audiobookshelf in MA (once HEMB has an ABS API key) | ABS first run (root user, libraries) and its API key | ABS key bootstrap; "resume my book" by voice |
-| Recipes, Mealie | Mealie install, HEMB token, HA `mealie` integration | Mealie's own first-run account | voice phrases ("what's for dinner", "add milk") |
-| Recipes, Tandoor | Install only | First admin user | HA link: Tandoor's own Home Assistant connector (shopping list to an HA to-do) |
->>>>>>> origin/main
+
+**How a screen is picked.** `script.hemb_play_on_screen` looks at every player Home Assistant has, so a TV added on
+the Devices tab works without editing anything. It takes the screen named, else one in the room of the speaker that
+heard the request, else the only one there is; otherwise it asks. Then the best way that screen offers:
+
+1. **An open Jellyfin app** plays it itself, with subtitles, transcoding and watch history.
+2. **A TV whose integration can start apps** (Android TV, LG, Samsung, Sony, Roku, Apple TV, Vizio, Philips): the
+   script turns it on, opens Jellyfin and waits up to 30 seconds for the app to show up in Home Assistant. It remembers
+   which Jellyfin app belongs to which TV (`sensor.hemb_screens`), because the app often has another name than the TV.
+3. **A Chromecast or DLNA screen** gets the file's address from Home Assistant's Jellyfin media source and fetches it
+   from Jellyfin directly. Nothing is transcoded, so a file the screen can't play won't start; the address holds
+   Jellyfin's key, as with any cast from Home Assistant's Media page.
+
+A show without numbers starts at its first episode, and Jellyfin apps carry on with the episodes after it by
+themselves. A cast screen plays the one episode. The script's fields are described, so it can also be shared with an
+AI agent (Settings > Voice assistants > Expose), which then uses it for requests in other words.
+
+Tested 2026-12-30 against Home Assistant 2026.12 and a real Jellyfin in Docker, with a stand-in for the TVs' Jellyfin
+app (a Jellyfin session that takes play commands) and stand-in Roku, Android TV and DLNA players. Not tried on a real
+TV yet.
 
 ## 1. Jellyfin
 
@@ -146,7 +159,8 @@ Each step goes through the existing verbs and help topics; no new wrappers.
 2. **Audiobookshelf**: done. First run, API key and libraries by API; audiobook phrase. Left: "resume my book"
    without naming it, after testing on the Echo.
 3. **Mealie**: done. Lists and calendars shared with Assist; dinner phrase.
-4. **Jellyfin video by voice**: done. Movie phrase (movies only; shows and episodes could follow the same way).
+4. **Jellyfin video by voice**: done. Movies, shows, next episode and what's playing, on any screen HA has. Left:
+   carrying on with a show where it stopped (needs Jellyfin's own "next up" list).
 5. **Tandoor**: done as a manual link with exact fields (HEMB has no Tandoor login to automate it with).
 6. **Casting**: done. Help topic, pointing at `hemb devices add all` and the Devices tab ([devices.md](devices.md)).
 

@@ -210,7 +210,7 @@ func judgeContainer(project string, s stacks.Service) ContainerHealth {
 			c.Detail = strings.Replace(c.Detail, "stopped", "killed", 1) + ", and Docker is restarting it"
 		}
 	case d.Restarting || s.State == "restarting":
-		c.Detail = "keeps crashing: Docker is restarting it" + restarted(d.Restarts) + lastExit(d.ExitCode)
+		c.Detail = "keeps crashing: Docker is restarting it" + restarted(d.Restarts) + lastExit(d)
 		c.Fix = logs
 	case s.State == "running" && d.Health == "unhealthy":
 		c.Detail = "running, but its own health check fails"
@@ -236,7 +236,7 @@ func judgeContainer(project string, s stacks.Service) ContainerHealth {
 		// A setup helper (a login writer) that ran once: Compose keeps it for depends_on order (C4).
 		c.OK, c.Detail = true, "finished its one-off job"
 	case oneOff && s.State == "exited":
-		c.Detail = "a one-off setup step failed" + lastExit(d.ExitCode)
+		c.Detail = "a one-off setup step failed" + lastExit(d)
 		c.Fix = logs + ", then sudo hemb apply"
 	case s.State == "created":
 		c.Detail = "was made but never started"
@@ -245,7 +245,7 @@ func judgeContainer(project string, s stacks.Service) ContainerHealth {
 		}
 		c.Fix = "sudo hemb apply tries again; " + logs
 	default: // exited or dead, with a restart policy that means it should be running
-		c.Detail = "stopped, but it should be running" + lastExit(d.ExitCode)
+		c.Detail = "stopped, but it should be running" + lastExit(d)
 		if d.Error != "" {
 			c.Detail += ": " + firstLine(d.Error, 160)
 		}
@@ -265,11 +265,14 @@ func restarted(n int) string {
 }
 
 // lastExit says how the last run ended, in words for the codes that mean something on their own.
-func lastExit(code int) string {
-	switch code {
+func lastExit(d stacks.DockerState) string {
+	switch code := d.ExitCode; code {
 	case 0:
 		return ""
 	case 137:
+		if d.MemoryLimitMB > 0 { // Docker doesn't always note that it was memory (OOMKilled), so name the limit here too
+			return fmt.Sprintf("; it was killed (it used all of its own memory limit (%d MB), or was forced to stop)", d.MemoryLimitMB)
+		}
 		return "; it was killed (out of memory, or forced to stop)"
 	case 139:
 		return "; it crashed (exit code 139, a bad memory access)"
@@ -278,7 +281,7 @@ func lastExit(code int) string {
 	case 126, 127:
 		return fmt.Sprintf("; its program couldn't be run (exit code %d: a wrong image or command)", code)
 	}
-	return fmt.Sprintf("; it stopped with an error (exit code %d)", code)
+	return fmt.Sprintf("; it stopped with an error (exit code %d)", d.ExitCode)
 }
 
 func ago(d time.Duration) string {

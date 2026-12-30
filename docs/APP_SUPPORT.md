@@ -95,7 +95,7 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 12 | 31 | 4 | 2 |
+| Modify | 11 | 32 | 4 | 2 |
 | Update | 47 | 0 | 0 | 2 |
 | Reinstall | 0 | 0 | 47 | 2 |
 
@@ -111,7 +111,7 @@ Ties the other programs together: Home Assistant, the MQTT broker, Music Assista
 
 | Program | Category | Setup | Settings | API | Removal | Integration | Modify | Update | Reinstall | Score |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Home Assistant (`home-assistant`) | hub | 1 · first run by hand | 3 · 10 help topics, API | 3 · signs in (long-lived token in hemb.json) | 1 · by hand; leaves 1 HA entry | 2 · 32 of 34 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 12/24 |
+| Home Assistant (`home-assistant`) | hub | 1 · first run by hand | 3 · 2 options, 10 help topics, API | 3 · signs in (long-lived token in hemb.json) | 1 · by hand; leaves 1 HA entry | 2 · 32 of 34 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
 | Mosquitto (Home Assistant add-on) (`mosquitto`) | hub | 0 · connect only; install steps written out | 1 · settings page | 2 · recognized by scan | n/a | 3 · 1 of 1 auto | n/a | n/a | n/a | 6/12 |
 | Mosquitto (container) (`mosquitto-docker`) | hub | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 1 of 1 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
 | Music Assistant (`music-assistant`) | media | 1 · first run by hand | 3 · 2 options, 2 help topics, API | 3 · signs in (Authorization) | 1 · by hand; leaves 1 HA entry | 2 · 3 of 9 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 13/24 |
@@ -214,7 +214,7 @@ One template per type of connection (catalog/connections/), covering every pair 
 
 Programs that most others depend on come first (connections, either side), then the lowest score. This is the computed order; the hand-written order above it wins where they differ.
 
-1. [Home Assistant](#home-assistant): 12/24, 34 connections
+1. [Home Assistant](#home-assistant): 13/24, 34 connections
 2. [Radarr](#radarr): 14/24, 11 connections
 3. [Sonarr](#sonarr): 21/24, 11 connections
 4. [Music Assistant](#music-assistant): 13/24, 9 connections
@@ -293,7 +293,7 @@ Gaps:
 - Module: integrations: its Music Assistant link (voice-hub/http) is still written in music-assistant's module.
 
 Variations:
-- Docker, installed by HEMB: yes.
+- Docker, installed by HEMB: yes; extra compose files for usb_stick (yes).
 - Existing Compose stack (hemb stacks): yes, recognized by its image.
 - Existing install elsewhere (by address): HEMB checks it and scan recognizes it; HEMB signs in with its token.
 - Native install by HEMB: no.

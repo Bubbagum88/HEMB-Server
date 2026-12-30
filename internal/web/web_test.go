@@ -23,7 +23,7 @@ func init() { keepCopy = func(string) {} }
 func testServer(t *testing.T) *Server {
 	t.Helper()
 	canInstall = func() (bool, string) { return false, "tests never install" }
-	events.File = "" // keep the test's events in memory only
+	events.KeepIn("") // keep the test's events in memory only
 	cat, err := catalog.Load()
 	if err != nil {
 		t.Fatal(err)

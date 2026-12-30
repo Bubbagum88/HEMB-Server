@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +166,7 @@ func (m *machine) apply(t *testing.T, haReady bool) {
 	}
 	if t.Failed() {
 		t.Logf("the whole apply:\n%s", out)
+		m.logs(t) // now: a later phase may replace the containers, and their logs with them
 		t.FailNow()
 	}
 }
@@ -525,13 +525,20 @@ func (m *machine) restart(t *testing.T) {
 	}
 }
 
-// logs prints the end of every app container's log, for a failed run nobody was watching.
+// logs prints how often Docker restarted each app's containers and the end of their logs, for a failed run nobody
+// was watching. Jellyfin alone writes some 270 lines when it starts, so fewer would hide why it started again.
 func (m *machine) logs(t *testing.T) {
+	t.Helper()
 	for _, a := range m.all.apps {
-		out, err := exec.Command("docker", "compose", "-p", "hemb-"+a.ID, "logs", "--no-color", "--tail", strconv.Itoa(40)).CombinedOutput()
+		out, err := exec.Command("docker", "compose", "-p", "hemb-"+a.ID, "logs", "--no-color", "--timestamps", "--tail", "400").CombinedOutput()
 		var exit *exec.ExitError
 		if err != nil && !errors.As(err, &exit) {
 			continue
+		}
+		ids, _ := exec.Command("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=hemb-"+a.ID).Output()
+		for _, id := range strings.Fields(string(ids)) {
+			state, _ := exec.Command("docker", "inspect", "-f", "{{.Name}} {{.State.Status}}, started {{.State.StartedAt}}, restarts {{.RestartCount}}, last exit {{.State.ExitCode}} at {{.State.FinishedAt}}", id).Output()
+			t.Logf("%s", strings.TrimSpace(string(state)))
 		}
 		t.Logf("--- %s's log\n%s", a.ID, out)
 	}
