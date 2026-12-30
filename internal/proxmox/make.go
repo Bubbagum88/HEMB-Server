@@ -23,8 +23,10 @@ type Maker struct {
 	Pair    agent.PairFunc // agent.Pair (tests pass a fake)
 	Version string         // this HEMB's version
 	Log     func(guest, msg string)
-	SSHWait time.Duration // how long to wait for the guest's SSH server (tests make it short)
-	SSHPort string
+	// NeedsYou hears what only the person can do once a guest is made; nil: it goes to Log.
+	NeedsYou func(guest, msg string)
+	SSHWait  time.Duration // how long to wait for the guest's SSH server (tests make it short)
+	SSHPort  string
 	// AgentFor is the agent on a node (agent.For; tests pass a fake).
 	AgentFor func(cfg config.Config, host string) (NodeAgent, error)
 }
@@ -35,14 +37,30 @@ func (mk Maker) log(guest, msg string) {
 	}
 }
 
-// PairedGuest is the machine HEMB made for that guest and paired with ("" when none).
+func (mk Maker) needsYou(guest, msg string) {
+	if mk.NeedsYou != nil {
+		mk.NeedsYou(guest, msg)
+		return
+	}
+	mk.log(guest, "needs you: "+msg)
+}
+
+// PairedGuest is the machine HEMB made for that guest and finished: paired with its agent, or a whole system of its
+// own (Home Assistant OS) that needs none ("" when none).
 func PairedGuest(cfg config.Config, guest string) string {
 	for k, m := range cfg.Machines {
-		if m.ProxmoxGuest == guest && m.Paired() {
+		if m.ProxmoxGuest == guest && (m.Paired() || m.Appliance()) {
 			return k
 		}
 	}
 	return ""
+}
+
+// Unfinished: HEMB's record of making the guest is still there, so Make has something left to do (finish it, or take
+// out the one-time key or the uploaded disk a cut left behind).
+func Unfinished(state, guest string) bool {
+	_, ok := ReadRecord(state, guest)
+	return ok
 }
 
 // AppsFor are the apps to place, with their figures worked out for their answers (vars by app ID).
@@ -64,7 +82,9 @@ func ConfigApps(cfg config.Config, cat *catalog.Catalog) ([]App, error) {
 	var ids []string
 	vars := map[string]map[string]string{}
 	for _, inst := range cfg.Components {
-		if !inst.Install || !inst.Local() && cfg.Machines[inst.Host].ProxmoxGuest == "" {
+		m := cfg.Machines[inst.Host]
+		own := m.ProxmoxGuest != "" && m.Appliance() // it came with the VM HEMB made: still in the plan
+		if !own && (!inst.Install || !inst.Local() && m.ProxmoxGuest == "") {
 			continue
 		}
 		ids = append(ids, inst.ID)
@@ -83,7 +103,9 @@ func PlanConfig(cfg config.Config, f Facts, cat *catalog.Catalog) (Plan, error) 
 	if p == nil {
 		p = &config.Proxmox{}
 	}
-	return MakePlan(Input{Facts: f, Answers: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Overrides: p.Guests, Apps: apps}), nil
+	plan := MakePlan(Input{Facts: f, Answers: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Overrides: p.Guests, Apps: apps})
+	Conflicts(cfg, &plan)
+	return plan, nil
 }
 
 // Make makes one planned guest, or brings one HEMB made before in line, or finishes one HEMB started and didn't
@@ -91,6 +113,9 @@ func PlanConfig(cfg config.Config, f Facts, cat *catalog.Catalog) (Plan, error) 
 // cfg gets the paired machine and the apps' new host, and is saved as soon as the agent is paired. state is
 // HEMB's state folder (the record, the one-time key and known_hosts go there).
 func (mk Maker) Make(ctx context.Context, cfg *config.Config, g GuestPlan, state string) error {
+	if g.Kind == "vm" {
+		return mk.makeVM(ctx, cfg, g, state)
+	}
 	if g.Exists != nil {
 		// made before: bring the safe settings in line, and pair if that didn't happen
 		if g.Exists.Node != g.Node {
@@ -179,10 +204,10 @@ func (mk Maker) resume(ctx context.Context, cfg *config.Config, g GuestPlan, sta
 		return fmt.Errorf("CT %d exists but its agent isn't paired, and HEMB has no record of making it. In its Console in Proxmox run: sudo hemb agent code, then here: hemb machine pair <its address> <code>. If HEMB made it and it holds nothing: hemb proxmox undo %s --force", id, g.Name)
 	}
 	mk.log(g.Name, fmt.Sprintf("CT %d was started by HEMB and not finished; finishing it", id))
-	if err := mk.Client.WaitUnlocked(ctx, g.Node, id); err != nil {
+	if err := mk.Client.waitUnlocked(ctx, "lxc", g.Node, id); err != nil {
 		return err
 	}
-	if run, err := mk.Client.LXCRunning(ctx, g.Node, id); err != nil {
+	if run, err := mk.Client.running(ctx, "lxc", g.Node, id); err != nil {
 		return err
 	} else if !run {
 		mk.log(g.Name, fmt.Sprintf("starting CT %d", id))
@@ -250,7 +275,7 @@ func (mk Maker) finish(ctx context.Context, cfg *config.Config, g GuestPlan, rec
 	return nil
 }
 
-// Undo removes a container HEMB made that isn't paired, so it can be made again: only one tagged hemb that HEMB's
+// Undo removes a guest HEMB made that isn't finished, so it can be made again: only one tagged hemb that HEMB's
 // record names (or any tagged hemb with force, for one made before records existed). A paired guest may hold
 // apps and data, so it's never undone here.
 func (mk Maker) Undo(ctx context.Context, cfg config.Config, f Facts, guest, state string, force bool) error {
@@ -260,34 +285,40 @@ func (mk Maker) Undo(ctx context.Context, cfg config.Config, f Facts, guest, sta
 			g = &f.Guests[i]
 		}
 	}
+	rec, ok := ReadRecord(state, guest)
 	if g == nil {
+		if ok && rec.Image != "" { // the VM wasn't made, but its disk was uploaded
+			return mk.dropImage(ctx, rec, state)
+		}
 		forget(state, guest)
 		return fmt.Errorf("there is no guest called %s on the cluster (nothing to undo)", guest)
 	}
-	if g.Kind != "lxc" || !hasTag(*g, "hemb") {
+	if !hasTag(*g, "hemb") {
 		return fmt.Errorf("%s (%d) wasn't made by HEMB, so HEMB won't remove it", guest, g.ID)
 	}
 	if PairedGuest(cfg, guest) != "" {
 		return fmt.Errorf("%s is paired and may hold apps and their data: remove it in Proxmox if you mean to", guest)
 	}
-	rec, ok := ReadRecord(state, guest)
 	if !force && (!ok || rec.ID != g.ID || rec.Node != g.Node) {
-		return fmt.Errorf("HEMB has no record of making CT %d: if you are sure it holds nothing, run with --force", g.ID)
+		return fmt.Errorf("HEMB has no record of making %s %d: if you are sure it holds nothing, run with --force", kindName(g.Kind), g.ID)
 	}
-	if err := mk.Client.WaitUnlocked(ctx, g.Node, g.ID); err != nil {
+	if err := mk.Client.waitUnlocked(ctx, g.Kind, g.Node, g.ID); err != nil {
 		return err
 	}
-	if run, err := mk.Client.LXCRunning(ctx, g.Node, g.ID); err != nil {
+	if run, err := mk.Client.running(ctx, g.Kind, g.Node, g.ID); err != nil {
 		return err
 	} else if run {
-		mk.log(guest, fmt.Sprintf("stopping CT %d", g.ID))
-		if err := mk.Client.StopLXC(ctx, g.Node, g.ID); err != nil {
+		mk.log(guest, fmt.Sprintf("stopping %s %d", kindName(g.Kind), g.ID))
+		if err := mk.Client.power(ctx, g.Kind, g.Node, g.ID, "stop"); err != nil {
 			return err
 		}
 	}
-	mk.log(guest, fmt.Sprintf("removing CT %d from %s", g.ID, g.Node))
-	if err := mk.Client.DeleteLXC(ctx, g.Node, g.ID); err != nil {
+	mk.log(guest, fmt.Sprintf("removing %s %d from %s", kindName(g.Kind), g.ID, g.Node))
+	if err := mk.Client.destroy(ctx, g.Kind, g.Node, g.ID); err != nil {
 		return err
+	}
+	if ok {
+		return mk.dropImage(ctx, rec, state)
 	}
 	forget(state, guest)
 	return nil
@@ -301,7 +332,7 @@ func WaitsForNode(f Facts, g GuestPlan) (string, bool) {
 	}
 	for _, n := range f.Nodes {
 		if n.Name == g.Exists.Node && !n.Online {
-			return fmt.Sprintf("waits for %s, which is offline: %s (CT %d) and its apps carry on when it's back", n.Name, g.Name, g.Exists.ID), true
+			return fmt.Sprintf("waits for %s, which is offline: %s (%s %d) and its apps carry on when it's back", n.Name, g.Name, kindName(g.Exists.Kind), g.Exists.ID), true
 		}
 	}
 	return "", false

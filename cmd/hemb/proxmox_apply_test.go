@@ -185,4 +185,10 @@ func TestProxmoxApply(t *testing.T) {
 	if err := ga.apply(got, f, cat, nil, false, true, nil); err != nil || len(calls) != 0 || !strings.Contains(out.String(), "already made and paired") {
 		t.Errorf("second apply: %v %v\n%s", err, calls, out.String())
 	}
+
+	// with nothing to make, the sticks are still looked at (this fake can't be read that far, and says so)
+	got.Proxmox.USB = []config.ProxmoxUSB{{Node: "pve2", Guest: "hemb", ID: "10c4:ea60"}}
+	if err := ga.apply(got, f, cat, nil, false, true, nil); err == nil || !strings.Contains(err.Error(), "usb sticks") {
+		t.Errorf("sticks skipped: %v", err)
+	}
 }

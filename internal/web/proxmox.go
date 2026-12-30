@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
@@ -43,6 +45,10 @@ type wizProxmox struct {
 	Shares []config.ProxmoxShare `json:"shares,omitempty"`
 	// Drives are drives on the nodes for the guests (the Storage step).
 	Drives []config.ProxmoxDrive `json:"drives,omitempty"`
+	// USB are the sticks for the guests (the Guests step).
+	USB []config.ProxmoxUSB `json:"usb,omitempty"`
+	// Graphics are the apps that use their node's Intel or AMD graphics (their gpu option); absent: as it was.
+	Graphics []string `json:"graphics"`
 	// ShareUser and SharePass are the media share's SMB login, only on the way in; ShareLoginSet says one is saved.
 	ShareUser     string `json:"share_user,omitempty"`
 	SharePass     string `json:"share_pass,omitempty"`
@@ -51,6 +57,11 @@ type wizProxmox struct {
 	// DriveShareSet says one is saved.
 	DriveSharePass string `json:"drive_share_pass,omitempty"`
 	DriveShareSet  bool   `json:"drive_share_set"`
+	// Backup is Proxmox's nightly backup of the guests (the Backups step). BackupPass is the Proxmox Backup
+	// Server's password, only on the way in; BackupPassSet says one is saved.
+	Backup        *config.ProxmoxBackup `json:"backup,omitempty"`
+	BackupPass    string                `json:"backup_pass,omitempty"`
+	BackupPassSet bool                  `json:"backup_pass_set"`
 }
 
 // mediaShare is the share the Storage step edits.
@@ -69,7 +80,14 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		return nil
 	}
 	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
-		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives}
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives, USB: p.USB, Backup: p.Backup}
+	w.Graphics = []string{}
+	for _, in := range cfg.Components {
+		if in.Install && in.Vars["gpu"] == "intel-amd" {
+			w.Graphics = append(w.Graphics, in.ID)
+		}
+	}
+	_, w.BackupPassSet = cfg.Secret(config.BackupServerSecret, "password")
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
 	}
@@ -81,10 +99,62 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 	return w
 }
 
+// withGraphics is an app's answers with Intel or AMD graphics on or off. Another choice (nvidia) stays when it is off.
+func withGraphics(vars map[string]string, on bool) map[string]string {
+	if on == (vars["gpu"] == "intel-amd") {
+		return vars
+	}
+	out := map[string]string{}
+	for k, v := range vars {
+		out[k] = v
+	}
+	delete(out, "gpu")
+	if on {
+		out["gpu"] = "intel-amd"
+	}
+	return out
+}
+
 // toConfig is what Install saves.
 func (w *wizProxmox) toConfig() *config.Proxmox {
 	return &config.Proxmox{URL: w.URL, TokenID: w.TokenID, Fingerprint: w.Fingerprint, InGuests: w.Use,
-		Nodes: w.Nodes, Grouping: w.Grouping, Packing: w.Packing, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives}
+		Nodes: w.Nodes, Grouping: w.Grouping, Packing: w.Packing, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives, Backup: w.Backup}
+}
+
+// haosGuest is the VM's name when HEMB makes Home Assistant OS.
+const haosGuest = "haos"
+
+// haosPlanned: Home Assistant goes in a VM in the plan of guests, not in a container.
+func haosPlanned(cfg config.Config) bool {
+	for _, g := range cfg.Proxmox.Guests {
+		if g.Kind == "vm" && !g.Skip && slices.Contains(g.Apps, "home-assistant") {
+			return true
+		}
+	}
+	return false
+}
+
+// planHAOS puts Home Assistant in a VM of its own in the plan of guests (the Smart home step's "Make one for me").
+// One that HEMB is linked to already isn't replaced: its data wouldn't come along.
+func planHAOS(cfg *config.Config, old map[string]config.Instance) error {
+	if !clusterMode(*cfg) {
+		return errors.New("HEMB makes Home Assistant OS in a VM on Proxmox: connect to Proxmox on the Where step, or link the Home Assistant you have")
+	}
+	if in, ok := old["home-assistant"]; ok && !in.InstallsHere() {
+		return errors.New("HEMB is linked to the Home Assistant at " + cfg.HA.URL + " already: keep that one, or take it out of HEMB first (hemb remove home-assistant)")
+	}
+	if haosPlanned(*cfg) {
+		return nil
+	}
+	guests := map[string]config.ProxmoxGuest{}
+	for k, v := range cfg.Proxmox.Guests {
+		guests[k] = v
+	}
+	g := guests[haosGuest]
+	g.Kind, g.Apps, g.Skip = "vm", []string{"home-assistant"}, false
+	guests[haosGuest] = g
+	cfg.Proxmox.Guests = guests
+	return nil
 }
 
 // pmClient is the client for these answers; the secret is the one typed now or the one saved before.
@@ -106,11 +176,15 @@ func (s *Server) pmClient(cfg config.Config, w *wizProxmox) (*proxmox.Client, er
 // is sent.
 func (s *Server) handleProxmoxCheck(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		URL string `json:"url"`
+		URL          string `json:"url"`
+		BackupServer string `json:"backup_server"` // a Proxmox Backup Server instead: its address
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
+	}
+	if a := strings.TrimSpace(req.BackupServer); a != "" {
+		req.URL = "https://" + net.JoinHostPort(a, proxmox.BackupServerPort)
 	}
 	u, err := proxmox.NormalizeURL(req.URL)
 	if err != nil {
@@ -217,6 +291,9 @@ func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	fj := factsJSON(f, proxmox.Apply(f, req.Nodes), req.Nodes)
 	fj["self"] = s.selfGuest(f)
+	if t, err := proxmox.BackupTargets(ctx, c); err == nil {
+		fj["backup_targets"] = t
+	}
 	writeJSON(w, fj)
 }
 
@@ -224,6 +301,8 @@ func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
 type pmGuest struct {
 	Name     string              `json:"name"`
 	Kind     string              `json:"kind"`
+	USB      bool                `json:"usb,omitempty"` // it can use a Zigbee or Z-Wave stick
+	GPU      []string            `json:"gpu,omitempty"` // its apps that can use Intel or AMD graphics
 	Node     string              `json:"node"`
 	Apps     []string            `json:"apps"`
 	Cores    int                 `json:"cores"`
@@ -238,6 +317,7 @@ type pmGuest struct {
 	Chosen   []string            `json:"chosen"`
 	Blocked  bool                `json:"blocked"`
 	Exists   *proxmox.Guest      `json:"exists,omitempty"`
+	Image    string              `json:"image,omitempty"` // Home Assistant OS: a VM from a ready-made disk
 	Ready    string              `json:"ready,omitempty"` // the paired machine, when it is made already
 }
 
@@ -269,14 +349,21 @@ func (s *Server) handleProxmoxPlan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	apps, err := proxmox.AppsFor(s.Catalog, s.withVoice(req.Apps), req.Vars)
+	ids := req.Apps
+	for _, in := range cfg.Components {
+		if m := cfg.Machines[in.Host]; m.ProxmoxGuest != "" && m.Appliance() {
+			ids = append(ids, in.ID) // a VM HEMB made stays in the plan, though the app in it is only linked
+		}
+	}
+	apps, err := proxmox.AppsFor(s.Catalog, s.withVoice(ids), req.Vars)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	pm := req.Proxmox
 	p := proxmox.MakePlan(proxmox.Input{Facts: f, Answers: pm.Nodes, Grouping: pm.Grouping, Packing: pm.Packing, Overrides: pm.Guests, Apps: apps})
-	writeJSON(w, planJSON(cfg, f, p))
+	proxmox.Conflicts(cfg, &p)
+	writeJSON(w, planJSON(cfg, f, p, s.Catalog))
 }
 
 // withVoice is the apps as the page sends them; the voice engines the Voice step adds are planned with them once
@@ -291,13 +378,24 @@ func (s *Server) withVoice(ids []string) []string {
 	return out
 }
 
-func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan) map[string]any {
+func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan, cat *catalog.Catalog) map[string]any {
 	guests := []pmGuest{}
 	for _, g := range p.Guests {
-		guests = append(guests, pmGuest{Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
+		image := ""
+		if g.Image != nil {
+			image = g.Image.Name
+		}
+		g.Problems = slices.DeleteFunc(slices.Clone(g.Problems), func(f proxmox.Finding) bool { return f.Rule == "usb" || f.Rule == "gpu" && g.Kind == "lxc" }) // the page has boxes for these
+		var gpu []string
+		for _, id := range g.Apps {
+			if c, ok := cat.Get(id); ok && g.Kind == "lxc" && proxmox.TakesGraphics(c) {
+				gpu = append(gpu, id)
+			}
+		}
+		guests = append(guests, pmGuest{GPU: gpu, Image: image, Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
 			DiskGB: g.DiskGB, Storage: g.Storage, Bridge: g.Bridge, Address: g.Address, CPUType: g.CPUType, Why: g.Why,
 			Problems: findingsJSON(g.Problems), Chosen: g.Chosen, Blocked: g.Blocked(), Exists: g.Exists,
-			Ready: proxmox.PairedGuest(cfg, g.Name)})
+			Ready: proxmox.PairedGuest(cfg, g.Name), USB: slices.Contains(g.Devices, "usb")})
 	}
 	nodes := []string{}
 	for i, n := range f.Nodes {
@@ -366,6 +464,7 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		return out
 	}
 	mk.Version = s.Version
+	mk.NeedsYou = func(guest, msg string) { emit(guest, "finish by hand", verbs.Manual, msg) }
 	guestOf := map[string]string{}
 	for _, g := range plan.Guests {
 		for _, a := range g.Apps {
@@ -376,7 +475,7 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		if ctx.Err() != nil { // stopped: a guest cut off half-way is finished the next time
 			return out
 		}
-		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil {
+		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil && !proxmox.Unfinished(paths.State(s.ConfigPath), g.Name) {
 			continue
 		}
 		if why, waits := proxmox.WaitsForNode(f, g); waits {
@@ -393,8 +492,8 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 				}
 			}
 			why = "can't be made as planned: " + strings.Join(reasons, "; ")
-		case g.Kind == "vm":
-			why = "is a VM, and HEMB makes only LXC containers so far"
+		case g.Kind == "vm" && g.Image == nil:
+			why = "is a VM, and HEMB makes those only for apps that come as a whole system (Home Assistant OS)"
 		case !f.CanCreate:
 			why = "can't be made: the Proxmox token may only read (give hemb@pve the PVEAdmin role on /)"
 		}
@@ -441,6 +540,52 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 	}
 	if err != nil {
 		emit("proxmox", "shares", verbs.Failed, err.Error())
+	}
+	if len(cfg.Proxmox.USB) > 0 {
+		uctx, end := live.Begin(ctx, "proxmox", "usb sticks", "handing the USB sticks to their guests", live.Limits{Total: 10 * time.Minute})
+		manual, err := mk.USB(uctx, &cfg, s.Catalog)
+		if limit := end(); err != nil && limit != nil {
+			err = limit
+		}
+		if err == nil {
+			err = cfg.Save(s.ConfigPath)
+		}
+		for _, m := range manual {
+			guest, text, _ := strings.Cut(m, ": ")
+			emit(guest, "usb stick", verbs.Manual, text)
+		}
+		if err != nil {
+			emit("proxmox", "usb sticks", verbs.Failed, err.Error())
+		}
+	}
+	gctx, endGraphics := live.Begin(ctx, "proxmox", "graphics", "lending the nodes' graphics to the media apps", live.Limits{Total: 10 * time.Minute})
+	manual, err = mk.Graphics(gctx, &cfg, s.Catalog)
+	if limit := endGraphics(); err != nil && limit != nil {
+		err = limit
+	}
+	if err == nil {
+		err = cfg.Save(s.ConfigPath)
+	}
+	for _, m := range manual {
+		guest, text, _ := strings.Cut(m, ": ")
+		emit(guest, "graphics", verbs.Manual, text)
+	}
+	if err != nil {
+		emit("proxmox", "graphics", verbs.Failed, err.Error())
+	}
+	// the guests' nightly backup, made by Proxmox: after the guests and shares, which it covers and may use
+	if cfg.Proxmox.Backup != nil {
+		bctx, end := live.Begin(ctx, "proxmox", "guest backups", "setting up the guests' nightly backup", live.Limits{Total: 10 * time.Minute})
+		manual, err := mk.Backups(bctx, cfg)
+		if limit := end(); err != nil && limit != nil {
+			err = limit
+		}
+		for _, m := range manual {
+			emit("proxmox", "guest backups", verbs.Manual, strings.TrimPrefix(m, "guest backups: "))
+		}
+		if err != nil {
+			emit("proxmox", "guest backups", verbs.Failed, err.Error())
+		}
 	}
 	// install: apps in paired guests through their agents. An app still on this machine has no guest yet (it
 	// couldn't be made, or the person skipped it): it waits, so nothing lands on this machine by mistake.

@@ -30,6 +30,10 @@ type GuestRecord struct {
 	KeyFile string    `json:"key_file"`
 	Public  string    `json:"public_key"`
 	Started time.Time `json:"started"`
+	// VMs only: the ready-made disk uploaded to the node, and whether its SHA-256 was checked.
+	Kind    string `json:"kind,omitempty"` // vm; empty for a container
+	Image   string `json:"image,omitempty"`
+	Checked bool   `json:"checked,omitempty"`
 }
 
 func recordPath(state, guest string) string {

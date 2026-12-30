@@ -4,6 +4,8 @@ The ordinary tests (`go test ./...`) use fakes: a fake Home Assistant, a fake Do
 say that Jellyfin's new version starts differently. These tests install the real apps with the real `hemb` program
 and look inside each app for what HEMB should have made there. The `real apps` workflow
 (`.github/workflows/real-apps.yml`) runs them every Wednesday and opens an issue when something broke.
+For a failure that only happens now and then, start the workflow by hand with the phases and the number of repeats
+(`install|apply_again`, `8`): a failed step prints every app's log and restarts at that moment.
 
 ## What they do
 
