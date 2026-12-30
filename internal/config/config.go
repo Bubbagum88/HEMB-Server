@@ -196,6 +196,8 @@ func (c Config) Validate() error {
 	errs = append(errs, c.validateMachines()...)
 	errs = append(errs, validateShares("", c.Shares)...)
 	errs = append(errs, c.Proxmox.validateShares()...)
+	errs = append(errs, c.Proxmox.validateBackup()...)
+	errs = append(errs, c.Proxmox.validateUSB()...)
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}

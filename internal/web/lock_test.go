@@ -88,4 +88,9 @@ func TestJobHoldsTheLock(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	// The file lock says the job is over, but Go's race detector can't see that: read the job's state, which its
+	// goroutine wrote last under the mutex, so the next test may change what the job was reading.
+	if m := s.apply.snapshot(); m["running"] != false {
+		t.Fatalf("the job let go of the lock before it was done: %+v", m)
+	}
 }

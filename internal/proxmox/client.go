@@ -1,5 +1,5 @@
 // Package proxmox reads a Proxmox VE host or cluster through its API and turns what it reads into rules for placing
-// guests (docs/proxmox.md). It only reads: creating guests comes later.
+// guests (docs/proxmox.md), and makes the planned guests: LXC containers with HEMB's agent, and VMs from ready-made disks.
 package proxmox
 
 import (
@@ -210,6 +210,11 @@ func (c *Client) do(ctx context.Context, method, path string, form url.Values, o
 		return err
 	}
 	defer resp.Body.Close()
+	return decode(resp, path, out)
+}
+
+// decode reads an API answer: its "data" into out, or the reason Proxmox refused.
+func decode(resp *http.Response, path string, out any) error {
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return err

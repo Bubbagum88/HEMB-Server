@@ -12,16 +12,16 @@ import (
 
 func TestAddKeepsRecentAndRotatesTheFile(t *testing.T) {
 	dir := t.TempDir()
-	oldFile, oldMax := File, MaxBytes
-	defer func() { File, MaxBytes = oldFile, oldMax }()
-	File, MaxBytes = filepath.Join(dir, "state", "events.jsonl"), 2000
+	oldFile, oldMax := file, MaxBytes
+	defer func() { file, MaxBytes = oldFile, oldMax }()
+	file, MaxBytes = filepath.Join(dir, "state", "events.jsonl"), 2000
 	for i := 0; i < 200; i++ {
 		Add("info", strings.Repeat("x", 50))
 	}
 	if r := Recent(5); len(r) != 5 || r[0].Level != "info" {
 		t.Fatalf("recent: %+v", r)
 	}
-	for _, f := range []string{File, File + ".1", File + ".2", File + ".3"} {
+	for _, f := range []string{file, file + ".1", file + ".2", file + ".3"} {
 		st, err := os.Stat(f)
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
@@ -30,19 +30,19 @@ func TestAddKeepsRecentAndRotatesTheFile(t *testing.T) {
 			t.Errorf("%s is %d bytes", f, st.Size())
 		}
 	}
-	if _, err := os.Stat(File + ".4"); !os.IsNotExist(err) {
+	if _, err := os.Stat(file + ".4"); !os.IsNotExist(err) {
 		t.Error("more than 3 old files kept")
 	}
-	File = ""
+	file = ""
 	Add("info", "memory only") // no file: nothing written, nothing fails
 }
 
 func onDisk(t *testing.T) {
 	t.Helper()
-	old := []any{File, MaxBytes, HistoryBytes, HistoryBackups}
-	File, ring, unsaved, problem = filepath.Join(t.TempDir(), "state", "events.jsonl"), nil, nil, ""
+	old := []any{file, MaxBytes, HistoryBytes, HistoryBackups}
+	file, ring, unsaved, problem = filepath.Join(t.TempDir(), "state", "events.jsonl"), nil, nil, ""
 	t.Cleanup(func() {
-		File, MaxBytes, HistoryBytes, HistoryBackups = old[0].(string), old[1].(int64), old[2].(int64), old[3].(int)
+		file, MaxBytes, HistoryBytes, HistoryBackups = old[0].(string), old[1].(int64), old[2].(int64), old[3].(int)
 		ring, unsaved, problem = nil, nil, ""
 	})
 }
@@ -137,7 +137,7 @@ func TestHalfALine(t *testing.T) {
 // What can't be written is said, still shown, and written once it can be.
 func TestAFailedWriteIsSaidAndCaughtUp(t *testing.T) {
 	onDisk(t)
-	dir := filepath.Dir(File)
+	dir := filepath.Dir(file)
 	if err := os.WriteFile(dir, nil, 0o600); err != nil { // a file where the folder should be: works as root too
 		t.Fatal(err)
 	}

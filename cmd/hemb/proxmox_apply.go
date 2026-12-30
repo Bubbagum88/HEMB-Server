@@ -59,6 +59,7 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		return err
 	}
 	var todo []proxmox.GuestPlan
+	state := paths.State(cfg.Path())
 	for _, n := range names {
 		if _, ok := p.Guest(n); !ok {
 			return fmt.Errorf("no planned guest %s (hemb proxmox plan)", n)
@@ -68,7 +69,7 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		if len(names) > 0 && !slices.Contains(names, g.Name) {
 			continue
 		}
-		if done := proxmox.PairedGuest(cfg, g.Name); done != "" && g.Exists != nil {
+		if done := proxmox.PairedGuest(cfg, g.Name); done != "" && g.Exists != nil && !proxmox.Unfinished(state, g.Name) {
 			fmt.Fprintf(out, "%s: already made and paired (%s)\n", g.Name, done)
 			continue
 		}
@@ -83,16 +84,27 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		if dry {
 			return nil
 		}
-		return ga.shares(&cfg)
+		if err := ga.shares(&cfg); err != nil {
+			return err
+		}
+		if err := ga.sticks(&cfg); err != nil {
+			return err
+		}
+		if err := ga.graphics(&cfg, cat); err != nil {
+			return err
+		}
+		return ga.backups(cfg)
 	}
 	var blocked []string
+	containers := false
 	for _, g := range todo {
 		switch {
 		case g.Blocked():
 			blocked = append(blocked, g.Name)
-		case g.Kind == "vm":
-			blocked = append(blocked, g.Name+" (a VM: HEMB makes only LXC containers so far)")
+		case g.Kind == "vm" && g.Image == nil:
+			blocked = append(blocked, g.Name+" (a VM: HEMB makes those only for apps that come as a whole system, like Home Assistant OS)")
 		}
+		containers = containers || g.Kind != "vm"
 	}
 	if len(blocked) > 0 {
 		return fmt.Errorf("can't make %s as planned: see hemb proxmox plan, change it with hemb proxmox set, or name the other guests", strings.Join(blocked, ", "))
@@ -100,7 +112,7 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 	if !f.CanCreate && !dry {
 		return errors.New("the Proxmox token can read but not create guests. On a node: pveum acl modify / --users hemb@pve --roles PVEAdmin (or PVEVMAdmin plus PVEDatastoreUser), then try again")
 	}
-	if !dry && (runtime.GOOS != "linux" || runtime.GOARCH != "amd64") {
+	if !dry && containers && (runtime.GOOS != "linux" || runtime.GOARCH != "amd64") {
 		return fmt.Errorf("this HEMB is built for %s/%s and is copied into each guest as its agent; run hemb proxmox apply from the Linux amd64 build", runtime.GOOS, runtime.GOARCH)
 	}
 
@@ -108,14 +120,16 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 	for _, g := range todo {
 		what := "create"
 		if g.Exists != nil {
-			what = fmt.Sprintf("compare with CT %d", g.Exists.ID)
+			what = fmt.Sprintf("compare with %s %d", map[bool]string{true: "VM", false: "CT"}[g.Kind == "vm"], g.Exists.ID)
 		}
-		fmt.Fprintf(out, "  %s: %s, LXC on %s, %d cores, %d MB, %d GB on %s, %s %s; apps: %s\n", g.Name, what, g.Node,
+		fmt.Fprintf(out, "  %s: %s, %s on %s, %d cores, %d MB, %d GB on %s, %s %s; apps: %s\n", g.Name, what, strings.ToUpper(g.Kind), g.Node,
 			g.Cores, g.RAMMB, g.DiskGB, g.Storage, g.Bridge, g.Address, strings.Join(g.Apps, ", "))
 	}
 	if dry {
 		for _, g := range todo {
-			if g.Exists == nil {
+			if g.Exists == nil && g.Kind == "vm" {
+				fmt.Fprintf(out, "\n%s: POST /nodes/%s/qemu %s\n", g.Name, g.Node, proxmox.VMSpec{Plan: g, Image: g.Templates + ":import/<newest " + g.Image.Name + ">"}.Form().Encode())
+			} else if g.Exists == nil {
 				fmt.Fprintf(out, "\n%s: POST /nodes/%s/lxc %s\n", g.Name, g.Node, proxmox.LXCSpec{ID: 0, Template: g.Templates + ":vztmpl/<newest debian>", Plan: g, SSHKey: "<one-time key>"}.Form().Encode())
 			}
 		}
@@ -128,7 +142,6 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		}
 	}
 
-	state := paths.State(cfg.Path())
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return err
 	}
@@ -141,7 +154,7 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 			SSHWait: ga.sshWait, SSHPort: ga.sshPort, Log: func(guest, msg string) {
 				fmt.Fprintf(out, "%s: %s\n", guest, msg)
 				jr.Step(journal.Step{Component: guest, Label: msg, Status: "done"})
-			}}
+			}, NeedsYou: func(guest, msg string) { fmt.Fprintf(out, "needs you  %s: %s\n", guest, msg) }}
 		err := mk.Make(ctx, &cfg, g, state)
 		cancel()
 		if err != nil {
@@ -155,6 +168,15 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		}
 	}
 	if err := ga.shares(&cfg); err != nil {
+		return err
+	}
+	if err := ga.sticks(&cfg); err != nil {
+		return err
+	}
+	if err := ga.graphics(&cfg, cat); err != nil {
+		return err
+	}
+	if err := ga.backups(cfg); err != nil {
 		return err
 	}
 	if len(failed) > 0 {
@@ -191,6 +213,24 @@ func (ga guestApply) shares(cfg *config.Config) error {
 	}
 	if len(manual) > 0 {
 		fmt.Fprintln(out, "Then run hemb proxmox apply again: it checks that each guest has its folder.")
+	}
+	return nil
+}
+
+// graphics lends the nodes' graphics to the containers whose apps are set to use them (their gpu option).
+func (ga guestApply) graphics(cfg *config.Config, cat *catalog.Catalog) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	mk := proxmox.Maker{Client: ga.client, Log: func(guest, msg string) { fmt.Fprintf(ga.out, "%s: %s\n", guest, msg) }}
+	manual, err := mk.Graphics(ctx, cfg, cat)
+	if serr := cfg.Save(cfg.Path()); serr != nil && err == nil {
+		err = serr
+	}
+	for _, m := range manual {
+		fmt.Fprintf(ga.out, "needs you  %s\n", m)
+	}
+	if err != nil {
+		return fmt.Errorf("graphics: %w", err)
 	}
 	return nil
 }
