@@ -142,7 +142,7 @@
   "update": {
     "policy": "ask",
     "before": "backup",
-    "notes": "https://www.qbittorrent.org/news"
+    "notes": "https://github.com/qbittorrent/qBittorrent/blob/master/Changelog"
   },
   "integrations": {
     "home-assistant": {
