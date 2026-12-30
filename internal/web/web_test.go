@@ -33,8 +33,10 @@ func testServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{Catalog: cat, ConfigPath: filepath.Join(dir, "hemb.json"), Key: key,
+	s := &Server{Catalog: cat, ConfigPath: filepath.Join(dir, "hemb.json"), Key: key,
 		Sys: sysinfo.Info{Arch: "amd64", RAMMB: 4096, Flags: map[string]bool{"sse4_2": true, "popcnt": true, "ssse3": true, "cx16": true}, Hostname: "box"}}
+	t.Cleanup(s.apply.jobs.Wait) // a job left running would touch the next test's settings
+	return s
 }
 
 func do(h http.Handler, method, target, remote string, hdr map[string]string, body string) *httptest.ResponseRecorder {

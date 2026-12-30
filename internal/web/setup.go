@@ -127,6 +127,7 @@ var backupFolders = map[string]string{
 
 // applyState is the progress of the one apply the page may run at a time.
 type applyState struct {
+	jobs    sync.WaitGroup // the running job, with the check that follows it; tests wait for it
 	mu      sync.Mutex
 	Running bool             `json:"running"`
 	Done    bool             `json:"done"`
@@ -955,7 +956,7 @@ func (s *Server) startJob(who events.Who, apps []string, kind string, run func(c
 	}
 	ctx = events.With(ctx, jr.Who())
 
-	go func() {
+	a.jobs.Go(func() {
 		defer cancel()
 		defer lock.Release() // also let go if the job crashes; a dead process lets go by itself
 		step := func(sr ops.StepResult) {
@@ -977,7 +978,7 @@ func (s *Server) startJob(who events.Who, apps []string, kind string, run func(c
 		cctx, ccancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer ccancel()
 		s.safeCheck(cctx)
-	}()
+	})
 	return a.snapshot()
 }
 
