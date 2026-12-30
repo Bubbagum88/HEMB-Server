@@ -67,7 +67,45 @@
       "type": "secret",
       "env": "SABNZBD_API_KEY",
       "generate": true,
-      "help": "HEMB makes it and sets it before SABnzbd first starts, and gives it to Sonarr, Radarr, Lidarr and Home Assistant when it connects them. It's kept in secrets/sabnzbd.api_key beside hemb.json."
+      "help": "HEMB makes it and sets it before SABnzbd first starts, and gives it to Sonarr, Radarr, Lidarr and Home Assistant when it connects them. It's kept in secrets/sabnzbd.api_key beside hemb.json.",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/sabnzbd",
+      "is": "state",
+      "why": "sabnzbd.ini (your news server and its login too), the queue and the history (admin); the downloads themselves are in the library"
+    },
+    {
+      "path": "{data_dir}/sabnzbd/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/sabnzbd/sabnzbd/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Usenet queue sensors and pause/resume",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "sabnzbd",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.api_key}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "sabnzbd"
+      }
+    }
+  }
 }
