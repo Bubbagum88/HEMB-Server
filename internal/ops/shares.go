@@ -10,9 +10,11 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -74,6 +76,8 @@ func dockerDropIn(shares []config.Share) string {
 	sort.Strings(at)
 	return "# Written by HEMB: Docker starts the apps only once their shares are mounted.\n[Unit]\nRequiresMountsFor=" + strings.Join(at, " ") + "\n"
 }
+
+const mountLimit = 3 * time.Minute
 
 // sharesWait is the install step of an app that waits for this machine's shares.
 var sharesWait = verbs.Outcome{Status: verbs.Manual, Waits: true, Detail: "waits for the shares (above), so it doesn't start on an empty folder",
@@ -149,12 +153,14 @@ func applyShares(ctx context.Context, cfg config.Config, r *verbs.Runner, emit f
 	}
 	for _, s := range ready {
 		u := mountUnit(s.At)
-		if out, err := r.Exec(ctx, "systemctl", "enable", "--now", u); err != nil {
-			step(s, verbs.Outcome{Status: verbs.Failed, Detail: "couldn't mount " + s.Source + ": " + lastLine(string(out)),
-				Text: "see why: journalctl -u " + u + " (is " + s.Server() + " on, and does it share that folder with this machine?)"})
-			continue
-		}
-		step(s, verbs.Outcome{Status: verbs.Done, Detail: fmt.Sprintf("%s mounted at %s (%s); Docker waits for it at boot", s.Source, s.At, mountUnit(s.At))})
+		// systemd gives up on a mount by itself after 90 s; the limit is for a systemd that doesn't answer
+		step(s, timed(ctx, r, "shares", s.At, "mounting "+s.Source, live.Limits{Total: mountLimit}, func(ctx context.Context) verbs.Outcome {
+			if out, err := r.Exec(ctx, "systemctl", "enable", "--now", u); err != nil {
+				return verbs.Outcome{Status: verbs.Failed, Detail: "couldn't mount " + s.Source + ": " + lastLine(string(out)),
+					Text: "see why: journalctl -u " + u + " (is " + s.Server() + " on, and does it share that folder with this machine?)"}
+			}
+			return verbs.Outcome{Status: verbs.Done, Detail: fmt.Sprintf("%s mounted at %s (%s); Docker waits for it at boot", s.Source, s.At, mountUnit(s.At))}
+		}))
 	}
 	return ok
 }

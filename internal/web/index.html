@@ -69,6 +69,7 @@
   .cat { display:flex; flex-direction:column; gap:8px; padding:16px } .cat .n { font-weight:600 } .cat .btn { margin-top:auto; justify-content:center }
   .fitok { font-size:12px; font-weight:600; color:var(--ok) } .fitwarn { font-size:12px; font-weight:600; color:var(--warn) }
   .banner { background:var(--accentbg); color:var(--ink); border-radius:10px; padding:12px 16px; font-size:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  .banner pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--card); border-radius:8px; padding:10px 12px; font-size:12px; line-height:1.6 } .banner summary { cursor:pointer; min-height:32px; display:flex; align-items:center; font-weight:600 }
   .banner.warnbanner { background:var(--warnbg) }
   button:disabled { opacity:.6; cursor:not-allowed }
   .search { width:100%; font:inherit; min-height:44px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
@@ -103,6 +104,7 @@
   </header>
 
   <div id="applyBanner" class="banner" hidden></div>
+  <div id="failBanner" class="banner warnbanner" hidden></div>
   <div id="updateBanner" class="banner" hidden></div>
   <div id="resumeBanner" class="banner warnbanner" hidden></div>
   <div id="warnings" hidden></div>
@@ -235,6 +237,15 @@ function when(t) {
 const levelDot = (l) => ({ ok: "g", done: "g", broken: "r", failed: "r", "needs-you": "y" }[l] || "n");
 const stat = (k, v, cls, d) => '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v ' + cls + '">' + esc(v) + '</div><div class="d">' + esc(d) + "</div></div>";
 
+// How long, for a person: "45 s", "12 min".
+const span = (s) => s < 60 ? s + " s" : s < 600 && s % 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h" + (s % 3600 >= 60 ? " " + Math.floor(s % 3600 / 60) + " min" : "");
+// A step that has said nothing for two minutes: say so, and when HEMB ends it by itself.
+const silent = (n) => n.silent_sec >= 120 && n.quiet_sec ? "Nothing new for " + span(n.silent_sec) + ". That can be normal on a slow machine or connection; HEMB ends this step by itself after " + span(n.quiet_sec) + " of silence." : "";
+// Open <details> stay open when the page redraws itself.
+const openDetails = new Set();
+document.addEventListener("toggle", (ev) => { const k = ev.target.dataset && ev.target.dataset.keep; if (k) openDetails[ev.target.open ? "add" : "delete"](k); }, true);
+const keep = (k) => ' data-keep="' + k + '"' + (openDetails.has(k) ? " open" : "");
+
 function render(st) {
   last = st;
   const rep = st.report, live = st.live || {}, setup = st.setup || {};
@@ -244,8 +255,24 @@ function render(st) {
 
   const ap = st.apply || {};
   $("applyBanner").hidden = !ap.running;
-  if (ap.running) $("applyBanner").innerHTML = "<strong>" + (ap.kind === "remove" ? "Removing…" : "Installing…") + "</strong><span>" + esc((ap.steps || []).length) + " steps so far" +
-    ((ap.steps || []).length ? ": " + esc(ap.steps[ap.steps.length - 1].component + ", " + ap.steps[ap.steps.length - 1].label) : "") + "</span>";
+  const nameOf = {};
+  (st.catalog || []).forEach((c) => nameOf[c.id] = c.name);
+  if (ap.running) {
+    const n = ap.now;
+    $("applyBanner").innerHTML = '<div style="flex:1;min-width:260px"><strong>' + (ap.stopping ? "Stopping…" : ap.kind === "remove" ? "Removing…" : "Installing…") + "</strong>" +
+      (n ? "<div>" + esc(nameOf[n.component] || n.component) + ": " + esc(n.doing || n.label) + ", " + span(n.elapsed_sec) + (n.note ? " · " + esc(n.note) : "") + "</div>" + (silent(n) ? "<div>" + esc(silent(n)) + "</div>" : "") : "") +
+      '<div class="muted">' + (ap.steps || []).length + " steps done" + (ap.elapsed_sec ? " in " + span(ap.elapsed_sec) : "") + "</div>" +
+      (n && n.lines.length ? "<details" + keep("live") + "><summary>Show what it's printing</summary><pre>" + n.lines.map(esc).join("\n") + "</pre></details>" : "") +
+      '</div><div><button type="button" data-stop' + (ap.stopping ? " disabled" : "") + ">Stop</button></div>";
+    if (!fast) fastPoll();
+  }
+  // what failed in the last job, until it's run again (an interrupted job has its own banner)
+  const failed = ap.running || ap.interrupted ? [] : ((ap.done && ap.mode === "apply" ? ap.steps : st.last_apply) || []).filter((s) => s.outcome && s.outcome.status === "failed");
+  $("failBanner").hidden = !failed.length;
+  if (failed.length) $("failBanner").innerHTML = '<div style="flex:1;min-width:260px"><strong>' + (failed.length > 1 ? failed.length + " steps" : "A step") + " failed last time</strong>" +
+    failed.slice(0, 6).map((s) => '<div style="overflow-wrap:anywhere">' + esc(nameOf[s.component] || s.component) + ": " + esc(s.outcome.detail) + (s.outcome.text ? "<div>" + esc(s.outcome.text) + "</div>" : "") +
+      (s.outcome.log ? "<details" + keep("log-" + s.component) + "><summary>Show its log</summary><pre>" + esc(s.outcome.log) + "</pre></details>" : "") + "</div>").join("") +
+    (failed.length > 6 ? "<div>and " + (failed.length - 6) + " more</div>" : "") + '</div><div><button type="button" class="primary" data-retry>Try again</button></div>';
 
   const intr = ap.interrupted;
   $("resumeBanner").hidden = !intr;
@@ -415,6 +442,16 @@ document.addEventListener("click", async (ev) => {
   if (el.id === "recheck" || el.dataset.recheck !== undefined) return recheck();
   if (el.id === "hembUpdate") return startUpdate();
   if (el.dataset.tabGo) return showTab(el.dataset.tabGo);
+  if (el.dataset.stop !== undefined || el.dataset.retry !== undefined) {
+    el.disabled = true;
+    try {
+      const r = await api(el.dataset.stop !== undefined ? "api/apply/stop" : "api/apply/retry", {});
+      if (r && r.mode === "terminal") alertBox("This page can't install here (" + (r.why || "") + "): run sudo hemb apply on this machine.");
+      else if (r && r.mode === "busy") alertBox(r.why);
+      fastPoll();
+    } catch (e) { alertBox(e.message); el.disabled = false; }
+    return;
+  }
   if (el.dataset.resume !== undefined || el.dataset.dismissJob !== undefined) {
     el.disabled = true;
     try {
@@ -617,7 +654,7 @@ $("lgGo").addEventListener("click", async () => {
 
 function alertBox(msg) { $("warnings").hidden = false; $("warnings").innerHTML = '<div class="warnbox">' + esc(msg) + "</div>"; }
 let fast = null;
-function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () => { await load(); if (last && !(last.apply || {}).running) clearInterval(fast); }, 2000); }
+function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () => { await load(); if (last && !(last.apply || {}).running) { clearInterval(fast); fast = null; } }, 2000); }
 load();
 pollUpdate(); // the Update HEMB button, and an update already running
 setInterval(load, 30000);

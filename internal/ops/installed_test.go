@@ -28,8 +28,8 @@ func TestApplyRecordsTheFoldersItMade(t *testing.T) {
 	r := verbs.New(nil, filepath.Join(root, "stack"), false)
 	r.Exec = func(ctx context.Context, name string, args ...string) ([]byte, error) { return nil, nil }
 	r.Chown = func(string, int, int) error { return nil }
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // stop at the first wait-for: only the folders and the compose step matter here
+	r.NoWait = true // nothing answers: only the folders and the compose step matter here
+	ctx := context.Background()
 	for i := 0; i < 2; i++ {
 		res := Apply(ctx, engine.Build(cfg, cat, sysinfo.Info{}), r, nil)
 		if i == 0 && (len(res) == 0 || res[0].Label != "folders" || res[0].Outcome.Status != verbs.Done) {

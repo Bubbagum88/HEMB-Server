@@ -63,7 +63,7 @@ The service checks need systemd; on a machine without it they are skipped.
 An apply, a removal or `hemb proxmox apply` writes what it's doing to `state/job.json` as it goes: when it started,
 which process and which boot ran it, and each step (`internal/journal`). When the record still says "running" but
 that process is gone, or the machine has booted since, the job was cut off: the power went, the machine restarted,
-HEMB crashed or its service was restarted. A job ended by Ctrl-C (or the web page's two-hour limit) is marked
+HEMB crashed or its service was restarted. A job ended by Ctrl-C (or the page's Stop button) is marked
 stopped and counts too.
 
 - The dashboard shows **Not finished**, what the job was, why it stopped and the last step it got to, with

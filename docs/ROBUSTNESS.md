@@ -208,3 +208,20 @@ PRs, in merge order (each adds its cases to the harness from F2):
 | F4 | **Service units** (R3) | `hemb service install` (start at boot after Docker and the network), and a cap on `events.jsonl`. |
 | F5 | **Resumable Proxmox guests** | The one-time key and the container ID are recorded before anything else, so a half-made guest is finished from where it stopped; an empty guest HEMB made can be undone (only one tagged `hemb` and named in the journal). Timeouts on every wait, retries with backoff for short failures, and an offline node's guests wait while the others go on. |
 | F6 | **Half-done Docker, NAS and paired machines** | Containers created but never started, a paired machine that's offline, image pulls that failed: retried with backoff and shown with Retry on the dashboard. |
+
+## 7. Nothing hangs, nothing looks frozen (2026-12-30)
+
+Built after isaac asked what keeps HEMB from getting stuck during an install.
+
+- **Live progress** (`internal/live`): the page and the terminal show the step that's running, for how long, how far a
+  download is, and what its command prints. Agents send the same for apps they install on other machines.
+- **Limits per step** (`ops.limitsFor`): an install is ended after 15 minutes *without any progress*, not for being
+  slow; every other kind of step has a limit on its whole length. The next app then goes on. The page says when a step
+  has been silent for two minutes, and when HEMB will end it.
+- **Stop and Try again** (`/api/apply/stop`, `/api/apply/retry`): Stop ends the running step and everything it started
+  (`docker compose` works in a second process), here and on the agent's machine, and starts nothing new. Try again runs
+  the same job; every step checks first.
+- **A machine that goes away mid-install** is noticed by its silence: agents send a sign of life every 10 seconds, and
+  after 90 seconds without one the app waits for that machine, like one that was off from the start.
+- **Why it failed**: a failed install step brings the last 30 lines of the app's own log (its passwords taken out, never
+  written to disk) and, for messages HEMB knows (`ops.explain`), what they mean and what to do.

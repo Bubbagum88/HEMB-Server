@@ -157,6 +157,9 @@ func pruneWhere(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catal
 	}
 	gone := map[string]bool{}
 	for _, lo := range Leftovers(p) {
+		if ctx.Err() != nil {
+			break // stopped: the rest stay in the ledger, for the next time
+		}
 		if only != nil && !only(lo.LinkRecord) {
 			continue
 		}
@@ -199,7 +202,7 @@ func pruneWhere(ctx context.Context, p *engine.Plan, r *verbs.Runner, cat *catal
 			if !s.Applies(vars) {
 				continue
 			}
-			o := r.Run(ctx, consumer.Component, s, vars)
+			o := runStep(ctx, r, consumer.Component, s, label, vars)
 			emit(StepResult{lo.Consumer, label, o})
 			if o.Status != verbs.Done && o.Status != verbs.Planned {
 				ok = false

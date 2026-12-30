@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -177,7 +178,9 @@ func dockerGate(ctx context.Context, p *engine.Plan, r *verbs.Runner) (verbs.Out
 	if !needed {
 		return verbs.Outcome{}, true
 	}
-	d := waitForDocker(ctx, readDocker, DockerSettle, 5*time.Second)
+	sctx, end := live.Begin(ctx, "hemb", "Docker", "checking that Docker answers", live.Limits{})
+	d := waitForDocker(sctx, readDocker, DockerSettle, 5*time.Second)
+	_ = end()
 	c := dockerCheck(d)
 	if c.OK {
 		return verbs.Outcome{}, true
@@ -195,6 +198,7 @@ func waitForDocker(ctx context.Context, read func(context.Context) sysinfo.Docke
 		if !d.Installed || d.Reachable || d.Compose == "" || !dockerStarting(d.Problem) || time.Now().Add(step).After(deadline) {
 			return d
 		}
+		live.Say(ctx, "Docker is still starting")
 		select {
 		case <-ctx.Done():
 			return d

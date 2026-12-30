@@ -211,6 +211,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apply", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.applyView()) })
 	mux.HandleFunc("/api/apply/resume", post(s.handleResume))
 	mux.HandleFunc("/api/apply/dismiss", post(s.handleDismiss))
+	mux.HandleFunc("/api/apply/stop", post(s.handleStop))
+	mux.HandleFunc("/api/apply/retry", post(s.handleRetry))
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
 	mux.HandleFunc("/api/help", s.handleHelp)

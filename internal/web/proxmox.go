@@ -15,6 +15,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
@@ -327,6 +328,9 @@ var newMaker = func(c *proxmox.Client, log func(guest, msg string)) (proxmox.Mak
 	return proxmox.Maker{Client: c, Run: proxmox.SSH, Binary: bin, Pair: agent.Pair, Log: log}, nil
 }
 
+// guestLimit bounds making one guest: a container template's download, and Docker's packages inside it.
+const guestLimit = time.Hour
+
 // runCluster makes the guests the plan needs (each step checks first, so guests made before are only compared),
 // then installs every app: in their guests through their agents. Apps whose guest couldn't be made wait; they are
 // never installed on this machine instead.
@@ -354,7 +358,8 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		emit("proxmox", "plan", verbs.Failed, err.Error())
 		return out
 	}
-	mk, err := newMaker(c, func(guest, msg string) { emit(guest, msg, verbs.Done, "") })
+	making := ctx // the guest being made, for its live progress
+	mk, err := newMaker(c, func(guest, msg string) { live.Say(making, msg); emit(guest, msg, verbs.Done, "") })
 	if err != nil {
 		emit("proxmox", "plan", verbs.Failed, err.Error())
 		return out
@@ -367,6 +372,9 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		}
 	}
 	for _, g := range plan.Guests {
+		if ctx.Err() != nil { // stopped: a guest cut off half-way is finished the next time
+			return out
+		}
 		if proxmox.PairedGuest(cfg, g.Name) != "" && g.Exists != nil {
 			continue
 		}
@@ -390,7 +398,16 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 			why = "can't be made: the Proxmox token may only read (give hemb@pve the PVEAdmin role on /)"
 		}
 		if why == "" {
-			if err := mk.Make(ctx, &cfg, g, paths.State(s.ConfigPath)); err != nil {
+			gctx, end := live.Begin(ctx, g.Name, "make the guest", "making "+g.Name+" on "+g.Node, live.Limits{Total: guestLimit})
+			making = gctx
+			err := mk.Make(gctx, &cfg, g, paths.State(s.ConfigPath))
+			limit := end()
+			making = ctx
+			if err != nil && ctx.Err() != nil {
+				why = "was stopped before it was finished; running setup again finishes it"
+			} else if err != nil && limit != nil {
+				why = "isn't finished: " + limit.Error()
+			} else if err != nil {
 				why = err.Error()
 			} else if err := cfg.Save(s.ConfigPath); err != nil {
 				why = err.Error()
@@ -400,12 +417,19 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 			emit(g.Name, "make the guest", verbs.Failed, g.Name+" "+why)
 		}
 	}
+	if ctx.Err() != nil {
+		return out
+	}
 	// shares: storage on every node, then the folder in each guest (unprivileged containers can't mount them)
-	manual, err := mk.Shares(ctx, &cfg)
+	sctx, end := live.Begin(ctx, "proxmox", "shares", "sharing the media folders with the guests", live.Limits{Total: guestLimit})
+	manual, err := mk.Shares(sctx, &cfg)
 	if err == nil {
 		var more []string
-		more, err = mk.Drives(ctx, &cfg)
+		more, err = mk.Drives(sctx, &cfg)
 		manual = append(manual, more...)
+	}
+	if limit := end(); err != nil && limit != nil {
+		err = limit
 	}
 	if err == nil {
 		err = cfg.Save(s.ConfigPath)

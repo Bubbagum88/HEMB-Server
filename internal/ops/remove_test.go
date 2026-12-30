@@ -45,9 +45,8 @@ func TestRemoveKeepsTheData(t *testing.T) {
 		return nil, nil
 	}
 	r.Chown = func(string, int, int) error { return nil }
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // install only as far as the folders and compose files
-	Apply(ctx, engine.Build(cfg, cat, sysinfo.Info{}), r, nil)
+	r.NoWait = true // install only as far as the folders and compose files
+	Apply(context.Background(), engine.Build(cfg, cat, sysinfo.Info{}), r, nil)
 	data := filepath.Join(cfg.DataDir, "navidrome")
 	if _, err := os.Stat(data); err != nil {
 		t.Fatalf("apply didn't make %s: %v", data, err)

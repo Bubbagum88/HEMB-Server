@@ -528,10 +528,19 @@ func cmdApply(path string, args []string) error {
 	if !*dry {
 		jr = startJournal(path, journal.Apply, nil, args)
 	}
-	var manual int
+	var manual, failed int
 	show := func(s ops.StepResult) {
 		journalStep(jr, s)
 		fmt.Printf("%-10s %s: %s\n      %s\n", s.Outcome.Status, s.Component, s.Label, s.Outcome.Detail)
+		if s.Outcome.Status == verbs.Failed {
+			failed++
+			if s.Outcome.Text != "" {
+				fmt.Printf("      → %s\n", s.Outcome.Text)
+			}
+			if s.Outcome.Log != "" {
+				fmt.Printf("      its log ends with:\n        %s\n", strings.ReplaceAll(s.Outcome.Log, "\n", "\n        "))
+			}
+		}
 		if s.Outcome.Status == verbs.Manual {
 			manual++
 			if s.Outcome.Text != "" {
@@ -542,22 +551,31 @@ func cmdApply(path string, args []string) error {
 			}
 		}
 	}
+	ctx, quiet := showLive(ctx)
 	results := ops.Apply(ctx, p, r, show)
 	if *prune {
 		results = append(results, ops.Prune(ctx, p, r, cat, show)...)
 	} else if left := ops.Leftovers(p); len(left) > 0 {
 		fmt.Printf("\n%d link(s) HEMB made aren't wanted any more (hemb check lists them); hemb apply --prune takes them down.\n", len(left))
 	}
+	quiet()
 	jr.Finish(ctx.Err() != nil)
 	if !*dry {
-		if b, err := json.MarshalIndent(results, "", "  "); err == nil {
+		if b, err := json.MarshalIndent(ops.WithoutLogs(results), "", "  "); err == nil {
 			_ = os.MkdirAll(filepath.Dir(web.LastApplyFile), 0o755)
 			_ = atomicfile.Write(web.LastApplyFile, b, 0o644)
 		}
 	}
+	if ctx.Err() != nil {
+		fmt.Println("\nStopped. What's done stays; sudo hemb resume finishes the rest.")
+		return nil
+	}
+	if failed > 0 {
+		fmt.Printf("\n%d step(s) failed (listed above, with why). Once that's sorted, run hemb apply again: what's done is left alone.\n", failed)
+	}
 	if manual > 0 {
 		fmt.Printf("\n%d step(s) need you (listed above, and on the web page under 'Needs you'). Then: hemb check\n", manual)
-	} else if !*dry {
+	} else if !*dry && failed == 0 {
 		fmt.Println("\nDone. Next: hemb check")
 	}
 	return nil

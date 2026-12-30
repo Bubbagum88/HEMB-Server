@@ -67,7 +67,9 @@ func cmdRemove(path string, args []string) error {
 		jr = startJournal(path, journal.Remove, []string{id}, nil)
 		defer func() { jr.Finish(ctx.Err() != nil) }()
 	}
-	_, err = ops.Remove(ctx, before, after, r, cat, id, func(s ops.StepResult) {
+	lctx, quiet := showLive(ctx)
+	defer quiet()
+	_, err = ops.Remove(lctx, before, after, r, cat, id, func(s ops.StepResult) {
 		journalStep(jr, s)
 		fmt.Printf("%-10s %s: %s\n      %s\n", s.Outcome.Status, s.Component, s.Label, s.Outcome.Detail)
 		if s.Outcome.Status == verbs.Manual {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -46,7 +47,8 @@ func (g *haGate) ready(ctx context.Context, p *engine.Plan, r *verbs.Runner, emi
 			Detail: "back up Home Assistant to its own disk before changing it (once a day)"}})
 		return true
 	}
-	o := backupHA(ctx, p, r)
+	o := timed(ctx, r, "home-assistant", "backup", "backing up Home Assistant before changing it", live.Limits{Total: haBackupWait + time.Minute},
+		func(ctx context.Context) verbs.Outcome { return backupHA(ctx, p, r) })
 	emit(StepResult{"home-assistant", "backup", o})
 	g.ok = o.Status == verbs.Done
 	return g.ok
