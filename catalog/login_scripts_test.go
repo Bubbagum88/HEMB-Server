@@ -72,6 +72,52 @@ func TestDelugeLoginScript(t *testing.T) {
 	}
 }
 
+// NZBGet's setup script gives a first start HEMB's folders and the categories the *arr apps ask for, adds only a
+// missing category to a config the person has set up, and changes nothing on a second run.
+func TestNZBGetSetupScript(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	dir := t.TempDir()
+	start, conf := filepath.Join(dir, "start.conf"), filepath.Join(dir, "nzbget.conf")
+	// the lines of NZBGet 26.3's own starting file that matter here
+	theirs := "MainDir=/config\nDestDir=/downloads/completed\nInterDir=/downloads/intermediate\nCategory1.Name=Movies\n" +
+		"Category1.DestDir=\nCategory2.Name=Series\nCategory3.Name=Music\nCategory4.Name=Software\n# RSS\n"
+	if err := os.WriteFile(start, []byte(theirs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(want string) string {
+		t.Helper()
+		cmd := exec.Command(py, "-I", "components/nzbget/hemb-setup.py")
+		cmd.Env = append(os.Environ(), "CONFIG_DIR="+dir, "START="+start)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		b, err := os.ReadFile(conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != want {
+			t.Errorf("nzbget.conf:\n%s\nwant:\n%s", b, want)
+		}
+		return string(out)
+	}
+	first := "MainDir=/config\nDestDir=/data/downloads/usenet/complete\nInterDir=/data/downloads/usenet/incomplete\nCategory1.Name=movies\n" +
+		"Category1.DestDir=\nCategory2.Name=Series\nCategory3.Name=music\nCategory4.Name=Software\nCategory5.Name=tv\n# RSS\n"
+	run(first)
+	if out := run(first); out != "" {
+		t.Errorf("a second run changed something: %s", out)
+	}
+	// set up by the person: their folders and spelling stay
+	mine := "DestDir=/mine\nInterDir=/mine/part\nCategory1.Name=Movies\nCategory2.Name=music\nServer1.Host=news.example\n"
+	if err := os.WriteFile(conf, []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("DestDir=/mine\nInterDir=/mine/part\nCategory1.Name=Movies\nCategory2.Name=music\nCategory3.Name=tv\nServer1.Host=news.example\n")
+}
+
 // SABnzbd's key script writes [misc] api_key (and the folders on a first start), changes only that line in an
 // existing file, and changes nothing on a second run.
 func TestSABnzbdKeyScript(t *testing.T) {
@@ -234,7 +280,7 @@ INSERT INTO Permissions VALUES (1, 0, 'U1', 1), (2, 2, 'U1', 1), (3, 0, 'U2', 0)
 // hold no such text, or a script would change with the person's answers.
 func TestLoginScriptsHoldNoTemplateNames(t *testing.T) {
 	names := regexp.MustCompile(`\{[A-Za-z0-9_.:-]+\}`)
-	files, _ := filepath.Glob("components/*/hemb-login.*")
+	files, _ := filepath.Glob("components/*/hemb-*.*")
 	if len(files) < 3 {
 		t.Fatalf("found only %v", files)
 	}

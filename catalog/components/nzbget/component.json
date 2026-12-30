@@ -24,6 +24,11 @@
   ],
   "install": [
     {
+      "verb": "template",
+      "file": "hemb-setup.py",
+      "dest": "{data_dir}/nzbget/hemb-setup.py"
+    },
+    {
       "verb": "install",
       "file": "compose.yaml"
     },
@@ -36,7 +41,7 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Open NZBGet, add your Usenet server under Settings > News-Servers, and set MainDir to /data/downloads/usenet."
+      "text": "Open NZBGet and add your Usenet provider's server under Settings > News-Servers. Its folders (/data/downloads/usenet) and the categories Sonarr, Radarr and Lidarr use are already set."
     }
   ],
   "check": {
@@ -65,13 +70,14 @@
       "NZBGet"
     ]
   },
-  "notes": "JSON-RPC at /jsonrpc with basic auth. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly.",
+  "notes": "JSON-RPC at /jsonrpc with basic auth. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. NZBGet's own default folders don't exist in its container, and it pauses everything until they do, so before it starts HEMB sets them to /data/downloads/usenet (complete and incomplete) and adds the categories tv, movies and music (a one-off run of NZBGet's own image; an existing nzbget.conf keeps everything else).",
   "options": [
     {
       "name": "nzbget_user",
       "label": "NZBGet login name",
       "type": "text",
-      "default": "nzbget"
+      "default": "nzbget",
+      "change": "recreate"
     },
     {
       "name": "nzbget_pass",
@@ -79,7 +85,47 @@
       "type": "secret",
       "env": "NZBGET_PASS",
       "help": "You log in with this. Saved only in HEMB's secrets folder.",
-      "required": true
+      "required": true,
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/nzbget",
+      "is": "state",
+      "why": "nzbget.conf (your news server and its login too), the queue and the history; the downloads themselves are in the library"
+    },
+    {
+      "path": "{data_dir}/nzbget/tmp",
+      "is": "cache",
+      "why": "temporary files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/nzbgetcom/nzbget/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Usenet queue sensors",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "nzbget",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}",
+            "username": "{provider.opt.nzbget_user}",
+            "password": "{secret:provider.nzbget_pass}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "nzbget"
+      }
+    }
+  }
 }

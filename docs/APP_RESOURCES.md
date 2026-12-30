@@ -82,7 +82,7 @@ Ports come from each app's `provides`; folders are read from its compose files (
 | Deluge | 200 MB / 600 MB | – | burst | 10 MB / downloads go to the library | none | normal | 8112 | own state, `{library_root}` | hemb-login.py |
 | Jellyseerr / Seerr | 300 MB / 500 MB | – | light | 50 MB / cache | none | normal | 5055 | own state | – |
 | Lidarr | 250 MB / 600 MB | – | light | 100 MB / database, logs, backups and artist metadata | none | normal | 8686 | own state, `{library_root}` | – |
-| NZBGet | 150 MB / 500 MB | – | burst | 20 MB / downloads and unpack temp in the library | none | normal | 6789 | own state, `{library_root}` | – |
+| NZBGet | 150 MB / 500 MB | – | burst | 20 MB / downloads and unpack temp in the library | none | normal | 6789 | own state, `{library_root}` | hemb-setup.py |
 | Ombi | 300 MB / 500 MB | – | light | 50 MB / its database | none | normal | 3579 | own state | – |
 | Prowlarr | 250 MB / 400 MB | – | light | 50 MB / search history | none | normal | 9696 | own state, `{library_root}` | – |
 | Radarr | 250 MB / 600 MB | – | light | 100 MB / database, logs and its own backups | none | normal | 7878 | own state, `{library_root}` | – |
