@@ -90,14 +90,14 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
-| Setup | 11 | 31 | 1 | 17 |
+| Setup | 11 | 30 | 1 | 18 |
 | Settings | 0 | 17 | 30 | 13 |
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 12 | 31 | 2 | 4 |
-| Update | 45 | 0 | 0 | 4 |
-| Reinstall | 0 | 0 | 45 | 4 |
+| Modify | 12 | 31 | 1 | 5 |
+| Update | 44 | 0 | 0 | 5 |
+| Reinstall | 0 | 0 | 44 | 5 |
 
 ## Every program, by tier
 
@@ -161,7 +161,7 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Bazarr (`bazarr`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 1 · 0 of 2 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 8/24 |
 | Jellyseerr / Seerr (`jellyseerr`) | automation | 1 · first run by hand | 1 · settings page | 3 · signs in (X-Api-Key) | 1 · by hand | 1 · 0 of 4 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 9/24 |
-| Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
+| Lidarr (`lidarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 22/24 |
 | Ombi (`ombi`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
 | Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 3 · 2 configure steps | 3 · ask, data known | 3 · data known | 20/24 |
 | Radarr (`radarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
@@ -220,8 +220,8 @@ Programs that most others depend on come first (connections, either side), then 
 4. [Music Assistant](#music-assistant): 13/24, 9 connections
 5. [Jellyfin](#jellyfin): 21/24, 8 connections
 6. [Plex Media Server](#plex): 12/24, 6 connections
-7. [Lidarr](#lidarr): 15/24, 6 connections
-8. [Readarr](#readarr): 9/12, 6 connections
+7. [Readarr](#readarr): 9/12, 6 connections
+8. [Lidarr](#lidarr): 22/24, 6 connections
 9. [NZBGet](#nzbget): 12/24, 5 connections
 10. [Transmission](#transmission): 12/24, 5 connections
 11. [SABnzbd](#sabnzbd): 13/24, 5 connections
@@ -931,10 +931,7 @@ Variations:
 <a id="lidarr"></a>`lidarr` · acquisition · automation · Finds, downloads and sorts music
 
 Gaps:
-- Setup: first run by hand: "Set Lidarr's sign-in on HEMB's Logins tab (or in Lidarr: Settings > General > Authentication)."
 - Removal: by hand (no remove command yet).
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
