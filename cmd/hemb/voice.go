@@ -19,10 +19,19 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/scan"
 )
 
+const voiceUsage = `usage:
+  hemb voice adopt               take over the voice assistant Home Assistant already runs
+  hemb voice phrases             the sentences HEMB can add to Home Assistant, and which are on
+  hemb voice phrases on [name]   add them at the next hemb apply (no name: hemb_media, for Jellyfin, books and meals)
+  hemb voice phrases off <name>  stop keeping them current (the file in Home Assistant stays)`
+
 // cmdVoice: hemb voice adopt takes over a voice assistant that was set up before HEMB (docs/voice-adopt.md).
 func cmdVoice(path string, args []string) error {
+	if len(args) > 0 && args[0] == "phrases" {
+		return voicePhrases(os.Stdout, path, args[1:])
+	}
 	if len(args) == 0 || args[0] != "adopt" {
-		return errors.New("usage: hemb voice adopt   (take over the voice assistant Home Assistant already runs)")
+		return errors.New(voiceUsage)
 	}
 	cfg, err := config.Load(path)
 	if errors.Is(err, os.ErrNotExist) {

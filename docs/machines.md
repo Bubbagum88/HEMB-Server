@@ -107,6 +107,10 @@ the machine doesn't answer or its agent refuses, nothing changes on either side:
 there (crash loops, memory kills, exit codes, failing health checks), judged as on this machine, with the fix saying
 which machine to run it on. A machine whose agent answers is never reported as off, even when all its apps fail.
 
+Home Assistant's voice phrases (`hemb voice phrases`) reach a Home Assistant on a paired machine the same way: its
+agent reads and writes `packages/<name>.yaml` in the config folder of the Home Assistant it installed, and no other
+file. It says whether `configuration.yaml` loads that folder without sending the file, which can hold passwords.
+
 ### When the connection drops during an install
 
 An install or removal on another machine belongs to that machine's agent, not to the connection. If the Wi-Fi drops,
