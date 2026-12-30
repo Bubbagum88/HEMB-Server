@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"github.com/Bubbagum88/hemb-server/internal/engine"
-	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/help"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 )
@@ -114,11 +113,11 @@ func (s *Server) handleHelpOption(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Vars[o.Name] = v
 	}
+	cfg = cfg.For(s.who(r))
 	if err := cfg.Save(s.ConfigPath); err != nil {
 		http.Error(w, "couldn't save: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	events.Add("done", c.Name+": "+o.Label+" set to "+v+" from the Help tab")
 	release() // the apply takes the lock itself
-	writeJSON(w, s.startApply(apps))
+	writeJSON(w, s.startApply(s.who(r), apps))
 }

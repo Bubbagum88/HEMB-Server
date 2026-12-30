@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 )
@@ -80,6 +82,7 @@ func (s *Server) handleNodePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
+	cfg = cfg.For(s.who(r))
 	cfg = s.withNodeAgents(cfg)
 	c, err := s.pmClient(cfg, req.Proxmox)
 	if err != nil {
@@ -247,6 +250,8 @@ func (s *Server) handleSelfSize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	events.Record(s.who(r), events.Event{Kind: events.Setting, Level: "done", Text: fmt.Sprintf("changed the memory of HEMB's own container (%s on %s)", me.Name, me.Node),
+		Changes: []events.Change{{What: "memory", Old: fmt.Sprintf("%d MB", me.MemMB), New: fmt.Sprintf("%d MB", req.MB)}}})
 	me.MemMB = req.MB
 	writeJSON(w, me)
 }

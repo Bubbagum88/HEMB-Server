@@ -13,7 +13,6 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
-	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
@@ -39,9 +38,6 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 		out = append(out, sr)
 		if progress != nil {
 			progress(sr)
-		}
-		if !r.DryRun {
-			events.Add(string(sr.Outcome.Status), sr.Component+": "+sr.Label+": "+sr.Outcome.Detail)
 		}
 	}
 	sharesOK := applyShares(ctx, p.Cfg, r, emit)  // this machine's NAS folders first: apps mustn't start on empty ones

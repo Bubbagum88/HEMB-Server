@@ -13,6 +13,8 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
+
+	"github.com/Bubbagum88/hemb-server/internal/events"
 )
 
 // TestJobIsJournaled: the web page's job is on the disk while it runs and marked done at the end, so a cut
@@ -23,7 +25,7 @@ func TestJobIsJournaled(t *testing.T) {
 	defer func() { canInstall = func() (bool, string) { return false, "tests never install" } }()
 	release := make(chan struct{})
 	stepped := make(chan struct{})
-	s.startJob([]string{"jellyfin"}, "apply", func(_ context.Context, progress func(ops.StepResult)) []ops.StepResult {
+	s.startJob(events.Me, []string{"jellyfin"}, "apply", func(_ context.Context, progress func(ops.StepResult)) []ops.StepResult {
 		progress(ops.StepResult{Component: "jellyfin", Label: "install step 1 (install)", Outcome: verbs.Outcome{Status: verbs.Done}})
 		close(stepped)
 		<-release
@@ -59,7 +61,7 @@ func TestInterruptedJobIsOffered(t *testing.T) {
 	if w := do(h, "POST", "/api/apply/resume", "127.0.0.1:1", jsonHdr, "{}"); w.Code != http.StatusConflict {
 		t.Fatalf("nothing to resume: %d", w.Code)
 	}
-	j, err := journal.Start(s.statePath(), journal.Apply, nil, []string{"--prune"}, "terminal")
+	j, err := journal.Start(s.statePath(), journal.Apply, nil, []string{"--prune"}, "terminal", events.Me)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +110,7 @@ func TestStopAndRetry(t *testing.T) {
 		t.Fatalf("retry with no job: %d", w.Code)
 	}
 	running := make(chan struct{})
-	s.startJob([]string{"jellyfin"}, "apply", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
+	s.startJob(events.Me, []string{"jellyfin"}, "apply", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
 		ctx, end := live.Begin(ctx, "jellyfin", "install step 1 (install)", "downloading and starting it", live.Limits{Quiet: time.Hour})
 		defer func() { _ = end() }()
 		live.Say(ctx, "downloading: 1 of 3 parts done")

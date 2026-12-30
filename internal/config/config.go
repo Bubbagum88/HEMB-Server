@@ -44,6 +44,7 @@ type Config struct {
 	Proxmox *Proxmox `json:"proxmox,omitempty"`
 
 	path string // the file it was loaded from (relative paths in it are relative to its folder)
+	who  any    // who changes it (diff.go)
 }
 
 type HomeAssistant struct {
@@ -139,7 +140,19 @@ func (c Config) Save(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return atomicfile.Write(path, append(b, '\n'), 0o600)
+	old, err := Load(path)
+	if err := atomicfile.Write(path, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	if Changed != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			old = Config{} // the first setup: everything in it is new
+		}
+		if d := Diff(old, c); len(d) > 0 {
+			Changed(c, d, "")
+		}
+	}
+	return nil
 }
 
 func (c Config) Validate() error {
@@ -234,5 +247,12 @@ func (c Config) SetSecret(component, option, value string) error {
 	}
 	// atomic: a power cut right after a database password is made must not leave an empty file, or the
 	// next apply would make a different one than the database was set up with
-	return atomicfile.Write(p, []byte(value+"\n"), 0o600)
+	old, had := c.Secret(component, option)
+	if err := atomicfile.Write(p, []byte(value+"\n"), 0o600); err != nil {
+		return err
+	}
+	if Changed != nil && (!had || old != value) {
+		Changed(c, nil, component+": "+strings.ReplaceAll(option, "_", " "))
+	}
+	return nil
 }

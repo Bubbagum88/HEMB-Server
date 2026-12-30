@@ -279,7 +279,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.dropDraft()
-	events.Add("done", "an earlier setup was brought back from "+c.Path)
+	events.Record(s.who(r), events.Event{Kind: events.Setting, Level: "done", Text: "an earlier setup was brought back from " + c.Path})
 	w.WriteHeader(http.StatusNoContent)
 }
 

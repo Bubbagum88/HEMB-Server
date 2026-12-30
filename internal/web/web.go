@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/events"
+	"github.com/Bubbagum88/hemb-server/internal/journal"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/scan"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
@@ -104,21 +106,30 @@ func (s *Server) check(ctx context.Context) {
 	prev := s.report
 	s.report, s.plan = &rep, p
 	s.mu.Unlock()
-	// log routes that changed state since the last check
-	was := map[string]bool{}
+	// log routes that changed state since the last check; the first check after a start says it once for all
+	was, working := map[string]bool{}, 0
 	if prev != nil {
 		for _, r := range prev.Routes {
 			was[r.Name] = r.OK
 		}
 	}
 	for _, r := range rep.Routes {
+		if r.OK {
+			working++
+		}
 		if ok, seen := was[r.Name]; !seen || ok != r.OK {
+			if r.OK && prev == nil {
+				continue
+			}
 			if r.OK {
 				events.Add("ok", "working: "+r.Name)
 			} else {
 				events.Add("broken", r.Name+": "+r.BrokenAt)
 			}
 		}
+	}
+	if prev == nil && len(rep.Routes) > 0 {
+		events.Add("info", fmt.Sprintf("HEMB started: %d of %d connections work", working, len(rep.Routes)))
 	}
 }
 
@@ -220,6 +231,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apply/retry", post(s.handleRetry))
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
+	mux.HandleFunc("GET /api/history", s.handleHistory)
+	mux.HandleFunc("GET /api/history/export", s.handleHistoryExport)
 	mux.HandleFunc("/api/help", s.handleHelp)
 	mux.HandleFunc("/api/hemb/update", s.handleHEMBUpdate) // GET: can HEMB update itself here, and how the update goes; POST: start it
 	mux.HandleFunc("/api/logins", s.handleLogins)
@@ -267,7 +280,7 @@ func (s *Server) Handler() http.Handler {
 			}
 		}
 		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep,
-			"events": events.Recent(40), "catalog": cat, "last_apply": apply, "setup": setup,
+			"events": events.Recent(40), "history_problem": events.Problem(), "catalog": cat, "last_apply": apply, "setup": setup,
 			"live": readLive(&s.cpu, s.media.storage(cfg)), "apply": s.applyView()})
 	})
 	// /api/mesh hands this home's config to another HEMB (reinstall or a second machine). The config
@@ -307,6 +320,7 @@ func (s *Server) safeCheck(ctx context.Context) {
 
 // Run serves the page and re-checks every route every interval.
 func (s *Server) Run(ctx context.Context, listen string, every time.Duration) error {
+	journal.NoteCut(s.statePath()) // a job the power cut or a crash ended couldn't write that itself
 	go func() {
 		s.safeCheck(ctx)
 		t := time.NewTicker(every)

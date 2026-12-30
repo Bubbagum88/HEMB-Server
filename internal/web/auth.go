@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/homenet"
 )
 
@@ -113,11 +114,13 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		// the link from `hemb serve` / `hemb link`: trade the key for a cookie, then drop it from the URL
 		if k := r.URL.Query().Get("key"); k != "" && r.Method == http.MethodGet {
 			if s.Key == "" || subtle.ConstantTimeCompare([]byte(k), []byte(s.Key)) != 1 {
+				events.Record(events.Who{By: "someone", From: clientAddr(r)}, events.Event{Kind: events.Access, Level: "failed", Text: "a sign-in with a wrong access key"})
 				s.signIn(w, "That key didn't match. Run hemb link on the server for a fresh link.")
 				return
 			}
 			http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.Key, Path: "/", HttpOnly: true,
 				SameSite: http.SameSiteStrictMode, MaxAge: 400 * 24 * 3600, Secure: r.TLS != nil})
+			events.Record(events.Who{By: "someone with the access key (web page)", From: clientAddr(r)}, events.Event{Kind: events.Access, Level: "done", Text: "signed in with the access key"})
 			q := r.URL.Query()
 			q.Del("key")
 			u := *r.URL

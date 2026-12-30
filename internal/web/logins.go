@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -46,6 +47,7 @@ func (s *Server) handleLoginReveal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	events.Record(s.who(r), events.Event{Kind: events.Access, Level: "info", Text: "looked at the saved password of " + req.ID})
 	writeJSON(w, map[string]string{"user": user, "password": pw})
 }
 
@@ -79,6 +81,7 @@ func (s *Server) handleLoginChange(w http.ResponseWriter, r *http.Request) {
 			step(sr)
 			return []ops.StepResult{sr}
 		}
+		p.Cfg = p.Cfg.For(events.From(ctx))
 		changed, out := ops.ChangeLogins(ctx, p, s.Runner, ch, step)
 		if len(changed) == 0 {
 			return out
@@ -89,5 +92,5 @@ func (s *Server) handleLoginChange(w http.ResponseWriter, r *http.Request) {
 		}
 		return out
 	}
-	writeJSON(w, s.startJob(ch.IDs, "apply", run))
+	writeJSON(w, s.startJob(s.who(r), ch.IDs, "apply", run))
 }

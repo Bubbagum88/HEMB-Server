@@ -12,7 +12,6 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
-	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -219,9 +218,6 @@ func InstallOne(ctx context.Context, p *engine.Plan, r *verbs.Runner, id string,
 	emit := func(sr StepResult) {
 		if progress != nil {
 			progress(sr)
-		}
-		if !r.DryRun {
-			events.Add(string(sr.Outcome.Status), sr.Component+": "+sr.Label+": "+sr.Outcome.Detail)
 		}
 	}
 	if !applyShares(ctx, p.Cfg, r, emit) {

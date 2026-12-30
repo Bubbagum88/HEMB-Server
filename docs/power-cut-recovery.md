@@ -109,5 +109,5 @@ RestartSec=10
 WantedBy=multi-user.target
 ```
 
-HEMB's activity log, `state/events.jsonl`, is rotated at 1 MB, keeping three older files, so it never fills a
+What HEMB's checks saw, `state/events.jsonl`, is rotated at 1 MB, keeping three older files, so it never fills a
 small card.

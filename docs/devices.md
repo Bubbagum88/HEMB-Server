@@ -48,12 +48,18 @@ MA providers from HEMB is not done yet (their settings need checking against a r
 ```
 hemb devices                      the list: what HA found, and what's already a player
 hemb devices --listen             also ask the listed networks (or: hemb devices --listen 192.168.1.0/24)
-hemb devices add 2                press Configure on card 2
+hemb devices add 2                press Configure on card 2 and share the new player with the voice assistant
 hemb devices add all              every card that needs nobody at the device
 hemb devices ignore 3             HA stops offering it
 ```
 
-The dashboard's **Devices** tab shows the same list with an *Add to Home Assistant* button per card.
+The dashboard's **Devices** tab shows the same list with an *Add to Home Assistant* button per card. The Overview
+shows what's waiting by itself under **Found on your network** (read from HA when the page opens and every five
+minutes); *Not now* hides a device there, in that browser only.
+
+**Adding also shares.** After Configure, HEMB waits up to 15 seconds for the device's media player and shares it with
+Assist, so voice can use it. Only players that are new are shared: one that was there before keeps the choice made on
+HA's *Voice assistants > Expose* page. A TV finished in HA itself (a PIN) follows HA's own setting for new entities.
 
 Tested end to end against Home Assistant 2026.11.2 in Docker (host networking) with a fake Cast speaker (mDNS) and
 a fake DLNA TV (SSDP and a UPnP description): HA made both cards, `hemb devices add all` added them as the
@@ -63,5 +69,5 @@ is finished, the Cast integration adds discovered devices by itself without a ca
 ## Still open
 
 - Not tried on the real home network yet (the home test is on hold).
-- Enabling Music Assistant player providers, and exposing new players to Assist (the voice thread's `ha-expose`).
+- Enabling Music Assistant player providers.
 - The setup wizard doesn't show the list yet; it lives on the dashboard.

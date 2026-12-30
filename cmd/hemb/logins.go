@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
@@ -165,6 +166,7 @@ func loginsSet(path string, args []string, tell bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	show := func(s ops.StepResult) {
+		events.Log(ctx, events.Step, string(s.Outcome.Status), s.Component+": "+s.Label+": "+s.Outcome.Detail)
 		fmt.Printf("%-10s %s: %s\n      %s\n", s.Outcome.Status, s.Component, s.Label, s.Outcome.Detail)
 		if s.Outcome.Text != "" {
 			fmt.Printf("      → %s\n", s.Outcome.Text)

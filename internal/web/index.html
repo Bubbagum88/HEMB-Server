@@ -107,6 +107,7 @@
   <div id="failBanner" class="banner warnbanner" hidden></div>
   <div id="updateBanner" class="banner" hidden></div>
   <div id="resumeBanner" class="banner warnbanner" hidden></div>
+  <div id="historyBanner" class="banner warnbanner" hidden></div>
   <div id="warnings" hidden></div>
 
   <nav aria-label="Dashboard sections">
@@ -116,7 +117,7 @@
     <button type="button" data-tab="devices">Devices</button>
     <button type="button" data-tab="needs">Needs you <span id="needsCount"></span></button>
     <button type="button" data-tab="logins">Logins</button>
-    <button type="button" data-tab="activity">Activity</button>
+    <button type="button" data-tab="activity">History</button>
     <button type="button" data-tab="help">Help</button>
   </nav>
 
@@ -124,6 +125,7 @@
     <div class="stats" id="stats"></div>
     <div class="two">
       <section>
+        <div class="card" id="foundBox" hidden><h2>Found on your network</h2><div class="applist" id="foundList"></div></div>
         <div class="card" id="needsBox" hidden><h2>Needs you</h2><div id="needsShort"></div></div>
         <div class="card"><h2>Apps</h2><div class="applist" id="appList"><div class="empty">Checking…</div></div></div>
         <div class="card" id="recoveryBox" hidden><h2>Recovers after a power cut</h2><div id="recovery"></div></div>
@@ -138,7 +140,7 @@
   <section id="add" class="card" hidden><h2>Add apps</h2><p class="soft" style="margin-top:-6px">From the HEMB catalog. Apps this machine can't run well are marked. Install adds the app and starts it right away.</p><div class="grid" id="addList"></div></section>
   <section id="routes" class="card" hidden><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
   <section id="devices" class="card" hidden><h2>Speakers, TVs and Cast devices</h2>
-    <p class="soft" style="margin-top:-6px">Home Assistant finds these by itself. Add one and it becomes a player in Home Assistant, ready for Music Assistant and voice.</p>
+    <p class="soft" style="margin-top:-6px">Home Assistant finds these by itself. Add one and it becomes a player in Home Assistant, shared with the voice assistant.</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button type="button" id="devListen">Look on my networks too</button><span class="soft" id="devNets"></span></div>
     <div id="devNote" hidden></div>
     <div class="applist" id="devList"><div class="empty">Loading…</div></div>
@@ -177,7 +179,18 @@
       <div id="lgMsg" style="font-size:14px;margin-top:8px"></div>
     </section>
   </div>
-  <section id="activity" class="card" hidden><h2>Activity</h2><div id="eventList"></div></section>
+  <section id="activity" class="card" hidden><h2>History</h2>
+    <p class="soft" style="margin-top:-6px">Every change HEMB made or was asked to make: who asked, what it was before and after, and how it went. Changes made in a terminal are here too. Passwords and keys are never written here, only that one changed.</p>
+    <div class="optform" style="margin-bottom:10px">
+      <input id="histQ" class="search" type="search" placeholder="Search: an app, a person, a setting" aria-label="Search the history" autocomplete="off" style="flex:1 1 260px;width:auto">
+      <select id="histKind" aria-label="What to show" style="min-height:44px"><option value="changes">Changes</option><option value="problems">Problems</option><option value="access">Sign-ins and logins</option><option value="checks">What the checks saw</option><option value="">Everything</option></select>
+      <a class="btn" id="histCSV" href="api/history/export">Save for a spreadsheet</a>
+      <a class="btn" id="histJSON" href="api/history/export?format=json">Save as JSON</a>
+    </div>
+    <div id="histJob" class="banner" style="margin-bottom:10px" hidden></div>
+    <div id="eventList"><div class="empty">Loading…</div></div>
+    <button type="button" id="histMore" style="margin-top:12px" hidden>Show older</button>
+  </section>
   <div id="help" class="two" hidden>
     <section class="card"><h2>How do I…</h2>
       <p class="soft" style="margin-top:-6px">Where to change things, for the apps in your home. Search in your own words, like "change the voice".</p>
@@ -205,6 +218,7 @@ function showTab(id) {
   TABS.forEach((t) => $(t).hidden = t !== id);
   if (id === "logins") { loadAccount(); loadLogins(false); }
   if (id === "help") loadHelp();
+  if (id === "activity") loadHistory(false);
   if (id === "devices") loadDevices(false);
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
@@ -315,8 +329,11 @@ function render(st) {
     kv("Battery", live.battery) + kv("Model", m.CPUModel) + kv("System", m.OS);
   $("recent").innerHTML = (st.events || []).length ? st.events.slice(0, 5).map((e) => '<div class="ev"><span class="sdot ' + levelDot(e.level) + '" aria-hidden="true"></span><div><div title="' + esc(e.text) + '">' + esc(e.text) +
     '</div><div class="muted" style="font-size:12px">' + esc(when(e.time)) + "</div></div></div>").join("") : '<div class="empty">Nothing yet.</div>';
-  $("eventList").innerHTML = (st.events || []).length ? st.events.map((e) => '<div class="ev"><span class="sdot ' + levelDot(e.level) + '" aria-hidden="true"></span><div><div>' + esc(e.text) +
-    '</div><div class="muted" style="font-size:12px">' + esc(when(e.time)) + "</div></div></div>").join("") : '<div class="empty">Nothing yet.</div>';
+  const newest = (st.events || []).length ? st.events[0].time : "";
+  if (newest !== histSeen && !$("activity").hidden && !histOlder) loadHistory(false); // something new, and the list is at its top
+  histSeen = newest;
+  $("historyBanner").hidden = !st.history_problem;
+  $("historyBanner").textContent = st.history_problem ? "HEMB can't write its history (" + st.history_problem + "). New entries wait in memory and are lost if HEMB restarts before this is fixed." : "";
 
   const inHome = {};
   (rep ? rep.nodes : []).forEach((n) => inHome[n.id] = n);
@@ -488,6 +505,32 @@ document.addEventListener("click", async (ev) => {
     catch (e) { el.textContent = "Install"; el.disabled = false; alertBox(e.message); }
   }
 });
+// History tab: what was changed, by whom and how it went (internal/events), read from the server's disk
+let histList = [], histSeen = "", histJobID = "", histOlder = false, histTimer = null, histAsk = 0;
+const histParams = () => { const p = new URLSearchParams({ q: $("histQ").value.trim(), kind: histJobID ? "" : $("histKind").value }); if (histJobID) p.set("job", histJobID); return p; };
+async function loadHistory(older) {
+  const p = histParams(), ask = ++histAsk;
+  $("histCSV").href = "api/history/export?" + p;
+  $("histJSON").href = "api/history/export?format=json&" + p;
+  $("histJob").hidden = !histJobID;
+  $("histJob").innerHTML = histJobID ? "<span>One job, step by step: <code>" + esc(histJobID) + '</code></span><button type="button" data-job="">Show everything again</button>' : "";
+  if (older && histList.length) p.set("before", histList[histList.length - 1].time);
+  let r;
+  try { r = await api("api/history?" + p); } catch (e) { if (ask === histAsk) $("eventList").innerHTML = '<div class="empty">Couldn\'t load the history: ' + esc(e.message) + "</div>"; return; }
+  if (ask !== histAsk) return; // a newer search was asked meanwhile
+  histOlder = older;
+  histList = older ? histList.concat(r.events) : r.events;
+  $("histMore").hidden = !r.more;
+  $("eventList").innerHTML = histList.length ? histList.map((e) => '<div class="ev"><span class="sdot ' + levelDot(e.level) + '" aria-hidden="true"></span><div style="min-width:0;overflow-wrap:anywhere"><div>' + esc(e.text) + "</div>" +
+    (e.changes || []).map((c) => '<div class="soft" style="font-size:13px"><strong>' + esc(c.what) + "</strong>: " + (c.old ? esc(c.old) : '<span class="muted">not set</span>') + " → " + (c.new ? esc(c.new) : '<span class="muted">not set</span>') + "</div>").join("") +
+    '<div class="muted" style="font-size:12px">' + esc(when(e.time)) + (e.by ? " · " + esc(e.by) : "") + (e.from ? " · from " + esc(e.from) : "") +
+    (e.job && !histJobID ? ' · <button type="button" data-job="' + esc(e.job) + '" style="min-height:0;padding:0;border:0;background:none;color:var(--accent);font-size:12px">See the whole job</button>' : "") + "</div></div></div>").join("") : '<div class="empty">Nothing recorded that matches.</div>';
+}
+$("histQ").addEventListener("input", () => { clearTimeout(histTimer); histTimer = setTimeout(() => loadHistory(false), 250); });
+$("histKind").addEventListener("change", () => { histJobID = ""; loadHistory(false); });
+$("histMore").addEventListener("click", () => loadHistory(true));
+document.addEventListener("click", (ev) => { const b = ev.target.closest("button[data-job]"); if (b) { histJobID = b.dataset.job; loadHistory(false); } });
+
 // Devices tab: Home Assistant's discovered players, plus HEMB's own listening when asked (see internal/discover)
 const devState = { waiting: ["y", "Found by Home Assistant, not added yet"], added: ["g", "A player in Home Assistant"],
   unseen: ["r", "Home Assistant can't see it: is it on another network, or HA without host networking?"], "music-assistant": ["n", "Music Assistant plays it directly (Home Assistant has no integration for it)"] };
@@ -508,6 +551,7 @@ function renderDevices(g) {
   $("devNote").hidden = !notes.length;
   $("devNote").innerHTML = notes.map((n) => '<div class="warnbox" style="margin-bottom:8px">' + esc(n) + "</div>").join("");
   const list = rep.devices || [];
+  renderFound(list);
   $("devList").innerHTML = list.length ? list.map((d) => {
     const st = devState[d.state] || ["n", d.state];
     const bits = [d.integration, d.host, d.model].filter(Boolean).join(" · ");
@@ -517,16 +561,41 @@ function renderDevices(g) {
       '</div><div class="d">' + esc(st[1]) + (extra ? " · " + esc(extra) : "") + "</div></div>" + btn + "</div>";
   }).join("") : '<div class="empty">Nothing waiting. Home Assistant adds new speakers and TVs here as it finds them.</div>';
 }
+// Overview: devices Home Assistant found and nobody has added, so they're seen without opening the Devices tab.
+// "Not now" hides one on this browser only; the Devices tab keeps listing it.
+let foundHidden = new Set();
+try { foundHidden = new Set(JSON.parse(localStorage.getItem("hemb-found-hidden") || "[]")); } catch (e) { /* no storage: show them */ }
+const foundKey = (d) => d.domain + "/" + d.name;
+let foundDevices = [];
+function renderFound(list) {
+  foundDevices = list.filter((d) => d.state === "waiting" && !foundHidden.has(foundKey(d)));
+  $("foundBox").hidden = !foundDevices.length;
+  $("foundList").innerHTML = foundDevices.slice(0, 4).map((d) => '<div class="appr"><span class="sdot y" aria-hidden="true"></span><div class="t"><div class="n">' + esc(d.name) +
+    '</div><div class="d">' + esc([d.name !== d.integration && d.integration, d.adds_all && "adds every one of these it finds, now and later", d.pairing].filter(Boolean).join(" · ")) + '</div></div><button type="button" class="small" data-dev-add="' + esc(d.flow_id) +
+    '" data-dev-domain="' + esc(d.domain) + '">Add</button><button type="button" class="small" data-found-hide="' + esc(foundKey(d)) + '" aria-label="Not now: ' + esc(d.name) + '">Not now</button></div>').join("") +
+    (foundDevices.length > 4 ? '<button type="button" data-tab-go="devices">See all ' + foundDevices.length + "</button>" : "");
+}
+async function checkFound() {
+  try { renderFound((await api("api/devices")).report.devices || []); } catch (e) { /* Home Assistant is away: the Apps list says so */ }
+}
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("button[data-found-hide]");
+  if (!el) return;
+  foundHidden.add(el.dataset.foundHide);
+  try { localStorage.setItem("hemb-found-hidden", JSON.stringify([...foundHidden])); } catch (e) { /* hidden until the page reloads */ }
+  renderFound(foundDevices);
+});
 $("devListen").addEventListener("click", () => loadDevices(true));
 document.addEventListener("click", async (ev) => {
   const el = ev.target.closest("button[data-dev-add]");
   if (!el || el.disabled) return;
+  const label = el.textContent;
   el.disabled = true; el.textContent = "Adding…";
   try {
     const r = await api("api/devices/add", { flow_id: el.dataset.devAdd, domain: el.dataset.devDomain });
-    if (!r.ok) alertBox(r.detail + ". Finish it in Home Assistant: Settings > Devices & services.");
+    alertBox(r.ok ? r.detail + "." : r.detail + ". Finish it in Home Assistant: Settings > Devices & services.");
     loadDevices(false);
-  } catch (e) { alertBox(e.message); el.disabled = false; el.textContent = "Add to Home Assistant"; }
+  } catch (e) { alertBox(e.message); el.disabled = false; el.textContent = label; }
 });
 // Help tab: the catalog's help topics, answered by the apps in this home (see internal/help)
 let helpTimer = null, helpOpen = new Set();
@@ -658,6 +727,8 @@ function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () =
 load();
 pollUpdate(); // the Update HEMB button, and an update already running
 setInterval(load, 30000);
+checkFound();
+setInterval(checkFound, 5 * 60000);
 </script>
 </body>
 </html>

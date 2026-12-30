@@ -62,14 +62,14 @@ func update(path string, args []string, out io.Writer) error {
 	fmt.Fprintln(out, "Updating HEMB "+version)
 	res, err := selfupdate.Update(ctx, o, say)
 	if err != nil {
-		events.Add("failed", "HEMB update: "+err.Error())
+		events.Record(events.Me, events.Event{Kind: events.Job, Level: "failed", Text: "updating HEMB failed: " + err.Error()})
 		return err
 	}
 	if o.Src != "" {
 		_ = selfupdate.Remember(state, o.Src)
 	}
 	if res.Changed {
-		events.Add("done", "HEMB updated from "+res.Old+" to "+res.New)
+		events.Record(events.Me, events.Event{Kind: events.Job, Level: "done", Text: "HEMB updated from " + res.Old + " to " + res.New})
 		fmt.Fprintln(out, "HEMB is now "+res.New+". Your settings and apps were not touched.")
 	}
 	if res.Note != "" {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
-	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -134,9 +133,6 @@ func ChangeLogins(ctx context.Context, p *engine.Plan, r *verbs.Runner, ch Login
 		results = append(results, sr)
 		if emit != nil {
 			emit(sr)
-		}
-		if !r.DryRun {
-			events.Add(string(st), id+": "+label+": "+detail)
 		}
 	}
 	if !ch.Generate && ch.Password == "" {

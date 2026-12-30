@@ -26,6 +26,7 @@ hemb devices       speakers, TVs and Cast devices Home Assistant found, added as
                    --listen also asks the networks you listed by mDNS and SSDP (docs/devices.md)
 hemb plan          the routes between them (who talks to whom, in which protocol)
 hemb howto <words> where to change things in your apps, for this home:  hemb howto change the voice
+hemb history [words]   what was changed, by whom and how it went  [--job ID] [--csv] [--json]
 sudo hemb apply    install what's marked for this machine, wire every route; each app's folders are made
                    first, owned by the media user
 sudo hemb service install  run the web page at boot after Docker, and again if it stops (remove, status)
@@ -118,6 +119,8 @@ The page can change the machine, so it is locked down:
   and every link that uses the login. A lost password or a locked account is reset there too (Jellyfin,
   Audiobookshelf), and each app's own way back in is in [docs/login-recovery.md](docs/login-recovery.md).
   `hemb logins` does the same in a terminal. See [docs/logins.md](docs/logins.md).
+- **History**: every change, who made it, what it was before and after, and how it went; searchable, and saved as a
+  spreadsheet or JSON ([docs/history.md](docs/history.md)). `hemb history` shows the same in a terminal.
 - Writes must come from the page itself (same origin, JSON only), so another website can't trigger them.
 - `/api/mesh` stays open to the home network without the key: another HEMB asks it during a reinstall, and it holds
   no secrets.

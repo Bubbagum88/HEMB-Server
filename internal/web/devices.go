@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/discover"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 )
 
@@ -44,7 +45,8 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"report": rep, "networks": listed, "ha_url": cfg.HA.URL})
 }
 
-// handleDeviceAdd presses Configure on one of Home Assistant's discovered cards.
+// handleDeviceAdd presses Configure on one of Home Assistant's discovered cards and shares the new player with
+// the voice assistant.
 func (s *Server) handleDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		FlowID string `json:"flow_id"`
@@ -70,7 +72,7 @@ func (s *Server) handleDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	msg, err := c.FinishDiscovered(ctx, req.FlowID, req.Domain)
+	msg, err := c.AddPlayer(ctx, req.FlowID, req.Domain)
 	var np ha.ErrNeedsPerson
 	switch {
 	case errors.As(err, &np):
@@ -78,6 +80,7 @@ func (s *Server) handleDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	default:
+		events.Record(s.who(r), events.Event{Kind: events.Setting, Level: "done", Text: "added a player to Home Assistant (" + req.Domain + "): " + msg})
 		writeJSON(w, map[string]any{"ok": true, "detail": msg})
 	}
 }
