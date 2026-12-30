@@ -96,8 +96,8 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
 | Modify | 11 | 29 | 4 | 5 |
-| Update | 41 | 0 | 0 | 8 |
-| Reinstall | 0 | 0 | 41 | 8 |
+| Update | 40 | 0 | 0 | 9 |
+| Reinstall | 0 | 0 | 40 | 9 |
 
 ## Every program, by tier
 
@@ -171,7 +171,7 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 | NZBGet (`nzbget`) | downloads | 2 · starting config; first run by hand | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 18/24 |
 | qBittorrent (`qbittorrent`) | downloads | 3 · ready to use | 2 · 6 options | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 19/24 |
 | SABnzbd (`sabnzbd`) | downloads | 2 · starting config; first run by hand | 2 · 1 option | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 2 · how changes land | 3 · ask, data known | 3 · data known | 18/24 |
-| Transmission (`transmission`) | downloads | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 12/24 |
+| Transmission (`transmission`) | downloads | 3 · ready to use | 1 · settings page | 2 · recognized by scan | 1 · by hand; leaves config file, 1 HA entry | 3 · 5 of 5 auto | 0 · nothing to change | 3 · ask, data known | 3 · data known | 16/24 |
 
 ### Utility
 
@@ -222,7 +222,7 @@ Programs that most others depend on come first (connections, either side), then 
 6. [Plex Media Server](#plex): 12/24, 6 connections
 7. [Readarr](#readarr): 9/12, 6 connections
 8. [Lidarr](#lidarr): 22/24, 6 connections
-9. [Transmission](#transmission): 12/24, 5 connections
+9. [Transmission](#transmission): 16/24, 5 connections
 10. [NZBGet](#nzbget): 18/24, 5 connections
 11. [SABnzbd](#sabnzbd): 18/24, 5 connections
 12. [qBittorrent](#qbittorrent): 19/24, 5 connections
@@ -1086,9 +1086,6 @@ Gaps:
 - Settings: no install options or help topics yet.
 - API: no login in the manifest, so HEMB can't call its API.
 - Removal: by hand; leaves config file, 1 HA entry (no remove command yet).
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
-- Module: integrations: its Home Assistant link (download-client/transmission) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.
