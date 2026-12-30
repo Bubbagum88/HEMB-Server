@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -51,6 +52,11 @@ type wizProxmox struct {
 	// DriveShareSet says one is saved.
 	DriveSharePass string `json:"drive_share_pass,omitempty"`
 	DriveShareSet  bool   `json:"drive_share_set"`
+	// Backup is Proxmox's nightly backup of the guests (the Backups step). BackupPass is the Proxmox Backup
+	// Server's password, only on the way in; BackupPassSet says one is saved.
+	Backup        *config.ProxmoxBackup `json:"backup,omitempty"`
+	BackupPass    string                `json:"backup_pass,omitempty"`
+	BackupPassSet bool                  `json:"backup_pass_set"`
 }
 
 // mediaShare is the share the Storage step edits.
@@ -69,7 +75,8 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		return nil
 	}
 	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
-		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives}
+		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives, Backup: p.Backup}
+	_, w.BackupPassSet = cfg.Secret(config.BackupServerSecret, "password")
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
 	}
@@ -84,7 +91,7 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 // toConfig is what Install saves.
 func (w *wizProxmox) toConfig() *config.Proxmox {
 	return &config.Proxmox{URL: w.URL, TokenID: w.TokenID, Fingerprint: w.Fingerprint, InGuests: w.Use,
-		Nodes: w.Nodes, Grouping: w.Grouping, Packing: w.Packing, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives}
+		Nodes: w.Nodes, Grouping: w.Grouping, Packing: w.Packing, Guests: w.Guests, Shares: w.Shares, Drives: w.Drives, Backup: w.Backup}
 }
 
 // haosGuest is the VM's name when HEMB makes Home Assistant OS.
@@ -142,11 +149,15 @@ func (s *Server) pmClient(cfg config.Config, w *wizProxmox) (*proxmox.Client, er
 // is sent.
 func (s *Server) handleProxmoxCheck(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		URL string `json:"url"`
+		URL          string `json:"url"`
+		BackupServer string `json:"backup_server"` // a Proxmox Backup Server instead: its address
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
+	}
+	if a := strings.TrimSpace(req.BackupServer); a != "" {
+		req.URL = "https://" + net.JoinHostPort(a, proxmox.BackupServerPort)
 	}
 	u, err := proxmox.NormalizeURL(req.URL)
 	if err != nil {
@@ -253,6 +264,9 @@ func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	fj := factsJSON(f, proxmox.Apply(f, req.Nodes), req.Nodes)
 	fj["self"] = s.selfGuest(f)
+	if t, err := proxmox.BackupTargets(ctx, c); err == nil {
+		fj["backup_targets"] = t
+	}
 	writeJSON(w, fj)
 }
 
@@ -490,6 +504,20 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 	}
 	if err != nil {
 		emit("proxmox", "shares", verbs.Failed, err.Error())
+	}
+	// the guests' nightly backup, made by Proxmox: after the guests and shares, which it covers and may use
+	if cfg.Proxmox.Backup != nil {
+		bctx, end := live.Begin(ctx, "proxmox", "guest backups", "setting up the guests' nightly backup", live.Limits{Total: 10 * time.Minute})
+		manual, err := mk.Backups(bctx, cfg)
+		if limit := end(); err != nil && limit != nil {
+			err = limit
+		}
+		for _, m := range manual {
+			emit("proxmox", "guest backups", verbs.Manual, strings.TrimPrefix(m, "guest backups: "))
+		}
+		if err != nil {
+			emit("proxmox", "guest backups", verbs.Failed, err.Error())
+		}
 	}
 	// install: apps in paired guests through their agents. An app still on this machine has no guest yet (it
 	// couldn't be made, or the person skipped it): it waits, so nothing lands on this machine by mistake.

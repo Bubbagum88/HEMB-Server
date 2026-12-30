@@ -44,7 +44,8 @@ func changeOf(cmd string, args []string) string {
 			return "hemb share " + sub + " in a terminal"
 		}
 	case "proxmox":
-		if slices.Contains([]string{"connect", "node", "set", "apply", "grouping", "undo"}, sub) {
+		if slices.Contains([]string{"connect", "node", "set", "apply", "grouping", "packing", "undo"}, sub) ||
+			sub == "backup" && !slices.Contains(args, "now") { // Proxmox makes those, for hours: HEMB can go on meanwhile
 			return "hemb proxmox " + sub + " in a terminal"
 		}
 	case "logins":

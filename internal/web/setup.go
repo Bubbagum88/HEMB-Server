@@ -691,7 +691,20 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		if pm.Use && pm.Fingerprint == "" {
 			return cfg, errors.New("connect to Proxmox on the Where step, or choose this machine")
 		}
+		had := cfg.Proxmox
 		cfg.Proxmox = pm.toConfig()
+		if b := cfg.Proxmox.Backup; b != nil {
+			if had != nil && had.Backup != nil && had.Backup.Storage == b.Storage {
+				b.Since = had.Backup.Since
+			} else {
+				b.Since = time.Now().UTC().Truncate(time.Second)
+			}
+			if b.Server != nil && pm.BackupPass != "" {
+				if err := cfg.SetSecret(config.BackupServerSecret, "password", pm.BackupPass); err != nil {
+					return cfg, err
+				}
+			}
+		}
 		cfg = s.withNodeAgents(cfg) // the node agents paired on the Storage step
 		if pm.Secret != "" {
 			if err := cfg.SetProxmoxSecret(pm.Secret); err != nil {

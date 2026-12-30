@@ -409,6 +409,60 @@ get a step for the person instead.
 Samba runs on the node, not in a guest: the drive is plugged into the node, and a guest would need the drive passed in
 and the same node anyway. It is the one program HEMB installs on a node besides its agent, and only when asked.
 
+## Backups of the guests
+
+Proxmox backs up whole guests itself (`vzdump`); HEMB sets that up and looks whether new backups keep coming. In the
+wizard it is on the Backups step ("Have Proxmox back them up every night"); in a terminal:
+
+```bash
+hemb proxmox backup                                   # which storage takes backups; later: how the backups stand
+hemb proxmox backup storage=nas-backup                # every night at 03:30, keeping 3 daily, 2 weekly, 1 monthly
+hemb proxmox backup schedule="sat 02:00" keep=1,4,2   # change something
+hemb proxmox backup now hemb-home                     # one guest (or all of them) at once
+hemb proxmox backup off                               # take the job away; the backups stay
+```
+
+It is kept in `hemb.json` under `proxmox.backup`. HEMB makes one backup job in Proxmox, `hemb-guests` (Datacenter >
+Backup), and never touches another. What it sets: the storage, the time, how many to keep, and which guests. The mode
+(snapshot, so guests keep running), compression and notifications can be changed in Proxmox and stay that way, and a
+job turned off there stays off (HEMB says so).
+
+- **Which guests:** the ones HEMB made. They are put in the Proxmox pool `hemb` and the job backs up the pool, so a
+  guest made later is covered without changing the job. A guest in a pool of your own is left there and reported.
+  `all=yes` backs up every guest on the cluster instead, HEMB's own container included.
+- **Where to:** any storage with "Backup" under Content: a NAS share (also one HEMB added, if it isn't read-only), a
+  folder, a Proxmox Backup Server. HEMB warns about storage on the node itself: it is lost with the node's disk.
+- **What isn't in them:** folders and drives passed into a container (the media library). The apps' settings and
+  databases, on the guest's own disk, are.
+- **Rights:** Proxmox lets only its administrator (`Sys.Modify` on `/`) change backup jobs, and the PVEAdmin role
+  lacks that. HEMB tries with its token, then through its agent on a node (`POST /v1/pve/backup-job`, which can
+  change only the job `hemb-guests`), and otherwise shows the `pvesh` command to run once in a node's Shell. The
+  token needs nothing extra for the pool, the storage and `backup now`.
+
+`hemb check` and the dashboard say when a guest's newest backup is more than a day overdue, with what the last run
+ended with. The list is read at most once an hour, so a sleeping NAS isn't woken every minute.
+
+### A Proxmox Backup Server
+
+```bash
+hemb proxmox backup server 192.168.1.60 --datastore main --user hemb@pbs
+```
+
+HEMB shows the server's certificate to compare (Dashboard > Show Fingerprint there), asks for the password (kept in
+`secrets/proxmox-backup-server.password`, 0600, and given to Proxmox), and adds it as the storage `hemb-pbs`
+(`--storage` for another name). The user, or an API token like `hemb@pbs!proxmox`, needs the **DatastorePowerUser**
+role on the datastore: with DatastoreBackup alone, Proxmox can't remove old backups. It stores only what changed, so
+HEMB keeps more there: 7 daily, 4 weekly, 6 monthly.
+
+### Putting a guest back
+
+In Proxmox: the guest > Backup > pick one > Restore (or the storage > Backups when the guest is gone; give it its old
+ID). It comes back with its address and HEMB's agent, so HEMB finds it as before. A folder or drive passed into the
+container may need passing in again: `hemb proxmox apply` checks that.
+
+To confirm on a real cluster: the whole flow with a PVEAdmin token (the rights above were read from Proxmox's
+source), the `pvesh` command, and a backup to a real Proxmox Backup Server.
+
 ## What stays the same
 
 - HEMB is never in the data path: it calls the Proxmox API to create and check guests, then apps talk to each other.
@@ -429,7 +483,8 @@ and the same node anyway. It is the one program HEMB installs on a node besides 
    (done) Drives on a node, HEMB's agent on the nodes, right-sizing HEMB's own container, sharing a node's drive
    on the network (Samba on the node).
 7. (done) Home Assistant OS in a VM.
-8. Later: backups through vzdump/PBS, passthrough (USB, then GPU) from the device lists, migration with re-planned
+8. (done) Backups of the guests through vzdump, to any storage or a Proxmox Backup Server.
+9. Later: passthrough (USB, then GPU) from the device lists, migration with re-planned
    settings.
 
 ## Trying it on a real cluster

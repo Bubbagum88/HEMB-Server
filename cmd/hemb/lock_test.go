@@ -30,6 +30,8 @@ func TestChangeOf(t *testing.T) {
 		{"proxmox", []string{"plan"}, false},
 		{"proxmox", []string{"facts"}, false},
 		{"proxmox", []string{"apply"}, true},
+		{"proxmox", []string{"backup", "storage=nas"}, true},
+		{"proxmox", []string{"backup", "now"}, false},
 		{"proxmox", []string{"node", "pve1", "role=media"}, true},
 		{"machine", nil, false},
 		{"machine", []string{"list"}, false},

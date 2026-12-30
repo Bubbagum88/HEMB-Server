@@ -307,3 +307,66 @@ func TestWizardMakesHomeAssistantOS(t *testing.T) {
 		t.Errorf("a second one: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// The Backups step's nightly backup of the guests: saved without the backup server's password in hemb.json, and set
+// up after the guests on Install.
+func TestWizardGuestBackups(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	var writes []string
+	url, fp := fakeProxmoxWith(t, map[string]string{
+		"/cluster/resources": `[{"type":"node","node":"pve1","status":"online"},{"type":"storage","node":"pve1","storage":"nas","content":"backup","plugintype":"cifs","shared":1,"maxdisk":107374182400,"disk":0}]`,
+		"/storage/nas":       `{"type":"cifs","content":"backup"}`, "/pools": `[]`, "/cluster/backup": `[]`}, &writes)
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return do(h, "POST", path, "127.0.0.1:1", jsonHdr, body)
+	}
+	pm := func(extra string) string {
+		return `{"use":true,"url":"` + url + `","token_id":"` + pmToken + `","fingerprint":"` + fp + `","secret":"` + pmSecret + `"` + extra + `}`
+	}
+	w := post("/api/setup/proxmox/connect", pm(""))
+	if tg, ok := decode(t, w)["backup_targets"].([]any); !ok || len(tg) != 1 || tg[0].(map[string]any)["free_gb"] != float64(100) {
+		t.Fatalf("connect: %d %s", w.Code, w.Body.String())
+	}
+	save := func(backup string) *httptest.ResponseRecorder {
+		return post("/api/setup/save", `{"situation":"fresh","platform":"proxmox","apps":[],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":`+pm(backup)+`}`)
+	}
+	server := `,"backup_pass":"pbs-pw-1","backup":{"storage":"hemb-pbs","schedule":"03:30","keep_daily":7,"server":{"address":"192.0.2.60","datastore":"main","username":"hemb@pbs","fingerprint":"` + fp + `"}}`
+	if w := save(strings.Replace(server, "hemb@pbs", "hemb", 1)); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "hemb@pbs") {
+		t.Errorf("a wrong user: %d %s", w.Code, w.Body.String())
+	}
+	if w := save(server); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	raw, _ := os.ReadFile(s.ConfigPath)
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil || strings.Contains(string(raw), "pbs-pw-1") || cfg.Proxmox.Backup.Since.IsZero() {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	if p, _ := cfg.Secret(config.BackupServerSecret, "password"); p != "pbs-pw-1" {
+		t.Errorf("password not kept: %q", p)
+	}
+	w = do(h, "GET", "/api/setup", "127.0.0.1:1", nil, "")
+	if a := decode(t, w)["answers"].(map[string]any)["proxmox"].(map[string]any); a["backup_pass_set"] != true || strings.Contains(w.Body.String(), "pbs-pw-1") {
+		t.Errorf("answers given back: %v", a)
+	}
+
+	if w := save(`,"backup":{"storage":"nas","schedule":"02:15","keep_daily":3}`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	t.Cleanup(func(old func(*proxmox.Client, func(string, string)) (proxmox.Maker, error)) func() {
+		return func() { newMaker = old }
+	}(newMaker))
+	newMaker = func(c *proxmox.Client, log func(guest, msg string)) (proxmox.Maker, error) {
+		return proxmox.Maker{Client: c, Log: log}, nil
+	}
+	writes = nil
+	out := s.runCluster(context.Background(), func(ops.StepResult) {})
+	for _, sr := range out {
+		if sr.Outcome.Status == verbs.Failed {
+			t.Errorf("%+v", sr)
+		}
+	}
+	if got := strings.Join(writes, "\n"); !strings.Contains(got, "POST /pools ") || !strings.Contains(got, "POST /cluster/backup ") || !strings.Contains(got, "schedule=02%3A15") {
+		t.Errorf("writes:\n%s", got)
+	}
+}

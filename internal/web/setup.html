@@ -258,6 +258,7 @@ function stepBlocked() {
   }
   if (step === AT.Backups && S.backups.enabled && S.backups.target === "share" && /^(\/\/|\\\\)/.test(S.backups.location.trim()) && !S.backups.login_set && !((S.backups.user || "").trim() && S.backups.pass)) return "Write the user name and password of the shared folder";
   if (step === AT.Backups && S.backups.enabled && !S.backups.location.trim()) return S.backups.target === "sftp" ? "Write the address of the other server, or untick Back up this server" : S.backups.target === "usb" ? "Write the drive's folder (or press Find drives), or untick Back up this server" : "Write the shared folder, or untick Back up this server";
+  if (step === AT.Backups && pmBackupBlocked()) return pmBackupBlocked();
   if (step === AT.Passwords && missingSecrets().length) return "Choose " + missingSecrets().join(" and ") + " (Make one is fine)";
   if (step === AT.Review) { // a step answered before a reload (passwords are typed again) or skipped over from Review
     for (const i of [AT.Welcome, AT.Storage, AT.Backups, AT["Smart home"], AT.Voice, AT.Passwords]) {
@@ -315,6 +316,7 @@ function draftOf() {
     lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
     drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
     cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests"]), { id: S.proxmox.token_id }),
+    guest_backup: pick(S.pmBk, ["on", "to", "storage", "server_storage", "days", "time", "keep", "all", "address", "datastore", "namespace", "user", "fingerprint"]),
     show_more: S.showMore, media_lib: S.mediaLib, media_share: pick(S.mShare, ["source", "read_only", "options", "user"]),
   };
 }
@@ -333,6 +335,7 @@ function restoreDraft(d) {
   keep(S.ha, d.ha); if (d.voice) S.voice = keep(S.voice, d.voice);
   if (d.lib) S.pmLib = d.lib;
   keep(S.pmShare, d.share); keep(S.pmDrive, d.drive);
+  keep(S.pmBk, d.guest_backup);
   if (d.cluster) { const { id, ...rest } = d.cluster; keep(S.proxmox, rest); if (id) S.proxmox.token_id = id; }
   S.showMore = !!d.show_more; S.platformGuessed = false;
   if (d.media_lib) S.mediaLib = d.media_lib;
@@ -771,14 +774,75 @@ function vBackups() {
   const test = S.test && S.test.target === b.target ? (S.test.ok ? note("ok", "Connected · " + esc(S.test.detail)) : S.test.busy ? '<div class="muted">Testing…</div>' : note("bad", "Couldn't reach it: " + esc(S.test.detail))) : "";
   return '<div class="step"><div><h1>Backups</h1><p class="lead">Every night a copy of what changed goes somewhere else, encrypted. HEMB installs Backrest for this and sets it up to back up to the place you pick here.</p></div>' +
     '<label class="check"><input type="checkbox" data-toggle="backups"' + (b.enabled ? " checked" : "") + ">Back up this server</label>" +
-    (!b.enabled ? note("warn", "Without backups, a failed drive loses everything on it.") :
+    (!b.enabled ? (S.proxmox.use && S.pmBk.on ? "" : note("warn", "Without backups, a failed drive loses everything on it.")) :
     '<div class="cards">' + TARGETS.map((t) => '<button type="button" class="card small" data-target="' + t.id + '" aria-pressed="' + (b.target === t.id) + '"><span class="n">' + t.name + '</span><span class="w">' + t.what + "</span></button>").join("") + "</div>" +
     where + test +
     '<div class="box"><div class="label">What to include</div><div class="chips">' +
     INCLUDES.map(([k, n]) => '<label class="chip' + (b.include.includes(k) ? " on" : "") + '"><input type="checkbox" data-include="' + k + '"' + (b.include.includes(k) ? " checked" : "") + ">" + n + "</label>").join("") +
     '</div><div class="muted">App settings, recipes and calendars are always included. Movies and TV are large and usually re-rippable.</div></div>' +
     '<div class="sched"><div><span class="k">Time:</span> 3:30 AM nightly</div><div><span class="k">Keep:</span> 7 daily, 4 weekly, 6 monthly</div><div><span class="k">Check:</span> weekly</div></div>' +
-    '<div class="muted">The schedule above is what the Backrest step suggests; you confirm it there.</div>') + "</div>";
+    '<div class="muted">The schedule above is what the Backrest step suggests; you confirm it there.</div>') + (S.proxmox.use ? pmBackupBox() : "") + "</div>";
+}
+
+// Proxmox's own nightly backup of the whole guests (cluster mode): HEMB sets up the job, Proxmox makes the backups.
+const PM_KEEPS = ["3,2,1", "7,4,6", "1,0,0"];
+function pmBackupTargets() { // storage that takes backups, and the library's share, which Install adds
+  const list = ((S.pmFacts || {}).backup_targets || []).slice(), lib = (S.proxmox.shares || []).find((x) => x.media);
+  const id = (lib && lib.storage) || "hemb-media";
+  if (S.pmLib === "share" && S.pmShare.source.trim() && !S.pmShare.read_only && !list.some((t) => t.id === id)) list.push({ id, shared: true, lib: true });
+  const b = S.pmBk;
+  if (b.storage && b.to !== "server" && !list.some((t) => t.id === b.storage)) list.push({ id: b.storage, shared: true });
+  return list.filter((t) => t.id !== b.server_storage);
+}
+function pmKeepText(k) {
+  const n = k.split(",").map(Number);
+  return [["daily", n[0]], ["weekly", n[1]], ["monthly", n[2]]].filter(([, c]) => c).map(([w, c]) => c + " " + w).join(", ");
+}
+function pmBackupBox() {
+  const b = S.pmBk, targets = pmBackupTargets(), t = targets.find((x) => x.id === b.storage), ck = b.check;
+  let out = '<div class="box"><div class="label">The containers and virtual machines themselves</div>' +
+    '<label class="check"><input type="checkbox" data-toggle="pmbk"' + (b.on ? " checked" : "") + ">Have Proxmox back them up every night</label>" +
+    '<div class="muted">With these you can put a broken one back as it was, in a few clicks in Proxmox. Media folders and drives passed into them aren\'t in these backups.</div>';
+  if (!b.on) return out + "</div>";
+  out += '<div class="fields"><label class="f">Where they go<select data-pmbk="to">' + pmOpt("", b.to === "server" ? "server" : b.storage, "Pick one") +
+    targets.map((x) => pmOpt(x.id, b.to === "server" ? "server" : b.storage, x.id + (x.lib ? " (your library's shared folder)" : x.free_gb ? " (" + x.free_gb + " GB free" + (x.shared ? "" : ", on the node itself") + ")" : ""))).join("") +
+    pmOpt("server", b.to === "server" ? "server" : b.storage, "A Proxmox Backup Server") + "</select></label>" +
+    '<label class="f">Time<input type="time" data-field="pmBk.time" value="' + esc(b.time) + '"></label>' +
+    '<label class="f">Keep<select data-pmbk="keep">' + [...new Set(PM_KEEPS.concat(b.keep))].map((k) => pmOpt(k, b.keep, pmKeepText(k))).join("") + "</select></label></div>";
+  if (b.to !== "server" && t && !t.shared) out += note("warn", "This storage is on the node itself: if its disk breaks, the backups are lost with it. A NAS share or a Proxmox Backup Server is safer.");
+  if (b.to === "server") {
+    out += '<div class="fields"><label class="f">Its address<input type="text" data-field="pmBk.address" value="' + esc(b.address) + '" spellcheck="false" placeholder="192.168.1.60"></label>' +
+      '<div style="align-self:end"><button type="button" class="btn" data-action="pmbk-check">' + (ck && ck.busy ? "Checking…" : "Check its certificate") + "</button></div></div>" +
+      (ck && ck.error ? note("bad", esc(ck.error)) : "") +
+      (ck && ck.fingerprint && ck.fingerprint !== b.fingerprint ? note("info", "It shows this certificate. Compare it with Dashboard, Show Fingerprint on the backup server's page:<br><code style=overflow-wrap:anywhere>" + esc(ck.shown) + '</code><br><button type="button" class="btn" data-action="pmbk-trust">It\'s the same</button>') : "") +
+      (b.fingerprint ? note("ok", "Certificate confirmed") : "") +
+      '<div class="fields"><label class="f">Datastore<input type="text" data-field="pmBk.datastore" value="' + esc(b.datastore) + '" spellcheck="false" placeholder="main"></label>' +
+      '<label class="f">User or API token<input type="text" data-field="pmBk.user" value="' + esc(b.user) + '" spellcheck="false" autocomplete="off" placeholder="hemb@pbs"><span class="h">It needs the DatastorePowerUser role on the datastore, so old backups can be removed.</span></label>' +
+      '<label class="f">Password or token secret<input type="password" data-field="pmBk.pass" value="' + esc(b.pass) + '" autocomplete="new-password" placeholder="' + (S.proxmox.backup_pass_set ? "Saved: leave empty to keep it" : "") + '"></label></div>';
+  }
+  return out + '<label class="check"><input type="checkbox" data-toggle="pmbk-all"' + (b.all ? " checked" : "") + ">Also the guests HEMB didn't make</label></div>";
+}
+function pmBackupBody() {
+  const b = S.pmBk;
+  if (!b.on) return undefined;
+  const [d, w, m] = b.keep.split(",").map(Number), server = b.to === "server";
+  return { storage: server ? b.server_storage || "hemb-pbs" : b.storage, schedule: (b.days ? b.days + " " : "") + b.time, keep_daily: d, keep_weekly: w, keep_monthly: m, all: b.all || undefined,
+    server: server ? { address: b.address.trim(), datastore: b.datastore.trim(), namespace: b.namespace || undefined, username: b.user.trim(), fingerprint: b.fingerprint } : undefined };
+}
+function pmBackupBlocked() {
+  const b = S.pmBk;
+  if (!S.proxmox.use || !b.on) return "";
+  if (!/^\d\d:\d\d$/.test(b.time)) return "Pick a time for the guests' backup";
+  if (b.to !== "server") return b.storage ? "" : "Pick where the guests' backups go, or untick them";
+  if (!/^[A-Za-z0-9][A-Za-z0-9.:-]*$/.test(b.address.trim())) return "Write the backup server's address, like 192.168.1.60";
+  if (!b.fingerprint) return "Check the backup server's certificate";
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(b.datastore.trim())) return "Write the name of the datastore on the backup server";
+  if (!/^[^\s:/@!]+@[A-Za-z][A-Za-z0-9._-]+(![A-Za-z][A-Za-z0-9._-]+)?$/.test(b.user.trim())) return "Write the backup server's user, like hemb@pbs";
+  return b.pass || S.proxmox.backup_pass_set ? "" : "Write the backup server's password";
+}
+function pmBackupSummary() {
+  const b = S.pmBk;
+  return !b.on ? "" : "Proxmox backs up " + (b.all ? "every guest" : "the guests") + " to " + (b.to === "server" ? "the backup server " + b.address.trim() : b.storage) + " · " + (b.days ? b.days + " " : "") + b.time;
 }
 
 const HA_MODES = [
@@ -1045,7 +1109,7 @@ function vWhere() {
     '<div style="align-self:end"><button type="button" class="btn" data-action="pm-check">' + (ck && ck.busy ? "Checking…" : "Check its certificate") + "</button></div></div>";
   if (ck && ck.error) out += note("bad", esc(ck.error));
   if (ck && ck.shown && ck.fingerprint !== pm.fingerprint) {
-    out += note("info", "The host shows this certificate:<br><code>" + esc(ck.shown) + "</code><br>Compare it with the one in Proxmox's web page under the node, System, Certificates (pve-ssl.pem, SHA-256 fingerprint). HEMB sends the token only to the host that shows this one.") +
+    out += note("info", "The host shows this certificate:<br><code style=overflow-wrap:anywhere>" + esc(ck.shown) + "</code><br>Compare it with the one in Proxmox's web page under the node, System, Certificates (pve-ssl.pem, SHA-256 fingerprint). HEMB sends the token only to the host that shows this one.") +
       '<div><button type="button" class="btn primary" data-action="pm-trust">It matches</button></div>';
   }
   if (pm.fingerprint) {
@@ -1105,7 +1169,7 @@ function pmBody() { // the Proxmox answers as the server reads them
   const shares = (pm.shares || []).filter((x) => !x.media).concat(S.pmLib === "share" && m.on ? [Object.assign({}, old, {
     source: m.source.trim(), at: old.at || "/mnt/media", media: true, read_only: m.read_only, smb_version: m.smb_version || undefined })] : []);
   return { use: pm.use, url: pm.url.trim(), token_id: pm.token_id.trim(), fingerprint: pm.fingerprint, secret: pm.secret, nodes: pm.nodes, grouping: pm.grouping, packing: pm.packing, guests: pm.guests,
-    shares, drives, share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
+    shares, drives, backup: pmBackupBody(), backup_pass: S.pmBk.on && S.pmBk.to === "server" ? S.pmBk.pass : "", share_user: m.on ? m.user.trim() : "", share_pass: m.on ? m.pass : "",
     drive_share_pass: S.pmLib === "drive" && (dr.share_on || pmExistingShare(dr)) ? dr.share_pass || "" : "" };
 }
 
@@ -1179,7 +1243,7 @@ function sections() {
     "Already running": j(S.connect.map((c) => [c.id, c.stack || "", c.host || "", c.url || ""]).sort()),
     Apps: j([...S.apps].sort()),
     Storage: j([S.data_dir.trim(), S.platform === "nas" && [String(S.stack_dir), String(S.puid), String(S.pgid)], S.media_dir.trim(), S.mediaLib === "share" && [S.mShare.source.trim(), S.mShare.read_only, S.mShare.options, !!S.mShare.pass], pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
-    Backups: j([b.enabled, b.enabled && b.target, b.enabled && b.location.trim(), b.enabled && [...b.include].sort()]),
+    Backups: j([b.enabled, b.enabled && b.target, b.enabled && b.location.trim(), b.enabled && [...b.include].sort(), pm && [pm.backup, !!pm.backup_pass]]),
     "Smart home": j([S.ha.enabled, haMode(), S.ha.enabled && S.ha.url.trim(), !!S.ha.token.trim()]),
     Voice: j(voiceBody()),
     Passwords: j([b.enabled && !info.backup_password_set && S.pwSaved, Object.keys(S.secrets).filter((k) => S.secrets[k]).sort()]),
@@ -1212,7 +1276,7 @@ function reviewRows() {
     ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers " + (pmDriveShared(S.pmDrive) && pmOtherNodes(S.pmDrive).length ? "on every node (on " + pmOtherNodes(S.pmDrive).join(" and ") + " through the share)" : "there") +
       (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
       (S.mediaLib === "share" ? "Media on the shared folder " + S.mShare.source.trim() + (S.mShare.read_only ? " (read-only)" : "") + ", mounted at /mnt/media; settings in " + S.data_dir : S.media_dir + " (media) and " + S.data_dir + " (settings)") + (!S.proxmox.use && S.platform === "nas" ? ", owned by " + S.puid + ":" + S.pgid : ""), AT.Storage],
-    ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
+    ["Backups", (b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : S.proxmox.use && S.pmBk.on ? "App data: off" : "Off") + (S.proxmox.use && S.pmBk.on ? "; " + pmBackupSummary() : ""), AT.Backups],
     ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : haMake() ? "HEMB makes Home Assistant OS in a virtual machine" : S.ha.later ? "Home Assistant later: link it on this step once it runs" : "No Home Assistant", AT["Smart home"]],
     ["Voice", voiceSummary(), AT.Voice],
     ["Passwords", (b.enabled ? (info.backup_password_set ? "Backup password already saved" : S.pwSaved ? "Backup password saved" : "Backup password NOT saved yet") : "No backup password") +
@@ -1526,6 +1590,13 @@ document.addEventListener("click", async (ev) => {
       return render();
     }
     case "pm-trust": S.proxmox.url = S.pmCheck.url; S.proxmox.fingerprint = S.pmCheck.fingerprint; S.pmFacts = null; S.pmPlan = null; return render();
+    case "pmbk-check": {
+      const b = S.pmBk; b.check = { busy: true }; render();
+      try { b.check = await api("api/setup/proxmox/check", { backup_server: b.address.trim() }); }
+      catch (e) { b.check = { error: e.message }; }
+      return render();
+    }
+    case "pmbk-trust": S.pmBk.fingerprint = S.pmBk.check.fingerprint; S.pmBk.check = null; return render();
     case "pm-connect": return pmConnect();
     case "pm-drives": return pmLookDrives();
     case "pm-node-key": {
@@ -1596,6 +1667,15 @@ document.addEventListener("change", (ev) => {
   }
   if (d.vprofile) { S.voice.profile = ev.target.value === (S.voiceRec || {}).suggested ? "" : ev.target.value; refreshVoice(); return; }
   if (d.toggle === "backups") { S.backups.enabled = ev.target.checked; return render(); }
+  if (d.toggle === "pmbk") { S.pmBk.on = ev.target.checked; return render(); }
+  if (d.toggle === "pmbk-all") { S.pmBk.all = ev.target.checked; return render(); }
+  if (d.pmbk === "keep") { S.pmBk.keep = ev.target.value; return render(); }
+  if (d.pmbk === "to") {
+    const v = ev.target.value, b = S.pmBk, was = b.to;
+    b.to = v === "server" ? "server" : "storage"; if (v !== "server") b.storage = v;
+    if (was !== b.to && PM_KEEPS.includes(b.keep)) b.keep = b.to === "server" ? "7,4,6" : "3,2,1"; // a backup server stores only what changed
+    return render();
+  }
   if (d.toggle === "ha") { S.ha.enabled = ev.target.checked; return render(); }
   if (d.toggle === "pmdrive-ro") { S.pmDrive.read_only = ev.target.checked; return render(); }
   if (d.toggle === "pmdrive-ok") { S.pmDrive.confirm = ev.target.checked; return render(); }
@@ -1626,6 +1706,7 @@ document.addEventListener("input", (ev) => {
     if (d.field === "voice.language") refreshVoice();
     if (d.field.startsWith("ha.")) { S.haTest = null; if (d.field === "ha.url") S.haFind = null; }
     if (d.field === "proxmox.url" && S.pmCheck) S.pmCheck = null;
+    if (d.field === "pmBk.address" && (S.pmBk.fingerprint || S.pmBk.check)) { S.pmBk.fingerprint = ""; S.pmBk.check = null; render(); }
     if (d.field === "pmShare.source") S.pmShareTest = null;
     if (d.field === "mShare.source") { S.mShareTest = null; if (mShareSMB() !== !!S.mShareWasSMB) { S.mShareWasSMB = mShareSMB(); render(); } }
     // only the footer depends on typing; re-render it without losing the caret
@@ -1673,6 +1754,9 @@ document.addEventListener("input", (ev) => {
     share_on: !!md.share, share: md.share || "", share_user: md.share_user || "", share_pass: "" } : {};
   S.pmLib = md ? "drive" : ms ? "share" : "none";
   S.pmShare = { on: !!ms, source: ms ? ms.source : "", user: "", pass: "", smb_version: ms ? ms.smb_version || "" : "", read_only: ms ? !!ms.read_only : false };
+  const bk = S.proxmox.backup, bs = (bk && bk.server) || {}, at = bk ? bk.schedule.split(" ") : ["03:30"];
+  S.pmBk = { on: !!bk, to: bk && bk.server ? "server" : "storage", storage: bk && !bk.server ? bk.storage : "", server_storage: bk && bk.server ? bk.storage : "", days: at.length > 1 ? at[0] : "", time: at[at.length - 1],
+    keep: bk ? [bk.keep_daily || 0, bk.keep_weekly || 0, bk.keep_monthly || 0].join(",") : "3,2,1", all: !!(bk && bk.all), address: bs.address || "", datastore: bs.datastore || "", namespace: bs.namespace || "", user: bs.username || "", pass: "", fingerprint: bs.fingerprint || "", check: null };
   S.platform = a.platform || ""; S.platform_detail = a.platform_detail || "";
   S.docker = info.docker;
   const msh = a.media_share; // the library on a shared folder this machine mounts
