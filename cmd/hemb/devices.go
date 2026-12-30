@@ -23,7 +23,8 @@ const devicesUsage = `usage:
   hemb devices                      speakers, TVs and Cast devices Home Assistant found, and which are players yet
   hemb devices --listen [network]   also ask the networks you listed (or the one named) yourself, by mDNS and SSDP
   hemb devices add <number|all>     press Configure on Home Assistant's card for a device (all: every one that
-                                    needs no pairing on the device)
+                                    needs no pairing on the device), and share the new player
+                                    with the voice assistant
   hemb devices ignore <number>      tell Home Assistant to stop offering a device`
 
 // cmdDevices: the Devices list (docs/devices.md).
@@ -207,7 +208,7 @@ func devicesAct(w io.Writer, verb, which string, cat *catalog.Catalog, c *ha.Cli
 		if d.Pairing != "" {
 			fmt.Fprintf(w, "%s: %s\n", d.Name, d.Pairing)
 		}
-		msg, err := c.FinishDiscovered(ctx, d.FlowID, d.Domain)
+		msg, err := c.AddPlayer(ctx, d.FlowID, d.Domain)
 		var np ha.ErrNeedsPerson
 		switch {
 		case errors.As(err, &np):
