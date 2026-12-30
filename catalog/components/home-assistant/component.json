@@ -468,27 +468,6 @@
       }
     },
     {
-      "kind": "download-client",
-      "protocol": "sabnzbd",
-      "optional": true,
-      "why": "Usenet queue sensors and pause/resume",
-      "link": [
-        {
-          "verb": "ha-integration",
-          "domain": "sabnzbd",
-          "data": {
-            "url": "http://{provider.host}:{provider.port}",
-            "api_key": "{secret:provider.api_key}"
-          }
-        }
-      ],
-      "verify": {
-        "verb": "test",
-        "probe": "ha-entry",
-        "domain": "sabnzbd"
-      }
-    },
-    {
       "kind": "stats",
       "protocol": "http",
       "optional": true,
