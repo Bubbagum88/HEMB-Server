@@ -34,6 +34,8 @@ func (s *Server) handleHelpOption(w http.ResponseWriter, r *http.Request) {
 		App   string `json:"app"`
 		Name  string `json:"name"`
 		Value string `json:"value"`
+		// Was is the value the page showed: another one now means someone else changed it meanwhile.
+		Was *string `json:"was"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -100,6 +102,10 @@ func (s *Server) handleHelpOption(w http.ResponseWriter, r *http.Request) {
 	current := in.Vars[o.Name]
 	if current == "" {
 		current = def
+	}
+	if req.Was != nil && *req.Was != current {
+		http.Error(w, o.Label+" was changed to "+current+" since this page showed it"+lastChange()+". Nothing was saved: look at it again first", http.StatusConflict)
+		return
 	}
 	if err := ops.FixedChange(cfg, c, o.Name, current, v); err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)

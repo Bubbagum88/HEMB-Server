@@ -88,7 +88,7 @@ func TestSilentAgentIsNoticed(t *testing.T) {
 
 	gone := newServer(t)
 	c = pairedClient(t, gone)
-	c.silent = 400 * time.Millisecond
+	c.silent, c.reconnect = 400*time.Millisecond, 500*time.Millisecond
 	gone.beat = time.Hour // one sign at the start, then nothing: like a machine whose power went
 	release := make(chan struct{})
 	defer close(release)
