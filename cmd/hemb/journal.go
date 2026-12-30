@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/journal"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
@@ -19,10 +20,9 @@ func startJournal(path, kind string, apps, args []string) *journal.Journal {
 			fmt.Printf("Finishing %s: %s. Steps already done are left alone.\n\n", job.Describe(), why)
 		}
 	}
-	j, err := journal.Start(state, kind, apps, args, "terminal")
+	j, err := journal.Start(state, kind, apps, args, "terminal", events.Me)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hemb: couldn't record this job (%v); going on\n", err)
-		return nil
 	}
 	return j
 }
@@ -41,7 +41,7 @@ func cmdResume(path string, args []string) error {
 		return nil
 	}
 	if len(args) > 0 && (args[0] == "--dismiss" || args[0] == "-dismiss") {
-		if err := journal.Dismiss(state); err != nil {
+		if err := journal.Dismiss(state, events.Me); err != nil {
 			return err
 		}
 		fmt.Printf("Left as it is: %s.\n", job.Describe())

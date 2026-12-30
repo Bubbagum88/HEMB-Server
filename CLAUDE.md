@@ -56,7 +56,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 
 | Path | What |
 |---|---|
-| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `resume`, `migrate`, `serve`, `update`, `link`, `password`, `login`, `logins`, `catalog`, `howto`, `stacks`, `voice`, `devices`, `machine`, `proxmox`, `version` (dispatch in `main.go`) |
+| `cmd/hemb/` | commands: `setup` (alias `init`), `add`, `options`, `scan`, `plan`, `check`, `apply`, `remove`, `resume`, `migrate`, `serve`, `update`, `link`, `password`, `login`, `logins`, `catalog`, `howto`, `history`, `stacks`, `voice`, `devices`, `machine`, `proxmox`, `version` (dispatch in `main.go`) |
 | `cmd/catalog-check/` | weekly check that every catalog image and homepage still exists (catalog refresh workflow) |
 | `catalog/components/<id>/` | one program each: `component.json` plus compose files and overlays. Most changes belong here |
 | `catalog/connections/<id>.json` | connection templates: one per type of connection, copied into every need they match ([docs/APP_STANDARD.md](docs/APP_STANDARD.md)) |
@@ -76,7 +76,7 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/faulttest` | power-cut tests: runs a scenario in a child process, ends it at every file write and outside command (`os.Exit`, no cleanup), runs it again and compares with an uninterrupted run; also fails each command once. Fakes: Docker with its state on disk. Cases in `internal/ops/fault_test.go` |
 | `internal/realtest` | tests with real apps in Docker, driven through the `hemb` program ([docs/real-app-tests.md](docs/real-app-tests.md)) |
 | `internal/proxmox` | Proxmox VE API client (token, pinned certificate), node facts and placement rules ([docs/proxmox.md](docs/proxmox.md)) |
-| `internal/help`, `internal/events`, `internal/sysinfo` | the per-home "how do I" guide; HEMB's event log; what this machine is (CPU, RAM, graphics, disks, Docker) |
+| `internal/help`, `internal/events`, `internal/sysinfo` | the per-home "how do I" guide; HEMB's history and event log ([docs/history.md](docs/history.md)); what this machine is (CPU, RAM, graphics, disks, Docker) |
 | `voice/` | the Echo speech bridge (Python, its own installer); `home-assistant/`: the Awexa package |
 | `docs/protocols.md` | researched ports, APIs, logins and no-login identify endpoints for every program |
 | `docs/ROADMAP.md` | milestones and sprints; [docs/APP_STANDARD.md](docs/APP_STANDARD.md) is the per-app standard (tiers, connection templates, reconcile) |

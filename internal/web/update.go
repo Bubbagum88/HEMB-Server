@@ -72,7 +72,7 @@ func (s *Server) handleHEMBUpdate(w http.ResponseWriter, r *http.Request) {
 			Force bool `json:"force"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req)
-		if err := s.startHEMBUpdate(req.Force); err != nil {
+		if err := s.startHEMBUpdate(s.who(r), req.Force); err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
@@ -86,7 +86,7 @@ func (s *Server) handleHEMBUpdate(w http.ResponseWriter, r *http.Request) {
 
 // startHEMBUpdate starts the update in the background, under the change lock: an apply mustn't run while the
 // program it runs in is swapped and restarted.
-func (s *Server) startHEMBUpdate(force bool) error {
+func (s *Server) startHEMBUpdate(who events.Who, force bool) error {
 	src, ok, why := s.canUpdate()
 	if !ok {
 		return fmt.Errorf("can't update here: %s", why)
@@ -137,12 +137,12 @@ func (s *Server) startHEMBUpdate(force bool) error {
 		u.Running, u.Done, u.Changed, u.New, u.Note = false, true, res.Changed, res.New, res.Note
 		if err != nil {
 			u.Error = err.Error()
-			events.Add("failed", "HEMB update from the web page: "+err.Error())
+			events.Record(who, events.Event{Kind: events.Job, Level: "failed", Text: "updating HEMB failed: " + err.Error()})
 			return
 		}
 		_ = selfupdate.Remember(state, src)
 		if res.Changed {
-			events.Add("done", "HEMB updated from the web page: "+res.Old+" to "+res.New)
+			events.Record(who, events.Event{Kind: events.Job, Level: "done", Text: "HEMB updated from " + res.Old + " to " + res.New})
 		}
 	}()
 	return nil

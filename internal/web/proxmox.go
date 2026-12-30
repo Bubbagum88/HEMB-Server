@@ -210,7 +210,7 @@ func (s *Server) handleProxmoxConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Secret != "" {
-		if err := cfg.SetProxmoxSecret(req.Secret); err != nil {
+		if err := cfg.For(s.who(r)).SetProxmoxSecret(req.Secret); err != nil {
 			http.Error(w, "couldn't save the token's secret: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -346,6 +346,7 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		emit("hemb", "config", verbs.Failed, err.Error())
 		return out
 	}
+	cfg = cfg.For(events.From(ctx))
 	p := cfg.Proxmox
 	c := &proxmox.Client{BaseURL: p.URL, TokenID: p.TokenID, Secret: cfg.ProxmoxSecret(), Fingerprint: p.Fingerprint}
 	f, err := proxmox.Read(ctx, c)
@@ -454,6 +455,5 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 	eng := engine.Build(run, s.Catalog, sysinfo.Read())
 	r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
 	out = append(out, ops.Apply(ctx, eng, r, progress)...)
-	events.Add("done", "cluster install from the web page")
 	return out
 }

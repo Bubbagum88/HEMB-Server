@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Bubbagum88/hemb-server/internal/events"
 )
 
 func fakeBoot(t *testing.T, id string) {
@@ -23,7 +25,7 @@ func fakeBoot(t *testing.T, id string) {
 func TestFinishedJobIsNotInterrupted(t *testing.T) {
 	fakeBoot(t, "boot-1")
 	state := t.TempDir()
-	j, err := Start(state, Apply, []string{"jellyfin"}, []string{"--prune"}, "terminal")
+	j, err := Start(state, Apply, []string{"jellyfin"}, []string{"--prune"}, "terminal", events.Me)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +39,7 @@ func TestFinishedJobIsNotInterrupted(t *testing.T) {
 	if in, _ := job.Interrupted(); !ok || in || job.Status != Done || job.LastStep() != "jellyfin: install step 1 (install)" || job.Args[0] != "--prune" {
 		t.Fatalf("%+v", job)
 	}
-	if err := Dismiss(state); err == nil {
+	if err := Dismiss(state, events.Me); err == nil {
 		t.Error("a finished job can't be dismissed")
 	}
 	var nilJ *Journal
@@ -48,7 +50,7 @@ func TestFinishedJobIsNotInterrupted(t *testing.T) {
 func TestStoppedJob(t *testing.T) {
 	fakeBoot(t, "boot-1")
 	state := t.TempDir()
-	j, _ := Start(state, Remove, []string{"plex"}, nil, "web")
+	j, _ := Start(state, Remove, []string{"plex"}, nil, "web", events.Me)
 	j.Finish(true)
 	job, _ := Last(state)
 	if in, why := job.Interrupted(); !in || !strings.Contains(why, "stopped before it finished") {
@@ -57,7 +59,7 @@ func TestStoppedJob(t *testing.T) {
 	if !strings.HasPrefix(job.Describe(), "the removal of plex from the web page") {
 		t.Errorf("describe: %q", job.Describe())
 	}
-	if err := Dismiss(state); err != nil {
+	if err := Dismiss(state, events.Me); err != nil {
 		t.Fatal(err)
 	}
 	if job, _ := Last(state); job.Status != Dismissed {
@@ -71,7 +73,7 @@ func TestStoppedJob(t *testing.T) {
 func TestPowerCutIsSeenAfterRestart(t *testing.T) {
 	fakeBoot(t, "boot-1")
 	state := t.TempDir()
-	j, _ := Start(state, Cluster, nil, nil, "terminal")
+	j, _ := Start(state, Cluster, nil, nil, "terminal", events.Me)
 	j.Step(Step{Component: "hemb-media", Label: "creating CT 102 on pve2", Status: "done"})
 	// the power goes: no Finish. The machine comes back with a new boot ID.
 	fakeBoot(t, "boot-2")
@@ -88,7 +90,7 @@ func TestCrashIsSeenByTheNextProcess(t *testing.T) {
 	}
 	fakeBoot(t, "boot-1")
 	state := t.TempDir()
-	if _, err := Start(state, Apply, nil, nil, "web"); err != nil {
+	if _, err := Start(state, Apply, nil, nil, "web", events.Me); err != nil {
 		t.Fatal(err)
 	}
 	// it was another process, which has ended without finishing (a crash, kill -9)
@@ -111,7 +113,7 @@ func TestCrashIsSeenByTheNextProcess(t *testing.T) {
 func TestKeepsTheLastSteps(t *testing.T) {
 	fakeBoot(t, "boot-1")
 	state := t.TempDir()
-	j, _ := Start(state, Apply, nil, nil, "web")
+	j, _ := Start(state, Apply, nil, nil, "web", events.Me)
 	for i := 0; i < keepSteps+50; i++ {
 		j.Step(Step{Component: "app", Label: "step"})
 	}

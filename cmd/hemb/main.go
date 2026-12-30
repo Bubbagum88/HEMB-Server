@@ -14,6 +14,7 @@
 //	sudo hemb service install run the web page at boot, and again if it stops [remove] [status]
 //	sudo hemb update          build HEMB's newest code, put it in place, restart the page [--file PATH] [--rollback]
 //	hemb link                 the sign-in link for the web page
+//	hemb history [words]      what was changed, by whom, and how it went [--job ID] [--csv] [--json]
 //	hemb catalog              software HEMB knows
 package main
 
@@ -68,6 +69,7 @@ func main() {
 		return
 	}
 	cmd, args := os.Args[1], os.Args[2:]
+	recordChanges(cmd)
 	lock, err := takeChangeLock(state, cmd, args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hemb:", err)
@@ -104,6 +106,8 @@ func main() {
 		err = cmdUpdate(path, args)
 	case "catalog":
 		err = cmdCatalog()
+	case "history":
+		err = cmdHistory(args)
 	case "howto":
 		err = cmdHowto(path, args)
 	case "stacks":
@@ -141,6 +145,9 @@ func main() {
 		os.Exit(2)
 	}
 	lock.Release()
+	if why := events.Problem(); why != "" {
+		fmt.Fprintln(os.Stderr, "hemb: what this did couldn't be written to HEMB's history:", why)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hemb:", err)
 		os.Exit(1)
@@ -248,6 +255,7 @@ func usage(w io.Writer) {
                        sudo hemb logins set <id...|all> changes them in the apps [--user NAME] [--generate] [--reset];
                        sudo hemb logins tell <id> after you changed one in the app yourself
   hemb catalog         software HEMB knows how to install and connect
+  hemb history [words] what was changed, by whom, and how it went  [--job ID] [--kind problems] [--csv] [--json]
   hemb howto [words]   where to change things in your apps: hemb howto change the voice
   hemb machine         what this machine is; hemb machine list / set <host> key=value: the other machines
   hemb proxmox         a Proxmox VE host or cluster: connect, facts (docs/proxmox.md)
@@ -552,7 +560,8 @@ func cmdApply(path string, args []string) error {
 			}
 		}
 	}
-	ctx, quiet := showLive(ctx)
+	ctx, quiet := showLive(events.With(ctx, jr.Who()))
+	p.Cfg = p.Cfg.For(jr.Who())
 	results := ops.Apply(ctx, p, r, show)
 	if *prune {
 		results = append(results, ops.Prune(ctx, p, r, cat, show)...)

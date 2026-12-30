@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/discover"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 )
 
@@ -78,6 +79,7 @@ func (s *Server) handleDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	default:
+		events.Record(s.who(r), events.Event{Kind: events.Setting, Level: "done", Text: "added a player to Home Assistant (" + req.Domain + "): " + msg})
 		writeJSON(w, map[string]any{"ok": true, "detail": msg})
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"unicode"
 
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 )
 
 // A HEMB login: a user name and password for the page, so nobody has to fetch the access key from the server
@@ -254,6 +255,28 @@ func (s *Server) sessionOK(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
+// who is the person behind a request, for the history: the login they signed in with, or the access key.
+func (s *Server) who(r *http.Request) events.Who {
+	w := events.Who{By: "someone with the access key (web page)", From: clientAddr(r)}
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || s.authDir() == "" {
+		return w
+	}
+	a, ok := ReadAccount(s.authDir())
+	if !ok {
+		return w
+	}
+	id := tokenID(c.Value)
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	for _, x := range s.readSessions() {
+		if x.Expires.After(time.Now()) && subtle.ConstantTimeCompare([]byte(x.ID), []byte(id)) == 1 {
+			w.By = a.User + " (web page)"
+		}
+	}
+	return w
+}
+
 func setSessionCookie(w http.ResponseWriter, r *http.Request, tok string, remember bool) {
 	c := &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil}
 	if remember {
@@ -372,6 +395,8 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if !passwordMatches(hash, pw) || !sameUser {
 		s.noteFail(addr)
+		// what was typed isn't kept: people type a password in the wrong box
+		events.Record(events.Who{By: "someone", From: addr}, events.Event{Kind: events.Access, Level: "failed", Text: "a sign-in with a wrong user name or password"})
 		s.signIn(w, "That user name and password didn't match.")
 		return
 	}
@@ -380,6 +405,7 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "couldn't save the sign-in: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	events.Record(events.Who{By: acct.User + " (web page)", From: addr}, events.Event{Kind: events.Access, Level: "done", Text: "signed in"})
 	next := r.PostFormValue("next")
 	if u, err := url.Parse(next); err != nil || next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || u.Host != "" || strings.HasPrefix(next, "/signin") {
 		next = "/"
@@ -406,7 +432,7 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "HEMB has no folder for its login", http.StatusInternalServerError)
 		return
 	}
-	viaKey := s.keyOK(r)
+	viaKey, who := s.keyOK(r), s.who(r)
 	if r.Method == http.MethodGet {
 		a, ok := ReadAccount(dir)
 		v := accountView{Set: ok, User: a.User, Changed: a.Changed, ViaKey: viaKey, MinChars: MinPassword}
@@ -449,13 +475,16 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var err error
+	what := "changed this page's login"
 	switch {
 	case req.SignOut:
+		what = "signed every other device out"
 		err = os.Remove(SessionsPath(dir))
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
 		}
 	case req.Off:
+		what = "turned this page's login off"
 		err = RemoveAccount(dir)
 	default:
 		err = SetAccount(dir, strings.TrimSpace(req.User), req.Password)
@@ -464,6 +493,7 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	events.Record(who, events.Event{Kind: events.Access, Level: "done", Text: what})
 	// every session ended; keep this browser in (a fresh session, remembered) unless the login was turned off
 	if !req.Off && !viaKey {
 		_ = s.startSession(w, r, true)

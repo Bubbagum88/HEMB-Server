@@ -6,6 +6,8 @@
 package journal
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 )
 
 // Kinds of job.
@@ -50,12 +53,18 @@ type Job struct {
 	Apps    []string   `json:"apps,omitempty"`
 	Args    []string   `json:"args,omitempty"` // the command's flags (--prune), to run it the same way again
 	By      string     `json:"by"`             // "web" or "terminal"
+	ID      string     `json:"id,omitempty"`   // the job's name in HEMB's history (internal/events)
+	Who     string     `json:"who,omitempty"`  // who started it, as the history says it
 	Started time.Time  `json:"started"`
 	Ended   *time.Time `json:"ended,omitempty"`
 	PID     int        `json:"pid"`
 	BootID  string     `json:"boot_id,omitempty"`
 	Status  string     `json:"status"`
 	Steps   []Step     `json:"steps,omitempty"`
+	// Counts are all its steps by status (Steps keeps only the last ones).
+	Counts map[string]int `json:"counts,omitempty"`
+	// Noted: the history says already that this job was cut off.
+	Noted bool `json:"noted,omitempty"`
 }
 
 // Path is the journal file in a state folder.
@@ -67,27 +76,81 @@ type Journal struct {
 	mu   sync.Mutex
 	path string
 	job  Job
+	who  events.Who
 }
 
-// Start records a new job (replacing the last one) and returns it. by is "web" or "terminal".
-func Start(state, kind string, apps, args []string, by string) (*Journal, error) {
-	j := &Journal{path: Path(state), job: Job{Kind: kind, Apps: apps, Args: args, By: by, Started: time.Now().UTC(),
-		PID: os.Getpid(), BootID: bootID(), Status: Running}}
+// Start records a new job (replacing the last one) and returns it, also when the record can't be written: the history
+// has its start and end then. by is "web" or "terminal"; who started it is for the history, which gets the job's ID.
+func Start(state, kind string, apps, args []string, by string, who events.Who) (*Journal, error) {
+	NoteCut(state)
+	now := time.Now()
+	who.Job = newID(now)
+	j := &Journal{path: Path(state), who: who, job: Job{Kind: kind, Apps: apps, Args: args, By: by, ID: who.Job, Who: who.By,
+		Started: now.UTC(), PID: os.Getpid(), BootID: bootID(), Status: Running}}
+	text := j.job.what() + " started"
+	if len(apps) > 0 && kind != Remove {
+		text += ": " + strings.Join(apps, ", ")
+	}
+	events.Record(who, events.Event{Kind: events.Job, Level: "info", Text: text})
 	return j, j.save()
 }
 
-// Step adds a step's outcome.
+// newID is a job's ID: when it started, and four random letters so two never share one.
+func newID(t time.Time) string {
+	b := make([]byte, 2)
+	_, _ = rand.Read(b)
+	return t.Format("20060102-150405-") + hex.EncodeToString(b)
+}
+
+// Who is who the job is for, with its ID: what its steps are recorded under.
+func (j *Journal) Who() events.Who {
+	if j == nil {
+		return events.Me
+	}
+	return j.who
+}
+
+// NoteCut writes in the history, once, that the last job was cut off by a power cut or a crash: such a job can't
+// write its own end.
+func NoteCut(state string) {
+	job, ok := Last(state)
+	if !ok || job.Status != Running || job.Noted {
+		return
+	}
+	in, why := job.Interrupted()
+	if !in {
+		return
+	}
+	text := job.what() + " was cut off: " + why
+	if s := job.LastStep(); s != "" {
+		text += "; it got as far as " + s
+	}
+	events.Record(events.Who{By: "HEMB", Job: job.ID}, events.Event{Kind: events.Job, Level: "failed", Text: text})
+	job.Noted = true
+	_ = (&Journal{path: Path(state), job: job}).save()
+}
+
+// Step adds a step's outcome, here and in the history.
 func (j *Journal) Step(s Step) {
 	if j == nil {
 		return
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.job.Counts == nil {
+		j.job.Counts = map[string]int{}
+	}
+	j.job.Counts[s.Status]++
 	j.job.Steps = append(j.job.Steps, s)
 	if n := len(j.job.Steps); n > keepSteps {
 		j.job.Steps = append([]Step(nil), j.job.Steps[n-keepSteps:]...)
 	}
 	_ = j.saveLocked()
+	text := s.Component + ": " + s.Label
+	if s.Detail != "" {
+		text += ": " + s.Detail
+	}
+	events.Record(j.who, events.Event{Kind: events.Step, Level: s.Status, Text: text})
 }
 
 // Finish records the end: stopped when the job ended early on purpose (its context was cancelled).
@@ -103,6 +166,23 @@ func (j *Journal) Finish(stopped bool) {
 		j.job.Status = Stopped
 	}
 	_ = j.saveLocked()
+	level, text := "done", j.job.what()+" finished"
+	switch {
+	case stopped:
+		level, text = "needs-you", j.job.what()+" stopped before it finished"
+	case j.job.Counts["failed"] > 0:
+		level = "failed"
+	case j.job.Counts["needs-you"] > 0:
+		level = "needs-you"
+	}
+	text += fmt.Sprintf(" after %s: %d steps done", now.Sub(j.job.Started).Round(time.Second), j.job.Counts["done"])
+	if n := j.job.Counts["failed"]; n > 0 {
+		text += fmt.Sprintf(", %d failed", n)
+	}
+	if n := j.job.Counts["needs-you"]; n > 0 {
+		text += fmt.Sprintf(", %d need you", n)
+	}
+	events.Record(j.who, events.Event{Kind: events.Job, Level: level, Text: text})
 }
 
 func (j *Journal) save() error {
@@ -159,13 +239,7 @@ func (job Job) LastStep() string {
 
 // Describe is one line for a person: what the job was and when it started.
 func (job Job) Describe() string {
-	what := "the install"
-	switch job.Kind {
-	case Remove:
-		what = "the removal of " + strings.Join(job.Apps, ", ")
-	case Cluster:
-		what = "making the guests on the Proxmox cluster"
-	}
+	what := job.what()
 	from := "from the web page"
 	if job.By == "terminal" {
 		from = "in a terminal"
@@ -173,8 +247,18 @@ func (job Job) Describe() string {
 	return fmt.Sprintf("%s %s, started %s", what, from, job.Started.Local().Format("Jan 2 15:04"))
 }
 
+func (job Job) what() string {
+	switch job.Kind {
+	case Remove:
+		return "the removal of " + strings.Join(job.Apps, ", ")
+	case Cluster:
+		return "making the guests on the Proxmox cluster"
+	}
+	return "the install"
+}
+
 // Dismiss marks an interrupted job as not to be finished, so it isn't offered again.
-func Dismiss(state string) error {
+func Dismiss(state string, who events.Who) error {
 	job, ok := Last(state)
 	if !ok {
 		return errors.New("no job to dismiss")
@@ -184,6 +268,9 @@ func Dismiss(state string) error {
 	}
 	j := &Journal{path: Path(state), job: job}
 	j.job.Status = Dismissed
+	j.who = who
+	j.who.Job = job.ID
+	events.Record(j.who, events.Event{Kind: events.Job, Level: "done", Text: "left unfinished: " + job.what()})
 	return j.save()
 }
 
