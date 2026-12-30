@@ -212,3 +212,43 @@ func TestHAIntegrationSendsSwitchesAsBooleans(t *testing.T) {
 		t.Fatalf("%+v, sent %v", o, sent)
 	}
 }
+
+// Mealie after losing its data: Home Assistant still calls the old entry loaded and takes the program as a new one.
+// The entry whose login is refused goes; one for another server that is only switched off stays.
+func TestHAIntegrationReplacesEntryOfLostServer(t *testing.T) {
+	state := map[string]string{"old": "loaded", "other": "loaded"}
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		const entry = "/api/config/config_entries/entry"
+		switch {
+		case r.URL.Path == entry:
+			list := []map[string]any{}
+			for id, st := range state {
+				list = append(list, map[string]any{"entry_id": id, "domain": "mealie", "title": "Mealie", "state": st})
+			}
+			reply(list)
+		case r.URL.Path == entry+"/old/reload":
+			state["old"] = "setup_error"
+			reply(map[string]any{})
+		case r.URL.Path == entry+"/other/reload":
+			state["other"] = "setup_retry"
+			reply(map[string]any{})
+		case r.Method == "DELETE":
+			delete(state, strings.TrimPrefix(r.URL.Path, entry+"/"))
+			reply(map[string]any{})
+		case r.URL.Path == "/api/config/config_entries/flow":
+			reply(map[string]any{"type": "form", "flow_id": "f", "data_schema": []map[string]any{{"name": "host", "required": true}}})
+		case r.URL.Path == "/api/config/config_entries/flow/f":
+			state["new"] = "loaded"
+			reply(map[string]any{"type": "create_entry", "title": "Mealie"})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer haSrv.Close()
+	s := catalog.Step{Verb: "ha-integration", Domain: "mealie", Data: map[string]string{"host": "http://10.0.0.5:9000"}}
+	o := (&Runner{HA: ha.New(haSrv.URL, "tok")}).Run(context.Background(), catalog.Component{}, s, map[string]string{"ha_url": haSrv.URL})
+	if o.Status != Done || len(state) != 2 || state["new"] != "loaded" || state["other"] != "setup_retry" {
+		t.Fatalf("%+v, entries %v", o, state)
+	}
+}

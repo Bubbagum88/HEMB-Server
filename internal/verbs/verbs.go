@@ -442,10 +442,14 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			}
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
-		if len(broken) > 0 && len(broken) == len(entries) && strings.HasPrefix(msg, "added") {
+		if strings.HasPrefix(msg, "added") {
 			// The only entry Home Assistant had was broken, it couldn't follow the program (another server, or
 			// no reconfigure), and the new one works: the old one is only an error on HA's integrations page.
-			for _, e := range broken {
+			gone := broken
+			if len(broken) < len(entries) {
+				gone = r.refusedNow(ctx, s.Domain, entries)
+			}
+			for _, e := range gone {
 				if err := r.HA.RemoveEntry(ctx, e.EntryID); err != nil {
 					msg += fmt.Sprintf("; the old entry %q (%s) is still there: %v", e.Title, reasonOf(e), err)
 					continue
@@ -805,6 +809,30 @@ func brokenOnly(entries []ha.Entry) []ha.Entry {
 	var out []ha.Entry
 	for _, e := range entries {
 		if e.Broken() {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// refusedNow has Home Assistant try its working entries again and returns those whose login the program now refuses.
+// A program that lost its data is a new server to Home Assistant, but the entry for the old one stays "loaded" until
+// its next look (minutes for Mealie), so a new entry lands beside it. One that only doesn't answer is left alone.
+func (r *Runner) refusedNow(ctx context.Context, domain string, entries []ha.Entry) []ha.Entry {
+	worked := map[string]bool{}
+	for _, e := range entries {
+		if e.State == "loaded" {
+			worked[e.EntryID] = true
+			_ = r.HA.Reload(ctx, e.EntryID)
+		}
+	}
+	now, err := r.HA.Entries(ctx, domain)
+	if err != nil {
+		return nil
+	}
+	var out []ha.Entry
+	for _, e := range now {
+		if worked[e.EntryID] && e.State == "setup_error" {
 			out = append(out, e)
 		}
 	}
