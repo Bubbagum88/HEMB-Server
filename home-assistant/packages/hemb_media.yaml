@@ -1,84 +1,495 @@
 # HEMB media and kitchen phrases for Home Assistant's voice assistant (Assist).
 #
-# Adds sentences Home Assistant doesn't have built in, using only native integrations (Jellyfin, Music
-# Assistant, Mealie) and no passwords or keys of its own:
-#   "play the movie Up on the TV"        Jellyfin: searches the TV's Jellyfin app and plays the first movie found
-#   "play the audiobook Dune"            Music Assistant + Audiobookshelf: resumes where you left off
-#   "what's for dinner"                  Mealie: reads today's meal plan
-# "play Rumours in the kitchen" and "add milk to the shopping list" are built into Home Assistant already; they
-# work once Music Assistant's players and Mealie's lists are shared with Assist (HEMB does that).
+# Adds sentences Home Assistant doesn't have built in, using only native integrations (Jellyfin, the TVs' own
+# integrations, Music Assistant, Mealie) and no passwords or keys of its own:
+#   "play the movie Up on the living room TV"    Jellyfin, on any screen Home Assistant has: an open Jellyfin app,
+#                                                a TV that can start its Jellyfin app, or a Chromecast or DLNA TV
+#   "play the show Bluey season 2 episode 3"     the same, for one episode (without numbers: the first one)
+#   "play the next episode"                      after the episode a Jellyfin app is playing now
+#   "what's playing", "what's playing in the den"
+#   "play the audiobook Dune"                    Music Assistant + Audiobookshelf: resumes where you left off
+#   "what's for dinner"                          Mealie: reads today's meal plan
+# "play Rumours in the kitchen", "pause the living room TV" and "add milk to the shopping list" are built into Home Assistant already;
+# they work once the players and lists are shared with Assist (HEMB does that).
 #
 # Every entity is found by integration, so nothing here names your devices. A missing integration only makes
-# its sentence answer that it isn't set up. See docs/ha-integrations.md.
+# its sentence answer that it isn't set up. Needs Home Assistant 2025.7 or newer. See docs/ha-integrations.md.
 
-automation:
-  - id: hemb_play_movie
-    alias: "HEMB – Play a movie from Jellyfin"
-    description: "Searches Jellyfin from the TV's Jellyfin app and plays the movie there."
-    mode: single
-    triggers:
-      - trigger: conversation
-        command:
-          - "(play|put on|watch) [the] (movie|film) {movie} (on|in) [the] {where}"
-          - "(play|put on|watch) [the] (movie|film) {movie}"
-    actions:
+# Which Jellyfin app belongs to which TV ({Jellyfin player: TV}): a TV's Jellyfin app often has another name than
+# the TV ("Roku Ultra"). Learned when the script below opens the app, and kept over restarts.
+template:
+  - triggers:
+      - trigger: event
+        event_type: hemb_screen_app
+    sensor:
+      - name: "HEMB screens"
+        unique_id: hemb_screens
+        icon: mdi:television-play
+        state: "{{ now().isoformat() }}"
+        attributes:
+          apps: "{{ dict(this.attributes.get('apps') or {}, **{trigger.event.data.player: trigger.event.data.tv}) }}"
+
+script:
+  hemb_play_on_screen:
+    alias: "HEMB – Play Jellyfin on a screen"
+    description: >-
+      Plays a movie or a TV episode from Jellyfin on a TV or other screen. Turns the TV on and opens its Jellyfin
+      app when needed. Answers with a sentence saying what it did.
+    mode: parallel
+    fields:
+      kind:
+        description: "movie, show (one episode) or next (the episode after the one playing now)"
+        required: true
+        example: movie
+        selector:
+          select:
+            options: [movie, show, next]
+      title:
+        description: "The movie's or show's title. Not needed for next."
+        example: "Up"
+        selector:
+          text:
+      season:
+        description: "The season's number, for a show."
+        example: "2"
+        selector:
+          text:
+      episode:
+        description: "The episode's number in its season, for a show."
+        example: "3"
+        selector:
+          text:
+      where:
+        description: "The screen's name or its room. Leave out for the room the person is in, or the only screen."
+        example: "living room"
+        selector:
+          text:
+      asked_from:
+        description: "The device id of the voice satellite that heard the request."
+        selector:
+          text:
+    sequence:
       - variables:
-          movie: "{{ trigger.slots.movie | trim }}"
-          where: "{{ (trigger.slots.where | default('')) | lower | trim }}"
-          # Jellyfin makes one media player per open Jellyfin app (a session); only open ones that can be
-          # searched and told what to play count (supported features SEARCH_MEDIA 4194304 and PLAY_MEDIA 512)
-          players: >-
+          want: "{{ kind | default('movie') }}"
+          # "Bluey season two episode 3" may arrive as one title: take the numbers out of it
+          parts: "{{ (title | default('', true)) | string | trim | regex_findall('(?i)^(.*?)[, ]+season (\\w+)(?:[, ]+episode (\\w+))?$') }}"
+          words: "{{ ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty'] }}"
+          name: "{{ parts[0][0] if parts else (title | default('', true)) | string | trim }}"
+          season_nr: >-
+            {% set n = (season | default('', true) or (parts[0][1] if parts else '')) | string | lower | trim %}
+            {{ words.index(n) if n in words else n | int(0) }}
+          episode_nr: >-
+            {% set n = (episode | default('', true) or (parts[0][2] if parts else '')) | string | lower | trim %}
+            {{ words.index(n) if n in words else n | int(0) }}
+          # "on the TV" names no screen
+          place: >-
+            {% set w = (where | default('', true)) | string | lower | trim | regex_replace('^(the|my|our) ', '') %}
+            {{ '' if w in ['tv', 'television', 'telly', 'screen', 'big screen'] else w }}
+          room: "{{ (area_name(asked_from | default('', true)) or '') | lower if asked_from | default('', true) else '' }}"
+          # Everything that can show Jellyfin, best way first:
+          #   jellyfin  an open Jellyfin app (one player per session) that can search and be told what to play
+          #             (supported features SEARCH_MEDIA 4194304 and PLAY_MEDIA 512)
+          #   app       a TV whose integration can start its Jellyfin app
+          #   cast      a screen Home Assistant sends the video to itself; the file must be one the screen can play
+          screens: >-
+            {% set tv_of = state_attr('sensor.hemb_screens', 'apps') or {} %}
             {% set ns = namespace(out=[]) %}
             {% for p in integration_entities('jellyfin') | select('match', 'media_player\.')
                  | reject('is_state', ['unavailable', 'unknown', 'off']) %}
               {% set f = state_attr(p, 'supported_features') | int(0) %}
-              {% if f | bitwise_and(4194304) and f | bitwise_and(512) %}{% set ns.out = ns.out + [p] %}{% endif %}
+              {% if f | bitwise_and(4194304) and f | bitwise_and(512)
+                   and (want != 'next' or state_attr(p, 'media_series_title')) %}
+                {% set tv = tv_of.get(p, p) %}
+                {% set ns.out = ns.out + [{'id': p, 'how': 'jellyfin', 'name': (state_attr(tv, 'friendly_name') or state_attr(p, 'friendly_name') or p) | lower, 'area': (area_name(p) or area_name(tv) or '') | lower}] %}
+              {% endif %}
             {% endfor %}
+            {% if want != 'next' %}
+              {% for d in ['androidtv_remote', 'webostv', 'samsungtv', 'braviatv', 'roku', 'apple_tv', 'vizio', 'philips_js', 'cast', 'dlna_dmr'] %}
+                {% for p in integration_entities(d) | select('match', 'media_player\.') | reject('is_state', ['unavailable', 'unknown'])
+                     if state_attr(p, 'device_class') != 'speaker' %}
+                  {% set ns.out = ns.out + [{'id': p, 'how': 'cast' if d in ['cast', 'dlna_dmr'] else 'app', 'name': (state_attr(p, 'friendly_name') or p) | lower, 'area': (area_name(p) or '') | lower}] %}
+                {% endfor %}
+              {% endfor %}
+            {% endif %}
             {{ ns.out }}
-          player: >-
-            {% set ns = namespace(p='') %}
-            {% for p in players %}
-              {% if not ns.p and where and where in (state_attr(p, 'friendly_name') or p) | lower %}{% set ns.p = p %}{% endif %}
-            {% endfor %}
-            {{ ns.p if ns.p else (players[0] if players | count == 1 else '') }}
-      - if: "{{ player == '' }}"
+          # The screens meant: by name, by room, else the room that asked, the only open Jellyfin app, or the only
+          # screen. One TV can be in the list several times (its Jellyfin app, its own integration, Cast).
+          meant: >-
+            {% if place %}
+              {% set exact = screens | selectattr('name', 'eq', place) | list + screens | selectattr('area', 'eq', place) | list %}
+              {{ exact or (screens | selectattr('name', 'search', place | regex_replace('([^a-z0-9 ])', '.')) | list) }}
+            {% else %}
+              {% set here = screens | selectattr('area', 'eq', room) | list if room else [] %}
+              {% set apps = screens | selectattr('how', 'eq', 'jellyfin') | list %}
+              {{ here or (apps if apps | count == 1 else screens) }}
+            {% endif %}
+          names: "{{ meant | map(attribute='name') | unique | list }}"
+          rooms: "{{ meant | map(attribute='area') | unique | list }}"
+          sure: "{{ names | count == 1 or (rooms | count == 1 and rooms[0] != '') }}"
+          target: "{{ meant[0] if meant and sure else {} }}"
+      - if: "{{ not target }}"
         then:
-          - set_conversation_response: >-
-              {% if players | count == 0 %}I can't see a Jellyfin app I can control. Open the Jellyfin app on the TV, then ask again.
-              {% else %}Which screen? Say the name of the one you want, like on the living room TV.{% endif %}
-          - stop: "no Jellyfin player"
-      - action: media_player.search_media
-        target:
-          entity_id: "{{ player }}"
-        data:
-          search_query: "{{ movie }}"
-          media_filter_classes: [movie]
-        response_variable: found
-        continue_on_error: true
-      # the answer is keyed by player and holds media items (objects): pick the first movie's id and title here,
-      # in one template each, because a variable can't keep the objects themselves
+          - variables:
+              out:
+                say: >-
+                  {% if want == 'next' and not screens %}No Jellyfin app is playing an episode right now.
+                  {% elif not screens %}I can't see a screen that can play Jellyfin. Open the Jellyfin app on one, or add your TV in HEMB under Devices.
+                  {% elif not meant %}I can't find a screen called {{ place }}. I can see {{ screens | map(attribute='name') | unique | join(', ') }}.
+                  {% else %}Which screen? I can see {{ names | join(', ') }}.{% endif %}
+          - stop: "no screen"
+            response_variable: out
       - variables:
-          hit_id: >-
-            {% set r = found[player] if found is defined and found is mapping and player in found else none %}
-            {% set items = (r.result if r is not none and r.result is defined else []) | list %}
-            {% set movies = items | selectattr('media_class', 'eq', 'movie') | list %}
-            {{ (movies or items)[0].media_content_id if (movies or items) else '' }}
-          hit_title: >-
-            {% set r = found[player] if found is defined and found is mapping and player in found else none %}
-            {% set items = (r.result if r is not none and r.result is defined else []) | list %}
-            {% set movies = items | selectattr('media_class', 'eq', 'movie') | list %}
-            {{ (movies or items)[0].title if (movies or items) else movie }}
-      - if: "{{ hit_id == '' }}"
+          player: "{{ target.id }}"
+          how: "{{ target.how }}"
+          screen: "{{ state_attr((state_attr('sensor.hemb_screens', 'apps') or {}).get(target.id, target.id), 'friendly_name') or 'the TV' }}"
+      # A TV: turn it on, open its Jellyfin app, and wait for that app to show up as a Jellyfin player
+      - if: "{{ how == 'app' }}"
         then:
-          - set_conversation_response: "I couldn't find a movie called {{ movie }} in Jellyfin."
+          - variables:
+              tv: "{{ player }}"
+              android: "{{ tv in integration_entities('androidtv_remote') }}"
+              cast_too: "{{ (meant | selectattr('how', 'eq', 'cast') | map(attribute='id') | list + ['']) | first }}"
+              open_before: "{{ screens | selectattr('how', 'eq', 'jellyfin') | map(attribute='id') | list }}"
+              running: "{{ 'jellyfin' in ((state_attr(tv, 'app_name') or '') ~ (state_attr(tv, 'app_id') or '') ~ (state_attr(tv, 'source') or '')) | lower }}"
+          - if: "{{ is_state(tv, ['off', 'standby']) }}"
+            then:
+              - action: media_player.turn_on
+                target:
+                  entity_id: "{{ tv }}"
+                continue_on_error: true
+          - wait_template: >-
+              {{ not is_state(tv, ['off', 'standby', 'unavailable'])
+                 and (android or (state_attr(tv, 'source_list') or []) | select('search', '(?i)jellyfin') | list | count > 0) }}
+            timeout: "00:00:15"
+          - variables:
+              source: "{{ ((state_attr(tv, 'source_list') or []) | select('search', '(?i)jellyfin') | list + ['']) | first }}"
+          - choose:
+              - conditions: "{{ running }}"
+                sequence: []
+              - conditions: "{{ source != '' }}"
+                sequence:
+                  - action: media_player.select_source
+                    target:
+                      entity_id: "{{ tv }}"
+                    data:
+                      source: "{{ source }}"
+                    continue_on_error: true
+              - conditions: "{{ android }}"
+                sequence:
+                  - action: media_player.play_media
+                    target:
+                      entity_id: "{{ tv }}"
+                    data:
+                      media_content_type: app
+                      media_content_id: org.jellyfin.androidtv
+                    continue_on_error: true
+          - variables:
+              started: "{{ running or source != '' or android }}"
+              opened: []
+          # look once a second for a Jellyfin app that wasn't open before and can be told what to play
+          - if: "{{ started and not (running and open_before | count > 0) }}"
+            then:
+              - repeat:
+                  until: "{{ opened | count > 0 or repeat.index >= 30 }}"
+                  sequence:
+                    - delay: "00:00:01"
+                    - variables:
+                        opened: >-
+                          {% set ns = namespace(out=[]) %}
+                          {% for p in integration_entities('jellyfin') | select('match', 'media_player\.') | reject('in', open_before)
+                               | reject('is_state', ['unavailable', 'unknown', 'off']) %}
+                            {% set f = state_attr(p, 'supported_features') | int(0) %}
+                            {% if f | bitwise_and(4194304) and f | bitwise_and(512) %}{% set ns.out = ns.out + [p] %}{% endif %}
+                          {% endfor %}
+                          {{ ns.out }}
+          - variables:
+              player: >-
+                {% if opened | count == 1 %}{{ opened[0] }}
+                {% elif running and open_before | count == 1 %}{{ open_before[0] }}
+                {% else %}{{ cast_too }}{% endif %}
+              how: "{{ 'cast' if player != '' and player == cast_too else 'jellyfin' }}"
+          - if: "{{ player == '' }}"
+            then:
+              - variables:
+                  out:
+                    say: >-
+                      {% if not started %}{{ screen }} doesn't list a Jellyfin app. Install Jellyfin on it, then ask again.
+                      {% elif running and open_before %}Jellyfin is open on {{ screen }}, but I can't tell which Jellyfin app is that one. Close it on the TV and ask again.
+                      {% else %}I opened Jellyfin on {{ screen }}, but it hasn't connected. Pick your user on the TV if it asks, then ask again.{% endif %}
+              - stop: "the TV's Jellyfin app didn't show up"
+                response_variable: out
+          - if: "{{ how == 'jellyfin' }}"
+            then:
+              - event: hemb_screen_app
+                event_data:
+                  player: "{{ player }}"
+                  tv: "{{ tv }}"
+      # Find it. An open Jellyfin app can search; for a cast screen, look through Jellyfin in Home Assistant's media.
+      - variables:
+          prefix: "{{ 'media-source://jellyfin/' if how == 'cast' else '' }}"
+          current: "{{ state_attr(player, 'media_content_id') or '' }}"
+          name: "{{ state_attr(player, 'media_series_title') if want == 'next' else name }}"
+          season_nr: "{{ state_attr(player, 'media_season') | int(0) if want == 'next' else season_nr }}"
+          media_class: "{{ 'movie' if want == 'movie' else 'tv_show' }}"
+          libraries: []
+          found_id: ""
+          found_title: ""
+          # titles are compared without case, punctuation, a leading "the" and a year like (2009)
+          plain: "{{ name | lower | regex_replace('\\(\\d{4}\\)|[^\\w ]', '') | regex_replace('^the ', '') | regex_replace(' +', ' ') | trim }}"
+      - if: "{{ how == 'jellyfin' }}"
+        then:
+          - action: media_player.search_media
+            target:
+              entity_id: "{{ player }}"
+            data:
+              search_query: "{{ name }}"
+              media_filter_classes: ["{{ media_class }}"]
+            response_variable: answer
+            continue_on_error: true
+          # the answer holds media items (objects), which a variable can't keep: pick the id and title here
+          - variables: &pick
+              best: >-
+                {% set r = answer[player] if answer is defined and answer is mapping and player in answer else none %}
+                {% set items = ((r.result if how == 'jellyfin' else r.children) if r is not none else []) or [] %}
+                {% set ns = namespace(id='', title='', score=0) %}
+                {% for i in items if i.media_class == media_class %}
+                  {% set t = i.title | lower | regex_replace('\(\d{4}\)|[^\w ]', '') | regex_replace('^the ', '') | regex_replace(' +', ' ') | trim %}
+                  {% set score = 3 if t == plain else 2 if t.startswith(plain ~ ' ') else 1 if how == 'jellyfin' or (' ' ~ plain ~ ' ') in (' ' ~ t ~ ' ') else 0 %}
+                  {% if score > ns.score %}{% set ns.id = i.media_content_id %}{% set ns.title = i.title %}{% set ns.score = score %}{% endif %}
+                {% endfor %}
+                {{ [ns.id, ns.title] }}
+          - variables:
+              found_id: "{{ best[0] }}"
+              found_title: "{{ best[1] }}"
+        else:
+          - action: media_player.browse_media
+            target:
+              entity_id: "{{ player }}"
+            data:
+              media_content_type: ""
+              media_content_id: "media-source://jellyfin"
+            response_variable: answer
+            continue_on_error: true
+          - variables:
+              libraries: >-
+                {% set r = answer[player] if answer is defined and answer is mapping and player in answer else none %}
+                {{ (r.children or []) | map(attribute='media_content_id') | list if r is not none else [] }}
+          - repeat:
+              for_each: "{{ libraries }}"
+              sequence:
+                - if: "{{ found_id == '' }}"
+                  then:
+                    - action: media_player.browse_media
+                      target:
+                        entity_id: "{{ player }}"
+                      data:
+                        media_content_type: ""
+                        media_content_id: "{{ repeat.item }}"
+                      response_variable: answer
+                      continue_on_error: true
+                    - variables: *pick
+                    - variables:
+                        found_id: "{{ best[0] }}"
+                        found_title: "{{ best[1] }}"
+      - if: "{{ found_id == '' }}"
+        then:
+          - variables:
+              out:
+                say: "I couldn't find a {{ 'movie' if want == 'movie' else 'show' }} called {{ name }} in Jellyfin."
           - stop: "not found"
+            response_variable: out
+      # A show: its season, then the episode in it. Jellyfin goes on to the next episodes by itself.
+      - if: "{{ want != 'movie' }}"
+        then:
+          - action: media_player.browse_media
+            target:
+              entity_id: "{{ player }}"
+            data:
+              media_content_type: tvshow
+              media_content_id: "{{ found_id }}"
+            response_variable: answer
+            continue_on_error: true
+          - variables:
+              # [[number, id]]: "Season 2" is 2, and one without a number (Specials) is 0
+              seasons: >-
+                {% set r = answer[player] if answer is defined and answer is mapping and player in answer else none %}
+                {% set ns = namespace(out=[]) %}
+                {% for i in (r.children or []) if r is not none and i.can_expand %}
+                  {% set ns.out = ns.out + [[(i.title | regex_findall('\d+') + ['0']) | first | int, i.media_content_id]] %}
+                {% endfor %}
+                {{ ns.out | sort }}
+              season_nr: "{{ season_nr or (seasons | map('first') | select('gt', 0) | list + [0]) | first }}"
+              season_id: "{{ (seasons | selectattr(0, 'eq', season_nr) | map('last') | list + ['']) | first }}"
+              after_id: "{{ (seasons | selectattr(0, 'gt', season_nr) | map('last') | list + ['']) | first }}"
+              episode_id: ""
+              episode_title: ""
+          - if: "{{ season_id != '' }}"
+            then:
+              - action: media_player.browse_media
+                target:
+                  entity_id: "{{ player }}"
+                data:
+                  media_content_type: season
+                  media_content_id: "{{ season_id }}"
+                response_variable: answer
+                continue_on_error: true
+              - variables:
+                  episodes: >-
+                    {% set r = answer[player] if answer is defined and answer is mapping and player in answer else none %}
+                    {% set ns = namespace(out=[]) %}
+                    {% for i in (r.children or []) if r is not none %}{% set ns.out = ns.out + [[i.media_content_id, i.title]] %}{% endfor %}
+                    {{ ns.out }}
+                  at: >-
+                    {% set ids = episodes | map('first') | list %}
+                    {{ (ids.index(current) + 2 if current in ids else 0) if want == 'next' else (episode_nr or 1) }}
+                  episode_nr: "{{ at }}"
+                  episode_id: "{{ episodes[at - 1][0] if 0 < at <= episodes | count else '' }}"
+                  episode_title: "{{ episodes[at - 1][1] if 0 < at <= episodes | count else '' }}"
+          # after a season's last episode comes the next season's first
+          - if: "{{ want == 'next' and episode_id == '' and after_id != '' and at > 1 }}"
+            then:
+              - action: media_player.browse_media
+                target:
+                  entity_id: "{{ player }}"
+                data:
+                  media_content_type: season
+                  media_content_id: "{{ after_id }}"
+                response_variable: answer
+                continue_on_error: true
+              - variables:
+                  episode_nr: 1
+                  season_nr: "{{ (seasons | selectattr(1, 'eq', after_id) | map('first') | list + [0]) | first }}"
+                  episode_id: >-
+                    {% set r = answer[player] if answer is defined and answer is mapping and player in answer else none %}
+                    {{ r.children[0].media_content_id if r is not none and r.children else '' }}
+          - if: "{{ episode_id == '' }}"
+            then:
+              - variables:
+                  out:
+                    say: >-
+                      {% if want == 'next' %}That was the last episode of {{ found_title }} in Jellyfin.
+                      {% elif season_id == '' %}Jellyfin has no season {{ season_nr }} of {{ found_title }}.
+                      {% else %}Jellyfin has no episode {{ episode_nr }} in season {{ season_nr }} of {{ found_title }}.{% endif %}
+              - stop: "no such episode"
+                response_variable: out
+          - variables:
+              found_id: "{{ episode_id }}"
+              found_title: "{{ found_title }}, season {{ season_nr }} episode {{ episode_nr }}"
       - action: media_player.play_media
         target:
           entity_id: "{{ player }}"
         data:
-          media_content_id: "{{ hit_id }}"
-          media_content_type: movie
-      - set_conversation_response: "Playing {{ hit_title }} on {{ state_attr(player, 'friendly_name') or 'the TV' }}."
+          media_content_id: "{{ found_id }}"
+          media_content_type: "{{ 'movie' if want == 'movie' else 'episode' }}"
+      - variables:
+          out:
+            say: "Playing {{ found_title }} on {{ screen }}."
+      - stop: "playing"
+        response_variable: out
+
+automation:
+  - id: hemb_play_movie
+    alias: "HEMB – Play a movie from Jellyfin"
+    description: "Plays a Jellyfin movie on a TV or other screen."
+    mode: parallel
+    triggers:
+      - trigger: conversation
+        command:
+          - "(play|put on|watch|cast) [the] (movie|film) {title} (on|in|to) [the] {where}"
+          - "(play|put on|watch|cast) [the] (movie|film) {title}"
+    actions:
+      - action: script.hemb_play_on_screen
+        data:
+          kind: movie
+          title: "{{ trigger.slots.title }}"
+          where: "{{ trigger.slots.where | default('') }}"
+          asked_from: "{{ trigger.device_id or '' }}"
+        response_variable: played
+        continue_on_error: true
+      - set_conversation_response: "{{ played.say if played is defined and played else 'It would not start. If the Jellyfin app was just closed, ask again in a few seconds.' }}"
+
+  - id: hemb_play_show
+    alias: "HEMB – Play a show's episode from Jellyfin"
+    description: "Plays an episode of a Jellyfin show on a TV or other screen: the one asked for, else the first."
+    mode: parallel
+    triggers:
+      - trigger: conversation
+        command:
+          - "(play|put on|watch|cast) [the] (show|series) {title} (on|in|to) [the] {where}"
+          - "(play|put on|watch|cast) [the] (show|series) {title}"
+    actions:
+      - action: script.hemb_play_on_screen
+        data:
+          kind: show
+          title: "{{ trigger.slots.title }}"
+          where: "{{ trigger.slots.where | default('') }}"
+          asked_from: "{{ trigger.device_id or '' }}"
+        response_variable: played
+        continue_on_error: true
+      - set_conversation_response: "{{ played.say if played is defined and played else 'It would not start. If the Jellyfin app was just closed, ask again in a few seconds.' }}"
+
+  - id: hemb_next_episode
+    alias: "HEMB – Next episode"
+    description: "Plays the episode after the one a Jellyfin app is playing."
+    mode: parallel
+    triggers:
+      - trigger: conversation
+        command:
+          - "(play|put on|watch|skip to) [the] next episode (on|in) [the] {where}"
+          - "(play|put on|watch|skip to) [the] next episode"
+          - "next episode"
+    actions:
+      - action: script.hemb_play_on_screen
+        data:
+          kind: next
+          where: "{{ trigger.slots.where | default('') }}"
+          asked_from: "{{ trigger.device_id or '' }}"
+        response_variable: played
+        continue_on_error: true
+      - set_conversation_response: "{{ played.say if played is defined and played else 'It would not start. If the Jellyfin app was just closed, ask again in a few seconds.' }}"
+
+  - id: hemb_whats_playing
+    alias: "HEMB – What's playing"
+    description: "Says what each player is playing: movie, episode or song, and how much is left."
+    mode: parallel
+    triggers:
+      - trigger: conversation
+        command:
+          - "(what's|what is) (playing|on) (on|in) [the] {where}"
+          - "(what's|what is) playing [right now]"
+          - "what (movie|show|episode|song) is (this|playing|on)"
+          - "what (am I|are we) (watching|listening to)"
+    actions:
+      - variables:
+          place: "{{ (trigger.slots.where | default('')) | lower | trim | regex_replace('^(the|my|our) ', '') }}"
+          room: "{{ (area_name(trigger.device_id) or '') | lower if trigger.device_id else '' }}"
+          # [[name, room, sentence]]; one TV can be several players (its Jellyfin app, Cast): a title is said once
+          playing: >-
+            {% set tv_of = state_attr('sensor.hemb_screens', 'apps') or {} %}
+            {% set ns = namespace(out=[], seen=[]) %}
+            {% for p in states.media_player | selectattr('state', 'in', ['playing', 'paused', 'buffering']) | selectattr('attributes.media_title', 'defined') %}
+              {% set a = p.attributes %}
+              {% set tv = tv_of.get(p.entity_id, p.entity_id) %}
+              {% set name = state_attr(tv, 'friendly_name') or a.friendly_name | default(p.entity_id) %}
+              {% set title = a.media_title | string %}
+              {% if title and title | lower not in ns.seen %}
+                {% set what = a.media_series_title ~ (', season ' ~ a.media_season if a.media_season is defined else '') ~ (' episode ' ~ a.media_episode if a.media_episode is defined else '') ~ ', ' ~ title if a.media_series_title is defined and a.media_series_title
+                     else title ~ ' by ' ~ a.media_artist if a.media_artist is defined and a.media_artist else title %}
+                {% set pos = a.media_position | default(0, true) | float(0) + ((now() - a.media_position_updated_at).total_seconds() if p.state == 'playing' and a.media_position_updated_at is defined and a.media_position_updated_at is not string and a.media_position_updated_at else 0) %}
+                {% set left = ((a.media_duration | default(0, true) | float(0) - pos) / 60) | round(0) | int %}
+                {% set ns.seen = ns.seen + [title | lower] %}
+                {% set ns.out = ns.out + [[name | lower, (area_name(p.entity_id) or area_name(tv) or '') | lower,
+                     name ~ (' is paused on ' if p.state == 'paused' else ' is playing ') ~ what ~ (', ' ~ left ~ ' minute' ~ ('' if left == 1 else 's') ~ ' left' if a.media_position is defined and left > 0 else '')]] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.out }}
+          here: >-
+            {% if place in ['', 'tv', 'television'] %}{{ (playing | selectattr(1, 'eq', room) | list if room else []) or playing }}
+            {% else %}{{ playing | selectattr(1, 'eq', place) | list or playing | selectattr(0, 'search', place | regex_replace('([^a-z0-9 ])', '.')) | list }}{% endif %}
+      - set_conversation_response: >-
+          {% if here %}{{ here | map('last') | join('. ') }}.
+          {% elif place %}Nothing is playing on {{ place }}.
+          {% else %}Nothing is playing right now.{% endif %}
 
   - id: hemb_play_audiobook
     alias: "HEMB – Play an audiobook"
