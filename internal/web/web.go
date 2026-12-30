@@ -200,6 +200,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/setup/save", post(s.handleSetupSave))
 	mux.HandleFunc("/api/setup/draft", post(s.handleDraft))
 	mux.HandleFunc("/api/setup/folder", post(s.handleFolder))
+	mux.HandleFunc("/api/setup/running", s.handleRunning)
+	mux.HandleFunc("/api/setup/identify", post(s.handleIdentify))
+	mux.HandleFunc("/api/setup/restore/look", post(s.handleRestoreLook))
+	mux.HandleFunc("/api/setup/restore", post(s.handleRestore))
+	mux.HandleFunc("/api/setup/nas", s.handleNAS)
 	mux.HandleFunc("/api/setup/docker", s.handleDocker) // GET: how Docker is; POST: start it
 	mux.HandleFunc("/api/setup/proxmox/check", post(s.handleProxmoxCheck))
 	mux.HandleFunc("/api/setup/proxmox/connect", post(s.handleProxmoxConnect))

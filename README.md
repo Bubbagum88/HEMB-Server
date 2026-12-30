@@ -138,7 +138,7 @@ your answers and tells you to run `sudo hemb apply`.
 
 Then, for an existing setup or a reinstall, it scans only the networks you listed, recognizes what's running by
 asking each program who it is (not by port number), and shows what it found, what moved, what's missing and what
-needs reinstalling. For a reinstall it can take the old config from a backup file or from another HEMB still running.
+needs reinstalling. For a reinstall it can take the old setup from the copy HEMB keeps with your apps' data, from a backup, or from another HEMB still running.
 
 ## Install options and secrets
 

@@ -228,7 +228,8 @@ function fitWarnings(ids) {
   return out;
 }
 
-const presetApps = (p) => (p.apps || []).filter((id) => appById(id) && !appById(id).blocked);
+const isConnected = (id) => !!(S && S.connect.some((c) => c.id === id)); // runs already: HEMB connects to it, never installs one
+const presetApps = (p) => (p.apps || []).filter((id) => appById(id) && !appById(id).blocked && !isConnected(id));
 
 function presetFit(p) {
   if (!p.apps) return ["Your choice", false];
@@ -279,6 +280,11 @@ function stepBlocked() {
   if (step === AT.Storage && (!S.data_dir.startsWith("/") || !S.media_dir.startsWith("/"))) return "Folders must be full paths, like /srv/hemb";
   if (step === AT["Smart home"] && S.ha.enabled && !/^https?:\/\/[^/]+/.test(S.ha.url)) return "Write the address like http://homeassistant.local:8123";
   if (step === AT.Voice && S.voice.want !== "no" && !S.voice.ha_cloud) return "Answer the Home Assistant Cloud question to continue";
+  if (step === AT.Storage && !S.proxmox.use && S.platform === "nas") {
+    if (!String(S.stack_dir).startsWith("/")) return "Folders must be full paths, like /srv/hemb";
+    if (!/^\d+$/.test(String(S.puid).trim()) || !/^\d+$/.test(String(S.pgid).trim())) return "The user and group are numbers, like 1000";
+    if (S.mediaLib === "share" && S.nas && S.nas.appliance) return "Pick On this machine";
+  }
   if (step === AT.Welcome && !S.platform) return "Say what HEMB runs on to continue";
   if (step === AT.Welcome && PLATFORMS.find((x) => x.id === S.platform).details && !S.platform_detail) return "Say which one to continue";
   if (step === AT.Where && S.proxmox.use && !S.pmFacts) return S.pmBusy === "connect" ? "Connecting…" : "Connect to Proxmox to continue";
@@ -305,7 +311,7 @@ function draftOf() {
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
   return {
     step, situation: S.situation, platform: S.platform, platform_detail: S.platform_detail, preset: S.preset, apps: S.apps,
-    data_dir: S.data_dir, media_dir: S.media_dir, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "url"]), voice: S.voice,
+    data_dir: S.data_dir, media_dir: S.media_dir, stack_dir: S.stack_dir, puid: S.puid, pgid: S.pgid, connect: S.connect, backups: pick(S.backups, ["enabled", "target", "location", "include", "user"]), ha: pick(S.ha, ["enabled", "later", "url"]), voice: S.voice,
     lib: S.pmLib, share: pick(S.pmShare, ["on", "source", "smb_version", "read_only", "user"]),
     drive: pick(S.pmDrive, ["node", "uuid", "label", "fstype", "mounted", "read_only", "confirm", "share_on", "share", "share_user"]),
     cluster: Object.assign(pick(S.proxmox, ["use", "url", "fingerprint", "grouping", "packing", "nodes", "guests"]), { id: S.proxmox.token_id }),
@@ -321,7 +327,7 @@ function saveDraft(now) {
 }
 function restoreDraft(d) {
   const keep = (o, x) => Object.assign(o, x || {});
-  for (const k of ["situation", "platform", "platform_detail", "preset", "apps", "data_dir", "media_dir"]) if (d[k] !== undefined) S[k] = d[k];
+  for (const k of ["situation", "platform", "platform_detail", "preset", "apps", "data_dir", "media_dir", "stack_dir", "puid", "pgid", "connect"]) if (d[k] !== undefined) S[k] = d[k];
   if (d.apps) S.apps = d.apps.filter((id) => appById(id));
   if (d.backups) S.backups = keep(S.backups, d.backups);
   keep(S.ha, d.ha); if (d.voice) S.voice = keep(S.voice, d.voice);
@@ -346,6 +352,7 @@ function go(n) {
   step = n;
   saveDraft(true);
   if (n === AT.Voice && !S.voiceRec) refreshVoice();
+  if ((n === AT.Apps || n === AT.Review) && !S.running && !S.proxmox.use && info.can_install && !dockerDown()) lookRunning(); // a second copy of an app would clash
   const reconnect = S.proxmox.use && S.proxmox.fingerprint && S.proxmox.secret_set && !S.pmFacts && !S.pmBusy;
   const planned = n === AT.Where || n === AT.Guests || (n === AT.Review && editing()); // Review checks the plan too
   if (planned && reconnect) pmConnect(); // answers saved before: read the cluster again
@@ -395,7 +402,117 @@ function vWelcome() {
     (fit ? note("ok", "Good fit: " + esc(fit)) : "") + "</div>" +
     '<div class="box"><div class="label">What\'s the situation?</div><div class="cards">' +
     situations.map(([id, n, w]) => '<button type="button" class="card small" data-situation="' + id + '" aria-pressed="' + (S.situation === id) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") +
-    "</div>" + (S.situation !== "fresh" ? note("info", "This page sets up apps on this machine. To find programs that already run on your network, run <code>sudo hemb setup</code> on the server: it only looks on networks you name. You can still continue here.") : "") + "</div>" + platformQuestion() + "</div>";
+    "</div>" + (S.situation === "fresh" && info.earlier ? note("info", "An earlier HEMB setup is on this machine, in " + esc(info.earlier) + ". To bring it back with its apps and passwords, pick A rebuild.") : "") + "</div>" +
+    (S.situation === "reinstall" ? rebuildBox() : S.situation === "existing" || S.connect.length ? runningBox() : "") + platformQuestion() + "</div>";
+}
+
+// ---- Some things already run: HEMB connects to them instead of installing a second one ----
+const where = (c) => c.url || (c.host && c.host !== "local" ? c.host : c.stack ? "this machine, in the Compose project " + c.stack : "this machine");
+const sameProgram = (a, b) => a.id === b.id && (a.stack || "") === (b.stack || "") && (a.host || "") === (b.host || "") && (a.url || "") === (b.url || "");
+
+function runningBox() {
+  const r = S.running || {}, f = S.identify || {};
+  const here = r.programs || [];
+  const kept = S.connect.filter((c) => !here.some((p) => sameProgram(p, c)));
+  const row = (c, i, kind) => {
+    const on = c.id === "home-assistant" ? S.ha.enabled : S.connect.some((x) => sameProgram(x, c));
+    const state = c.state && c.state !== "running" ? "not running now" : c.hidden ? "its port " + c.hidden + " isn't open to this machine: HEMB may not reach it" : c.address ? "port " + c.address : "";
+    return '<label class="app' + (on ? " on" : "") + '"><input type="checkbox" data-connect="' + kind + ":" + i + '"' + (on ? " checked" : "") + '><span class="txt"><span class="n">' + esc(c.name || c.id) + '</span><span class="w">' + esc(where(c)) + (c.service && !c.stack ? esc(" (" + c.service + ")") : "") + "</span></span>" + (state ? '<span class="mem">' + esc(state) + "</span>" : "") + "</label>";
+  };
+  return '<div class="box"><div class="label">What runs already?</div><div class="muted">Tick what HEMB should connect to. It checks these programs and links your other apps to them, and never installs, changes or removes them.</div>' +
+    (r.busy ? '<div class="muted">Asking Docker on this machine…</div>' : r.error ? note("warn", esc(r.error)) : "") +
+    (here.length || kept.length ? '<div class="apps">' + here.map((c, i) => row(c, i, "here")).join("") + kept.map((c) => row(c, S.connect.indexOf(c), "kept")).join("") + "</div>" :
+      S.running && !r.busy && !r.error ? '<div class="muted">None of the containers on this machine is a program HEMB knows.</div>' : "") +
+    ((r.others || []).length ? '<div class="muted">Also running, left alone: ' + r.others.slice(0, 12).map(esc).join(", ") + (r.others.length > 12 ? "…" : "") + "</div>" : "") +
+    '<div class="fields"><label class="f">Something on another machine, or not in Docker?<input type="text" data-field="runningAt" value="' + esc(S.runningAt) + '" placeholder="http://192.168.1.20:8096" spellcheck="false"><span class="h">The address you open it at. HEMB asks only that address what it is.</span></label>' +
+    '<div style="align-self:end"><button type="button" class="btn" data-action="identify"' + (f.busy ? " disabled" : "") + ">" + (f.busy ? "Asking…" : "Add") + "</button></div></div>" +
+    (f.error ? note("bad", esc(f.error)) : "") + (f.ok ? note("ok", esc(f.ok)) : "") +
+    (f.unknown ? note("warn", "HEMB doesn't recognize what's at " + esc(f.unknown) + ". If you know what it is, pick it: ") + '<label class="f">It is<select data-identas="1">' + pmOpt("", "", "Choose") + info.apps.map((a) => pmOpt(a.id, "", a.name)).join("") + "</select></label>" : "") +
+    '<div class="row"><button type="button" class="linkbtn" data-action="look-running">Look again</button></div></div>';
+}
+
+async function lookRunning() {
+  if (S.running && S.running.busy) return;
+  S.running = { busy: true };
+  try { S.running = await api("api/setup/running"); } catch (e) { S.running = { error: e.message }; }
+  if (step < AT.Installing) render();
+}
+
+// alreadyRuns: a copy of the app that isn't HEMB's runs in this machine's Docker, and the person hasn't connected it.
+const alreadyRuns = (id) => S.proxmox.use || isConnected(id) || ((S.running || {}).own || []).includes(id) ? null : ((S.running || {}).programs || []).find((p) => p.id === id && p.state === "running");
+
+function setConnect(c, on) {
+  if (c.id === "home-assistant") { // it has a step of its own, with its address and token
+    S.ha.enabled = on; S.ha.later = !on;
+    if (on) S.ha.url = c.url || "http://" + (c.host || location.hostname) + ":" + (c.address || 8123);
+    return;
+  }
+  S.connect = S.connect.filter((x) => x.id !== c.id); // one of each program
+  if (!on) return;
+  S.connect.push({ id: c.id, name: c.name, stack: c.stack, ports: c.ports, host: c.host, url: c.url });
+  S.apps = S.apps.filter((x) => x !== c.id);
+  if (c.id === "backrest") S.backups.enabled = false;
+}
+
+async function identify(as) {
+  const address = S.runningAt.trim();
+  if (!address) { S.identify = { error: "Write the address you open it at, like http://192.168.1.20:8096" }; return render(); }
+  S.identify = { busy: true }; render();
+  try {
+    const r = await api("api/setup/identify", { address, as });
+    if (!r.found.length) S.identify = { unknown: r.address };
+    else { setConnect(r.found[0], true); S.identify = { ok: "That's " + r.found[0].name + ": HEMB will connect to it." }; S.runningAt = ""; saveDraft(); }
+  } catch (e) { S.identify = { error: e.message }; }
+  render();
+}
+
+// ---- A rebuild: an earlier setup is brought back from the copy HEMB keeps with the apps' data ----
+function rebuildBox() {
+  if (editing()) return '<div class="box">' + note("info", "This machine has a setup already. Change its answers on the steps here, or press Run setup again on the Review step.") + "</div>";
+  const r = S.rebuild || {};
+  return '<div class="box"><div class="label">Bring back your earlier setup</div><div class="muted">HEMB keeps a copy of its setup, with the passwords it made, in a folder called <code>.hemb-setup</code> beside your apps\' data.</div>' +
+    (r.busy ? '<div class="muted">Looking…</div>' : "") + (r.error ? note("bad", esc(r.error)) : "") +
+    (r.found || []).map((c, i) => '<div class="box"><div class="n" style="font-weight:600">' + esc(c.server) + '</div><div class="muted">Saved ' + esc(new Date(c.saved).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })) + " · " + c.secrets + " saved password" + (c.secrets === 1 ? "" : "s") + " · data in <code>" + esc(c.data_dir) + "</code></div><div>" + (c.apps.length ? esc(c.apps.join(", ")) : "No apps") + "</div>" +
+      (c.missing.length ? note("warn", "No data here for " + esc(c.missing.join(", ")) + ": " + (c.missing.length > 1 ? "they" : "it") + " would start empty. If the data is on a drive or in a backup, put it back in " + esc(c.data_dir) + " first, then look again.") : c.apps.length && !c.cluster ? note("ok", "The data of every app is there.") : "") +
+      (c.cluster ? note("info", "Its apps are in containers on Proxmox, so their data is there, not on this machine.") : "") +
+      '<div class="row"><button type="button" class="btn primary" data-action="restore" data-i="' + i + '"' + (r.busy ? " disabled" : "") + ">Use this setup</button></div></div>").join("") +
+    (r.found && !r.found.length ? note("info", (r.path ? "There's no HEMB setup in " + esc(r.path) + "." : "None in the usual places on this machine.") + " Connect the drive with your apps' data and name its folder below. If the data is in your Backrest backup, restore that to a folder here first.") : "") +
+    '<div class="fields"><label class="f">Folder with your apps\' data<input type="text" data-field="rebuildAt" value="' + esc(S.rebuildAt) + '" placeholder="/srv/hemb" spellcheck="false"><span class="h">Or the folder of an old hemb.json.</span></label>' +
+    '<div style="align-self:end"><button type="button" class="btn" data-action="look-rebuild"' + (r.busy ? " disabled" : "") + ">Look there</button></div></div>" +
+    '<div class="muted">Nothing left of it? Continue with Next and answer the steps again.</div></div>';
+}
+
+async function lookRebuild(path) {
+  S.rebuild = { busy: true }; render();
+  try { S.rebuild = await api("api/setup/restore/look", { path }); if (!S.rebuild.error) delete S.rebuild.error; } catch (e) { S.rebuild = { error: e.message }; }
+  render();
+}
+
+async function restore(c) {
+  S.rebuild.busy = true; render();
+  try { await api("api/setup/restore", { path: c.path }); }
+  catch (e) { S.rebuild.busy = false; S.rebuild.error = "Couldn't bring it back: " + e.message; return render(); }
+  clearTimeout(draftTimer);
+  sessionStorage.setItem("hemb-restored", "1");
+  location.hash = ""; location.reload(); // the page opens on Review with the earlier answers
+}
+
+// ---- A NAS: its own folders and file owner ----
+async function lookNAS() {
+  const which = S.platform_detail;
+  S.nas = null;
+  if (S.platform !== "nas" || !which) return;
+  let p = null;
+  try { p = await api("api/setup/nas?which=" + encodeURIComponent(which)); } catch (e) { /* the general note stays */ }
+  if (S.platform !== "nas" || S.platform_detail !== which) return;
+  S.nas = p;
+  if (p) suggest(p);
+  render();
+}
+// suggest fills in folders and the file owner, only over answers nobody typed.
+function suggest(p) {
+  if (editing()) return;
+  for (const k of ["data_dir", "media_dir", "stack_dir", "puid", "pgid"]) if (S[k] === S.suggested[k]) S[k] = S.suggested[k] = p[k];
 }
 
 // What HEMB runs on, and what that changes: the person's answer counts, detection only prefills it.
@@ -410,7 +527,7 @@ const DETECTED = { host: ["proxmox", "HEMB seems to run on a Proxmox VE host."],
 
 function platformQuestion() {
   const pl = PLATFORMS.find((x) => x.id === S.platform);
-  const det = DETECTED[info.runs_on];
+  const det = DETECTED[info.runs_on] || (info.nas && ["nas", "HEMB seems to run on a NAS (" + info.nas + ")."]);
   let out = '<div class="box"><div class="label">What does HEMB run on?</div>' +
     (det && S.platformGuessed ? note("info", esc(det[1]) + " That's a guess: pick what it really is.") : "") +
     '<div class="cards">' + PLATFORMS.map((x) => '<button type="button" class="card small" data-platform="' + x.id + '" aria-pressed="' + (S.platform === x.id) + '"><span class="n">' + x.name + '</span><span class="w">' + x.what + "</span></button>").join("") + "</div>";
@@ -423,7 +540,11 @@ function platformQuestion() {
     out += '<div class="label">Where should the apps go?</div><div class="cards">' + cards.map(([use, n, w]) => '<button type="button" class="card small" data-where="' + (use ? "proxmox" : "local") + '" aria-pressed="' + (S.proxmox.use === use) + '"><span class="n">' + n + '</span><span class="w">' + w + "</span></button>").join("") + "</div>";
   }
   if (S.platform === "vm" || (S.platform === "proxmox" && !S.proxmox.use)) out += note("info", "A graphics card or a USB stick (Zigbee, Z-Wave) reaches the apps only if it's passed through to this " + (S.platform === "vm" ? "VM or container" : "guest") + " first.");
-  if (S.platform === "nas") out += note("info", "Apps run in the NAS's Docker. On the Storage step, point the media folder at the NAS's own share folder (like /volume1/media on a Synology).");
+  if (S.platform === "nas") {
+    const p = S.nas;
+    out += note("info", "Apps run in the NAS's own Docker." + (p ? " HEMB suggests <code>" + esc(p.data_dir) + "</code> for the apps' settings and <code>" + esc(p.media_dir) + "</code> for your media: check them on the Storage step." : " On the Storage step, point the folders at the NAS's own shared folders."));
+    if (p) out += p.notes.map((n) => note("warn", esc(n))).join("");
+  }
   return out + "</div>";
 }
 
@@ -437,10 +558,17 @@ function presetCards() {
 }
 
 function appRow(a) {
+  const mine = S.connect.find((c) => c.id === a.id);
+  if (mine) return '<label class="app on"><input type="checkbox" checked disabled><span class="txt"><span class="n">' + esc(a.name) + '</span><span class="w">You have it already: HEMB connects to the one on ' + esc(where(mine)) + "</span></span></label>";
   const on = S.apps.includes(a.id);
   return '<label class="app' + (on ? " on" : "") + (a.blocked ? " blocked" : "") + '"><input type="checkbox" data-app="' + esc(a.id) + '"' + (on ? " checked" : "") + (a.blocked ? " disabled" : "") +
     '><span class="txt"><span class="n">' + esc(a.name) + '</span><span class="w">' + esc(a.what) + "</span></span>" +
     (a.fit && !pmCapacity() ? '<span class="fitnote">' + esc(a.fit) + "</span>" : "") + '<span class="mem">' + (a.ram_mb ? "~" + a.ram_mb + " MB" : "") + "</span></label>";
+}
+
+// twiceNote: apps ticked to install that run here already. Two of them would fight over the same port.
+function twiceNote(list) {
+  return list.map((p) => note("warn", esc(p.name) + " runs on this machine already" + (p.stack ? " (in " + esc(p.stack) + ")" : "") + '. <button type="button" class="linkbtn" data-usemine="' + esc(p.id) + '">Connect to that one instead</button>')).join("");
 }
 
 function vApps() {
@@ -449,12 +577,13 @@ function vApps() {
   const pct = total ? Math.min(100, Math.round(used / total * 100)) : 0;
   const featured = [...new Set(PRESETS.flatMap((p) => p.apps || []))].map(appById).filter(Boolean);
   const fset = new Set(featured.map((a) => a.id));
+  const twice = S.apps.map(alreadyRuns).filter(Boolean);
   const more = info.apps.filter((a) => !fset.has(a.id) && a.id !== "backrest");
   const moreOn = more.filter((a) => S.apps.includes(a.id)).length;
   return '<div class="step"><div><h1>What should this server do?</h1><p class="lead">Pick a starting point, then add or take away apps. HEMB installs each one in its own container and keeps checking that it answers.</p></div>' + presetCards() +
     (total ? '<div class="meter"><div class="row"><span>Memory these apps need</span><span>' + fmtGB(used) + " of " + fmtGB(total) + ' GB</span></div><div class="track"><div style="width:' + pct + "%;background:" + (pct > 85 ? "#B4500F" : "var(--accent)") + '"></div></div><div class="muted">' +
       (pct > 85 ? "That is most of this machine's memory: things may get slow." : "Includes about 0.6 GB for the system itself.") + "</div></div>" : "") +
-    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") +
+    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") + twiceNote(twice) +
     '<div class="apps">' + featured.map(appRow).join("") + "</div>" +
     '<div><button type="button" class="linkbtn" data-action="more">' + (S.showMore ? "Hide the other apps" : "More apps from the catalog (" + more.length + (moreOn ? ", " + moreOn + " chosen" : "") + ")") + "</button></div>" +
     (S.showMore ? '<div class="apps">' + more.map(appRow).join("") + "</div>" : "") + "</div>";
@@ -592,8 +721,14 @@ function vStorage() {
       '<div class="fields"><label class="f">Media folder<input type="text" data-field="media_dir" value="' + esc(S.media_dir) + '" spellcheck="false"><span class="h">Already have your files somewhere on this machine? Write that folder.</span></label>' +
       '<div style="align-self:end"><button type="button" class="btn" data-action="look-folder">' + (S.folder && S.folder.busy ? "Looking…" : "Look inside") + "</button></div></div>" + folderReport();
   }
-  return out + '<details><summary>Where the apps keep their settings</summary><label class="f">Settings and databases<input type="text" data-field="data_dir" value="' + esc(S.data_dir) + '" spellcheck="false"><span class="h">On this machine\'s own drive; the default is fine for almost everyone.</span></label></details>' +
-    note("info", "Backups never go on the same drive as your media. If it fails, the copy has to be somewhere else: you'll pick where next.") + "</div>";
+  if (S.platform === "nas") {
+    if (S.mediaLib === "share" && S.nas && S.nas.appliance) out += note("warn", "HEMB can't mount shared folders on " + esc(S.nas.name) + ". Use a folder on the NAS itself, or mount the share with the NAS's own tools and pick On this machine.");
+    out += '<div class="box"><div class="label">On this NAS</div><div class="fields"><label class="f">Apps\' settings and databases<input type="text" data-field="data_dir" value="' + esc(S.data_dir) + '" spellcheck="false"></label>' +
+      '<label class="f">Compose files<input type="text" data-field="stack_dir" value="' + esc(S.stack_dir) + '" spellcheck="false"></label></div>' +
+      '<div class="fields"><label class="f">User number (PUID)<input type="text" inputmode="numeric" data-field="puid" value="' + esc(S.puid) + '"></label><label class="f">Group number (PGID)<input type="text" inputmode="numeric" data-field="pgid" value="' + esc(S.pgid) + '"></label></div>' +
+      '<div class="muted">The account that owns your media, so the apps can read and write it' + (S.nas && S.nas.owner ? ". Suggested: " + esc(S.nas.owner) : "") + ".</div></div>";
+  } else out += '<details><summary>Where the apps keep their settings</summary><label class="f">Settings and databases<input type="text" data-field="data_dir" value="' + esc(S.data_dir) + '" spellcheck="false"><span class="h">On this machine\'s own drive; the default is fine for almost everyone.</span></label></details>';
+  return out + note("info", "Backups never go on the same drive as your media. If it fails, the copy has to be somewhere else: you'll pick where next.") + "</div>";
 }
 
 const mShareSMB = () => /^(\/\/|\\\\)/.test(S.mShare.source.trim());
@@ -1028,8 +1163,9 @@ function sections() {
   const pm = S.proxmox.use || S.proxmox.fingerprint ? pmBody() : null, j = JSON.stringify, b = S.backups;
   return {
     "Runs on": j([S.situation, S.platform, S.platform_detail.trim()]),
+    "Already running": j(S.connect.map((c) => [c.id, c.stack || "", c.host || "", c.url || ""]).sort()),
     Apps: j([...S.apps].sort()),
-    Storage: j([S.data_dir.trim(), S.media_dir.trim(), S.mediaLib === "share" && [S.mShare.source.trim(), S.mShare.read_only, S.mShare.options, !!S.mShare.pass], pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
+    Storage: j([S.data_dir.trim(), S.platform === "nas" && [String(S.stack_dir), String(S.puid), String(S.pgid)], S.media_dir.trim(), S.mediaLib === "share" && [S.mShare.source.trim(), S.mShare.read_only, S.mShare.options, !!S.mShare.pass], pm && pm.shares, pm && pm.drives, pm && (pm.share_user || pm.share_pass || pm.drive_share_pass) ? "new login" : ""]),
     Backups: j([b.enabled, b.enabled && b.target, b.enabled && b.location.trim(), b.enabled && [...b.include].sort()]),
     "Smart home": j([S.ha.enabled, !S.ha.enabled && !!S.ha.later, S.ha.enabled && S.ha.url.trim(), !!S.ha.token.trim()]),
     Voice: j(voiceBody()),
@@ -1058,10 +1194,11 @@ function reviewRows() {
   const missing = missingSecrets();
   return [
     ["Runs on", ((PLATFORMS.find((x) => x.id === S.platform) || {}).name || "not answered") + (S.platform_detail ? " (" + S.platform_detail + ")" : ""), AT.Welcome],
+    ["Already running", S.connect.map((c) => (c.name || c.id) + " on " + where(c)).join("; ") || "Nothing HEMB connects to", AT.Welcome],
     ["Apps", (preset !== "Custom" ? preset + ": " : "") + (chosenApps().map((a) => a.name).join(", ") || "none"), AT.Apps],
     ["Storage", S.proxmox.use ? S.pmLib === "drive" && S.pmDrive.uuid ? "Library on the drive " + (S.pmDrive.label || S.pmDrive.uuid) + " on " + S.pmDrive.node + (S.pmDrive.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers " + (pmDriveShared(S.pmDrive) && pmOtherNodes(S.pmDrive).length ? "on every node (on " + pmOtherNodes(S.pmDrive).join(" and ") + " through the share)" : "there") +
       (pmDriveShareFields(S.pmDrive).share ? "; shared on your network as \\\\" + (pmNodeOf(S.pmDrive.node).addr || S.pmDrive.node) + "\\" + pmDriveShareFields(S.pmDrive).share : "") : (S.pmShare.on ? "Library on " + S.pmShare.source + (S.pmShare.read_only ? " (read-only)" : "") + ", at /mnt/media in the containers" : "Settings and library on each container's own disk") :
-      (S.mediaLib === "share" ? "Media on the shared folder " + S.mShare.source.trim() + (S.mShare.read_only ? " (read-only)" : "") + ", mounted at /mnt/media; settings in " + S.data_dir : S.media_dir + " (media) and " + S.data_dir + " (settings)"), AT.Storage],
+      (S.mediaLib === "share" ? "Media on the shared folder " + S.mShare.source.trim() + (S.mShare.read_only ? " (read-only)" : "") + ", mounted at /mnt/media; settings in " + S.data_dir : S.media_dir + " (media) and " + S.data_dir + " (settings)") + (!S.proxmox.use && S.platform === "nas" ? ", owned by " + S.puid + ":" + S.pgid : ""), AT.Storage],
     ["Backups", b.enabled ? "Backrest, to " + (b.location || t.name.toLowerCase()) + " · " + (inc.concat(["app settings"]).join(", ")) + " · 3:30 AM" : "Off", AT.Backups],
     ["Smart home", S.ha.enabled ? "Home Assistant at " + S.ha.url : S.ha.later ? "Home Assistant later: link it on this step once it runs" : "No Home Assistant", AT["Smart home"]],
     ["Voice", voiceSummary(), AT.Voice],
@@ -1072,11 +1209,11 @@ function reviewRows() {
 }
 
 function vReview() {
-  const removed = (info.answers.apps || []).filter((id) => !S.apps.includes(id)).map((id) => (appById(id) || { name: id }).name);
+  const removed = (info.answers.apps || []).filter((id) => !S.apps.includes(id) && !isConnected(id)).map((id) => (appById(id) || { name: id }).name);
   const changed = changedRows(), was = base ? base.text : {};
   const head = !editing() ? '<h1>Review</h1><p class="lead">Here\'s what HEMB will set up. Nothing has changed yet.</p>' :
     '<h1>Your setup</h1><p class="lead">Press Edit beside what you want to change, then come back here. Nothing else is redone: every other step checks that it is already in place and moves on.</p>';
-  const summary = !editing() ? "" : changed.length ? note("info", "Changed: " + esc(changed.join(", ")) + ". Press Apply changes to set " + (changed.length > 1 ? "them" : "it") + " up; nothing else changes.") :
+  const summary = !editing() ? "" : S.restored ? note("ok", "Your earlier setup is back, with its saved passwords. Check that it fits this machine, then press Install: the apps are made again and find their data where it was.") : changed.length ? note("info", "Changed: " + esc(changed.join(", ")) + ". Press Apply changes to set " + (changed.length > 1 ? "them" : "it") + " up; nothing else changes.") :
     note("info", "Nothing is changed yet. Run setup again only to retry steps that failed or waited.");
   return '<div class="step"><div>' + head + "</div>" + summary + '<div class="review">' +
     reviewRows().map(([k, v, n]) => {
@@ -1084,7 +1221,7 @@ function vReview() {
       return '<div class="r' + (chg ? " chg" : "") + '"><div class="k">' + esc(k) + (chg ? ' <span class="tag">Changed</span>' : "") + '</div><div class="v">' + esc(v) +
         (chg && was[k] && was[k] !== v ? '<div class="was">Was: ' + esc(was[k]) + "</div>" : "") + '</div><button type="button" class="btn" data-go="' + n + '">Edit</button></div>';
     }).join("") + "</div>" +
-    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") + dockerCard() +
+    fitWarnings(S.apps).map((t) => note("warn", esc(t))).join("") + twiceNote(S.apps.map(alreadyRuns).filter(Boolean)) + dockerCard() +
     (removed.length ? note("info", esc(removed.join(", ")) + " will leave HEMB's list. HEMB stops managing " + (removed.length > 1 ? "them" : "it") + "; nothing is deleted.") : "") +
     (info.can_install ? "" : note("warn", "This page can't install here (" + esc(info.why_not) + "). Install saves your answers; then run <code>sudo hemb apply</code> on the server.")) +
     (S.saveError ? note("bad", esc(S.saveError)) : "") + "</div>";
@@ -1226,7 +1363,7 @@ function render() {
   const installing = step === AT.Installing;
   const nextDisabled = !!blocked || (installing && !(apply && apply.done)) || S.saving;
   const edit = editing() && step < AT.Review;
-  const applyLabel = !editing() ? "Install" : changedRows().length ? "Apply changes" : "Run setup again";
+  const applyLabel = !editing() || S.restored ? "Install" : changedRows().length ? "Apply changes" : "Run setup again";
   const nextLabel = step === AT.Review ? (S.saving ? "Saving…" : info.can_install ? applyLabel : "Save") : installing ? "Continue" : "Next";
   // Change setup: one step changed, straight back to Review (the rest of the answers are already there)
   const toReview = edit ? '<button type="button" class="btn primary" data-action="review"' + (blocked ? " disabled" : "") + ">Back to review</button>" : "";
@@ -1252,6 +1389,7 @@ async function save() {
   const body = {
     situation: S.situation, platform: S.platform, platform_detail: S.platform_detail.trim(), apps: S.apps, data_dir: S.data_dir.trim(), media_dir: S.media_dir.trim(),
     backups: { enabled: S.backups.enabled, target: S.backups.target, location: S.backups.location.trim(), include: S.backups.include, user: (S.backups.user || "").trim(), pass: S.backups.pass || "" },
+    stack_dir: String(S.stack_dir).trim(), puid: Number(S.puid) || 0, pgid: Number(S.pgid) || 0, connect: S.connect,
     media_share: !S.proxmox.use && S.mediaLib === "share" ? { source: S.mShare.source.trim(), read_only: S.mShare.read_only, options: S.mShare.options, user: S.mShare.user.trim(), pass: S.mShare.pass } : undefined,
     ha: { enabled: S.ha.enabled, later: !S.ha.enabled && !!S.ha.later, url: S.ha.url.trim(), token: S.ha.token.trim() },
     backup_password: S.backups.enabled && !info.backup_password_set ? S.backupPassword : "",
@@ -1261,6 +1399,7 @@ async function save() {
   };
   try {
     apply = await api("api/setup/save", body);
+    sessionStorage.removeItem("hemb-restored"); S.restored = false;
     S.saving = false;
     go(AT.Installing);
     poll();
@@ -1293,7 +1432,13 @@ document.addEventListener("click", async (ev) => {
   setTimeout(() => saveDraft(), 0); // a card picked is an answer too
   const d = el.dataset;
   if (d.go !== undefined) return go(Number(d.go));
-  if (d.situation) { S.situation = d.situation; return render(); }
+  if (d.situation) {
+    S.situation = d.situation;
+    if (d.situation === "existing" && !S.running) lookRunning();
+    if (d.situation === "reinstall" && !S.rebuild && !editing()) return lookRebuild("");
+    return render();
+  }
+  if (d.usemine) { const p = alreadyRuns(d.usemine); if (p) setConnect(p, true); return render(); }
   if (d.preset) {
     const p = PRESETS.find((x) => x.id === d.preset);
     S.preset = p.id;
@@ -1316,7 +1461,7 @@ document.addEventListener("click", async (ev) => {
     if (dr) S.pmDrive = { node, uuid, label: dr.label || dr.model || "", fstype: dr.fstype, mounted: dr.mount_point && !dr.mount_point.startsWith("/mnt/hemb/") ? dr.mount_point : "", read_only: false, confirm: false };
     return render();
   }
-  if (d.platform) { S.platform = d.platform; S.platform_detail = ""; S.platformGuessed = false; S.proxmox.use = d.platform === "proxmox"; return render(); }
+  if (d.platform) { S.platform = d.platform; S.platform_detail = ""; S.platformGuessed = false; S.proxmox.use = d.platform === "proxmox"; S.nas = null; suggest(info.answers); if (d.platform === "nas" && info.nas) { S.platform_detail = info.nas; lookNAS(); } return render(); }
   if (d.where) { S.proxmox.use = d.where === "proxmox"; return render(); }
   switch (d.action) {
     case "back": return go(nextStep(-1));
@@ -1325,6 +1470,10 @@ document.addEventListener("click", async (ev) => {
       return go(nextStep(1));
     case "review": return go(AT.Review);
     case "start-over": return startOver();
+    case "look-running": lookRunning(); return render();
+    case "identify": return identify("");
+    case "look-rebuild": return lookRebuild(S.rebuildAt.trim());
+    case "restore": return restore(S.rebuild.found[Number(d.i)]);
     case "stop": case "retry": {
       const act = el.dataset.action;
       el.disabled = true;
@@ -1445,7 +1594,12 @@ document.addEventListener("change", (ev) => {
   if (d.toggle === "pwSaved") { S.pwSaved = ev.target.checked; return render(); }
   if (d.pmnode) { pmSetNode(d.pmnode, d.pmkey, ev.target.value.trim()); return pmReplan(); }
   if (d.pmguest) { pmSetGuest(d.pmguest, d.pmkey, ev.target.value.trim()); return pmReplan(); }
-  if (d.pdetail) { S.platform_detail = ev.target.value; return render(); }
+  if (d.pdetail) { S.platform_detail = ev.target.value; lookNAS(); return render(); }
+  if (d.connect) {
+    const [kind, i] = d.connect.split(":");
+    setConnect((kind === "here" ? S.running.programs : S.connect)[Number(i)], ev.target.checked); return render();
+  }
+  if (d.identas) { if (ev.target.value) identify(ev.target.value); return; }
   if (d.pmgrouping) { S.proxmox.grouping = ev.target.value; return pmReplan(); }
   if (d.pmpacking) { S.proxmox.packing = ev.target.value; return pmReplan(); }
 });
@@ -1483,7 +1637,9 @@ document.addEventListener("input", (ev) => {
   const match = PRESETS.find((p) => p.apps && presetApps(p).length === apps.length && presetApps(p).every((x) => apps.includes(x)));
   S = {
     situation: a.situation || "fresh", preset: match ? match.id : "custom", apps,
-    data_dir: a.data_dir, media_dir: a.media_dir,
+    data_dir: a.data_dir, media_dir: a.media_dir, stack_dir: a.stack_dir, puid: a.puid, pgid: a.pgid,
+    suggested: { data_dir: a.data_dir, media_dir: a.media_dir, stack_dir: a.stack_dir, puid: a.puid, pgid: a.pgid }, // nobody typed these
+    connect: a.connect || [], runningAt: "", rebuildAt: "", restored: info.configured && sessionStorage.getItem("hemb-restored") === "1",
     backups: { enabled: a.backups.enabled, target: a.backups.target || "share", location: a.backups.location || "", include: a.backups.include || [] },
     ha: { enabled: !!a.ha.enabled, later: !a.ha.enabled && (!!a.ha.later || !info.configured), url: a.ha.url || "", token: "" },
     voice: {
@@ -1513,6 +1669,8 @@ document.addEventListener("input", (ev) => {
   if (msh) S.media_dir = S.data_dir.replace(/\/+$/, "") + "/media"; // shown if the person moves the library back onto this machine
   S.backups.login_set = !!a.backups.login_set; S.backups.user = ""; S.backups.pass = "";
   if (!S.platform && DETECTED[info.runs_on]) { S.platform = DETECTED[info.runs_on][0]; S.platformGuessed = true; } // prefilled, never decided: the person sees and can change it
+  if (!S.platform && info.nas) { S.platform = "nas"; S.platform_detail = info.nas; S.platformGuessed = true; }
+  if (S.platform === "nas") lookNAS();
   if (!a.proxmox && S.platform === "proxmox" && !info.configured) S.proxmox.use = true;
   if (info.runs_on === "host" && !S.proxmox.url) S.proxmox.url = location.hostname + ":8006";
   base = info.configured ? { sections: sections(), text: Object.fromEntries(reviewRows().map(([k, v]) => [k, v])) } : null;
@@ -1520,6 +1678,8 @@ document.addEventListener("input", (ev) => {
   if (apply && apply.running) { go(AT.Installing); poll(); return; }
   if (!info.configured && info.draft) { // a first setup left half-way: carry on where the person was
     const n = restoreDraft(info.draft);
+    if (S.platform === "nas") lookNAS();
+    if (S.situation === "existing") lookRunning();
     step = n; S.resumedAt = n;
     return go(n); // go reads the cluster again on its steps, and asks for the voice advice
   }

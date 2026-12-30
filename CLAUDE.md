@@ -69,7 +69,8 @@ blocked; a person publishes). Steps: [docs/releasing.md](docs/releasing.md).
 | `internal/live` | what the running step is doing (its lines, a download's progress), carried in the context from any step or agent to the page and the terminal; each step's time limits; `live.Command` runs outside commands so Stop ends everything they started |
 | `internal/ops`, `internal/web` | apply/check/remove orchestration, host and Docker-state checks, power-cut recovery; the web page (wizard, dashboard, devices, help) |
 | `internal/ha` | Home Assistant REST and websocket client: config flows, Assist pipelines, exposure, backups; `hatest` is the fake HA for tests |
-| `internal/adopt`, `internal/stacks` | take over an existing voice setup ([docs/voice-adopt.md](docs/voice-adopt.md)); find Compose projects already running here |
+| `internal/adopt`, `internal/stacks` | take over an existing voice setup ([docs/voice-adopt.md](docs/voice-adopt.md)); find programs already running in this machine's Docker |
+| `internal/setupcopy`, `internal/nas` | the copy of HEMB's setup kept in `<data_dir>/.hemb-setup` and bringing it back on a rebuild; folders, file owner and limits of each NAS system |
 | `internal/discover` | speakers, TVs and Cast devices (mDNS, SSDP) for Home Assistant ([docs/devices.md](docs/devices.md)) |
 | `internal/migrate` | move between programs of one kind, Plex to Jellyfin ([docs/migrate.md](docs/migrate.md)) |
 | `internal/faulttest` | power-cut tests: runs a scenario in a child process, ends it at every file write and outside command (`os.Exit`, no cleanup), runs it again and compares with an uninterrupted run; also fails each command once. Fakes: Docker with its state on disk. Cases in `internal/ops/fault_test.go` |

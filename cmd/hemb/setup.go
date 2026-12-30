@@ -17,6 +17,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/scan"
+	"github.com/Bubbagum88/hemb-server/internal/setupcopy"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 )
 
@@ -94,7 +95,8 @@ func cmdSetup(path string) error {
 		if err != nil {
 			return err
 		}
-		return review(in, path, base, res)
+		_, err = review(in, path, base, res)
+		return err
 	}
 }
 
@@ -220,20 +222,22 @@ func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here co
 		opts = append(opts, "0")
 	}
 	fmt.Println("  1) Look for another HEMB on the network")
-	fmt.Println("  2) I have the old hemb.json (from a backup or the old machine)")
+	fmt.Println("  2) On this machine: the old data folder (HEMB keeps a copy of its setup there), or an old hemb.json")
 	fmt.Println("  3) It's lost: rebuild it from what's still running")
 	choice := ask(in, "> ", opts...)
 
 	var base config.Config
+	var old setupcopy.Copy
 	switch choice {
 	case "0":
 		base = here
 	case "2":
 		for {
-			p := strings.Trim(prompt(in, "Path to the old hemb.json: "), `"' `)
-			c, err := config.Load(p)
+			p := strings.Trim(prompt(in, "The old data folder (like /srv/hemb), or the path to the old hemb.json: "), `"' `)
+			c, err := setupcopy.At(p)
 			if err == nil {
-				base = c.WithPath(path)
+				old, base = c, c.Moved(path, "")
+				fmt.Printf("Using the setup of %s, saved %s, with %d saved password(s) and key(s). Its data: %s\n", base.ServerName, c.Saved.Local().Format("2 Jan 2006 15:04"), c.Secrets, base.DataDir)
 				break
 			}
 			fmt.Println("  can't use that:", err)
@@ -273,27 +277,32 @@ func setupReinstall(in *bufio.Reader, path string, cat *catalog.Catalog, here co
 		}
 	}
 	base.Home = &home
-	return review(in, path, base, res)
+	saved, err := review(in, path, base, res)
+	if err != nil || !saved || old.Path == "" {
+		return err
+	}
+	// the passwords its databases were made with; the ones already on this machine stay
+	return old.BringSecrets(base, false)
 }
 
 // review shows what the scan means for the config and saves it if the person agrees.
-func review(in *bufio.Reader, path string, base config.Config, res scan.Result) error {
+func review(in *bufio.Reader, path string, base config.Config, res scan.Result) (saved bool, err error) {
 	merged, changes := scan.Merge(base, res)
 	printChanges(changes, res)
 	if len(merged.Components) == 0 {
 		fmt.Println("\nNothing to save yet. hemb setup again once something is running, or pick pieces with a fresh start.")
-		return nil
+		return false, nil
 	}
 	if ask(in, fmt.Sprintf("\nSave this to %s? [Y/n] ", path), "", "y", "n") == "n" {
 		fmt.Println("Not saved.")
-		return nil
+		return false, nil
 	}
 	if err := merged.Save(path); err != nil {
-		return err
+		return false, err
 	}
 	fmt.Println("Saved.")
 	nextSteps(merged, changes)
-	return nil
+	return true, nil
 }
 
 func printChanges(changes []scan.Change, res scan.Result) {

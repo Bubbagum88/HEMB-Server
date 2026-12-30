@@ -45,6 +45,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/proxmox"
+	"github.com/Bubbagum88/hemb-server/internal/setupcopy"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 	"github.com/Bubbagum88/hemb-server/internal/voice"
@@ -565,6 +566,7 @@ func cmdApply(path string, args []string) error {
 			_ = os.MkdirAll(filepath.Dir(web.LastApplyFile), 0o755)
 			_ = atomicfile.Write(web.LastApplyFile, b, 0o644)
 		}
+		keepCopy(path)
 	}
 	if ctx.Err() != nil {
 		fmt.Println("\nStopped. What's done stays; sudo hemb resume finishes the rest.")
@@ -579,6 +581,13 @@ func cmdApply(path string, args []string) error {
 		fmt.Println("\nDone. Next: hemb check")
 	}
 	return nil
+}
+
+// keepCopy puts a copy of the setup beside the apps' data after a change, so a rebuild can bring it back.
+func keepCopy(path string) {
+	if err := setupcopy.Save(path); err != nil {
+		fmt.Fprintf(os.Stderr, "note: couldn't keep a copy of HEMB's setup with the apps' data (a rebuild needs it): %v\n", err)
+	}
 }
 
 // keyPath is the web page's access key, beside the config like the other secrets.

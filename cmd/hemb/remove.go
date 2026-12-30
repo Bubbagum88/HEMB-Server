@@ -81,5 +81,8 @@ func cmdRemove(path string, args []string) error {
 			}
 		}
 	})
+	if err == nil && !*dry {
+		keepCopy(path)
+	}
 	return err
 }

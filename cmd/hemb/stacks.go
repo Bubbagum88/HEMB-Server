@@ -12,7 +12,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/stacks"
 )
 
-// cmdStacks lists the Compose projects already on this machine; with --adopt it asks, program by program,
+// cmdStacks lists the containers already on this machine, by Compose project; with --adopt it asks, program by program,
 // whether HEMB should connect to them. Adopted programs go in the config with install off and their stack
 // named, so apply never touches them.
 func cmdStacks(path string, args []string) error {
@@ -27,12 +27,12 @@ func cmdStacks(path string, args []string) error {
 	} else if err != nil {
 		return err
 	}
-	list, err := stacks.List(context.Background(), cat)
+	list, err := stacks.ListAll(context.Background(), cat)
 	if err != nil {
 		return err
 	}
 	if len(list) == 0 {
-		fmt.Println("No Docker Compose projects on this machine.")
+		fmt.Println("No containers on this machine.")
 		return nil
 	}
 	have := map[string]config.Instance{}
@@ -42,7 +42,9 @@ func cmdStacks(path string, args []string) error {
 	var offer []offerItem
 	for _, p := range list {
 		head := p.Name
-		if p.HEMB {
+		if p.Name == "" {
+			head = "On its own, not in a Compose project"
+		} else if p.HEMB {
 			head += " (made by HEMB)"
 		} else if p.Dir != "" {
 			head += " (" + p.Dir + ")"
@@ -80,7 +82,11 @@ func cmdStacks(path string, args []string) error {
 	in := bufio.NewReader(os.Stdin)
 	added := 0
 	for _, o := range offer {
-		q := fmt.Sprintf("\nConnect HEMB to %s (service %s in %s)? HEMB won't change that stack. [y/N] ", o.s.CompName, o.s.Name, o.p.Name)
+		where := "service " + o.s.Name + " in " + o.p.Name
+		if o.p.Name == "" {
+			where = "container " + o.s.Name
+		}
+		q := fmt.Sprintf("\nConnect HEMB to %s (%s)? HEMB won't change it. [y/N] ", o.s.CompName, where)
 		if ask(in, q, "", "y", "n") != "y" {
 			continue
 		}

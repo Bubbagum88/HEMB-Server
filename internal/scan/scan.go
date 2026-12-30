@@ -340,7 +340,7 @@ func identify(ctx context.Context, t target, cands []catalog.Component) []Found 
 			r = probe.Result{OK: true, Detail: "port " + port + " open"}
 		default:
 			r = probe.Run(cctx, probe.Target{Kind: id.Probe, Host: t.host, Port: port})
-			if id.Probe == "mqtt" && strings.Contains(r.Detail, "MQTT broker") {
+			if id.Probe == "mqtt" && strings.HasPrefix(r.Detail, "MQTT broker") {
 				r.OK = true // a broker that refuses an anonymous login is still a broker
 			}
 		}

@@ -126,6 +126,11 @@ func Apply(ctx context.Context, p *engine.Plan, r *verbs.Runner, progress func(S
 
 // installNode runs one app's install steps on this machine: its secrets, its folders, then each step in order.
 func installNode(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engine.Node, emit func(StepResult)) {
+	// before anything is made for it, passwords included: the program there may be one HEMB should connect to
+	if o, ok := portsFree(ctx, r, n); !ok {
+		emit(StepResult{n.Component.ID, "install", o})
+		return
+	}
 	if !r.DryRun {
 		for _, msg := range ensureSecrets(p.Cfg, n.Component) {
 			emit(StepResult{n.Component.ID, "secret", verbs.Outcome{Status: verbs.Done, Detail: msg}})
