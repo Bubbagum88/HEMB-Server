@@ -79,7 +79,8 @@
       "type": "text",
       "default": "admin",
       "advanced": true,
-      "help": "HEMB sets it with the password before qBittorrent starts, and gives both to Sonarr, Radarr, Lidarr and Home Assistant."
+      "help": "HEMB sets it with the password before qBittorrent starts, and gives both to Sonarr, Radarr, Lidarr and Home Assistant.",
+      "change": "recreate"
     },
     {
       "name": "webui_password",
@@ -87,7 +88,8 @@
       "type": "secret",
       "env": "QBT_WEBUI_PASSWORD",
       "generate": true,
-      "help": "HEMB makes it and sets it before qBittorrent first starts, and gives it to Sonarr, Radarr and Lidarr when it connects them. It's kept in secrets/qbittorrent.webui_password beside hemb.json."
+      "help": "HEMB makes it and sets it before qBittorrent first starts, and gives it to Sonarr, Radarr and Lidarr when it connects them. It's kept in secrets/qbittorrent.webui_password beside hemb.json.",
+      "change": "recreate"
     },
     {
       "name": "vpn",
@@ -97,28 +99,70 @@
       "help": "Uses Gluetun with WireGuard; if the VPN drops, qBittorrent loses its connection instead of leaking.",
       "overlay": {
         "true": "compose.vpn.yaml"
-      }
+      },
+      "change": "recreate"
     },
     {
       "name": "vpn_provider",
       "label": "VPN provider (as Gluetun names it: mullvad, protonvpn, airvpn, ivpn, ...)",
       "type": "text",
       "default": "mullvad",
-      "when": "vpn=true"
+      "when": "vpn=true",
+      "change": "recreate"
     },
     {
       "name": "vpn_addresses",
       "label": "WireGuard address from your provider's config file (Address = ...)",
       "type": "text",
       "default": "10.64.0.2/32",
-      "when": "vpn=true"
+      "when": "vpn=true",
+      "change": "recreate"
     },
     {
       "name": "wireguard_key",
       "label": "WireGuard private key from your provider's config file",
       "type": "secret",
       "env": "WIREGUARD_PRIVATE_KEY",
-      "when": "vpn=true"
+      "when": "vpn=true",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/qbittorrent",
+      "is": "state",
+      "why": "settings, the login's hash, and the torrents it knows with how far each one is (qBittorrent/BT_backup), so they go on seeding after a move; the downloads themselves are in the library"
+    },
+    {
+      "path": "{data_dir}/qbittorrent/qBittorrent/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/qbittorrent/qBittorrent/blob/master/Changelog"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Download speed and torrent switches",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "qbittorrent",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "username": "{provider.opt.webui_user}",
+            "password": "{secret:provider.webui_password}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "qbittorrent"
+      }
+    }
+  }
 }
