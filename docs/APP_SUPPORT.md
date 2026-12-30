@@ -95,9 +95,9 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 12 | 31 | 3 | 3 |
-| Update | 46 | 0 | 0 | 3 |
-| Reinstall | 0 | 0 | 46 | 3 |
+| Modify | 12 | 31 | 2 | 4 |
+| Update | 45 | 0 | 0 | 4 |
+| Reinstall | 0 | 0 | 45 | 4 |
 
 ## Every program, by tier
 
@@ -163,7 +163,7 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 | Jellyseerr / Seerr (`jellyseerr`) | automation | 1 · first run by hand | 1 · settings page | 3 · signs in (X-Api-Key) | 1 · by hand | 1 · 0 of 4 auto | 0 · nothing to change | 0 · no policy | 2 · data not described | 9/24 |
 | Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
 | Ombi (`ombi`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
-| Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
+| Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 3 · 2 configure steps | 3 · ask, data known | 3 · data known | 20/24 |
 | Radarr (`radarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
 | Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | n/a | n/a | n/a | 9/12 |
 | Sonarr (`sonarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
@@ -228,7 +228,7 @@ Programs that most others depend on come first (connections, either side), then 
 12. [qBittorrent](#qbittorrent): 14/24, 5 connections
 13. [Jellyseerr / Seerr](#jellyseerr): 9/24, 4 connections
 14. [Deluge](#deluge): 14/24, 4 connections
-15. [Prowlarr](#prowlarr): 15/24, 4 connections
+15. [Prowlarr](#prowlarr): 20/24, 4 connections
 16. [Emby](#emby): 13/24, 3 connections
 17. [Tunarr](#tunarr): 4/12, 2 connections
 18. [Bazarr](#bazarr): 8/24, 2 connections
@@ -965,10 +965,8 @@ Variations:
 <a id="prowlarr"></a>`prowlarr` · acquisition · automation · One place to manage indexers for Sonarr, Radarr, Lidarr and Readarr
 
 Gaps:
-- Setup: first run by hand: "Set Prowlarr's sign-in on HEMB's Logins tab (or in Prowlarr: Settings > General > Authentication), and in Prowlarr add your indexers (Indexers > Add Indexer)."
+- Setup: first run by hand: "In Prowlarr, add your indexers (Indexers > Add Indexer)."
 - Removal: by hand (no remove command yet).
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
 
 Variations:
 - Docker, installed by HEMB: yes.
