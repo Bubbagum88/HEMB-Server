@@ -17,6 +17,9 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
+// A job's copy of the setup goes to the real data folder: never from a test. Set once, as jobs outlive their test.
+func init() { keepCopy = func(string) {} }
+
 func testServer(t *testing.T) *Server {
 	t.Helper()
 	canInstall = func() (bool, string) { return false, "tests never install" }

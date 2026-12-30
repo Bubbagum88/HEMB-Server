@@ -434,6 +434,15 @@ pct exec 200 -- hemb update
 
 The helpers HEMB put in other guests (`hemb agent`) are separate copies; they keep working after HEMB updates.
 
+### Moving to a new system drive or a new machine
+
+After every change HEMB keeps a copy of its setup, with the passwords it made, in `.hemb-setup` inside the folder
+with your apps' data (`/srv/hemb` unless you chose another). To rebuild:
+
+1. Install HEMB again (step 5) and connect the drive with the apps' data, or restore that folder from your backup.
+2. Open the setup wizard and pick **A rebuild**. If HEMB doesn't find the folder itself, write where it is.
+3. Press **Use this setup**, check the Review page, then **Install**.
+
 ## 10. When something goes wrong
 
 **The page doesn't open.**

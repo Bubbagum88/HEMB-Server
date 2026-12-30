@@ -80,3 +80,27 @@ func TestParseDockerState(t *testing.T) {
 		t.Errorf("docker state: %+v", d)
 	}
 }
+
+func TestParseLooseAndRepackaged(t *testing.T) {
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const two = `[
+ {"Name":"/binhex-radarr","Config":{"Image":"binhex/arch-radarr:latest","Labels":{}},"State":{"Status":"running"},"HostConfig":{"NetworkMode":"bridge"},"NetworkSettings":{"Ports":{"7878/tcp":[{"HostPort":"7878"}]}}},
+ {"Name":"/jelly","Config":{"Image":"lscr.io/linuxserver/jellyfin","Labels":{}},"State":{"Status":"running"},"HostConfig":{"NetworkMode":"host"},"NetworkSettings":{"Ports":{}}},
+ {"Name":"/x","Config":{"Image":"someone/jellyfin","Labels":{}},"State":{"Status":"running"},"HostConfig":{},"NetworkSettings":{}}]`
+	list, err := parse([]byte(two), cat, true)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("%v %+v", err, list)
+	}
+	want := []string{"radarr", "jellyfin", ""} // a stranger's image isn't guessed at
+	for i, p := range list {
+		if p.Name != "" || p.HEMB || p.Services[0].Component != want[i] {
+			t.Errorf("%d: %+v, want %q", i, p, want[i])
+		}
+	}
+	if list, _ := Parse([]byte(two), cat); len(list) != 0 {
+		t.Errorf("Parse is for Compose projects only: %+v", list)
+	}
+}

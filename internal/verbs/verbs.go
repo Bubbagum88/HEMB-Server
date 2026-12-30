@@ -318,12 +318,10 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if s.User != "" {
 			req.SetBasicAuth(x(s.User), r.fillSecrets(x(s.Password), vars))
 		}
-		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+		resp, answer, err := r.askWhenUp(ctx, req, s.Expect)
 		if err != nil {
 			return Outcome{Status: Failed, Detail: err.Error()}
 		}
-		answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		resp.Body.Close()
 		if s.AlreadySays != "" && resp.StatusCode/100 != 2 && strings.Contains(string(answer), s.AlreadySays) {
 			return Outcome{Status: Done, Detail: fmt.Sprintf("already done (%s %s answered %d %q)", method, u, resp.StatusCode, s.AlreadySays)}
 		}
@@ -483,6 +481,39 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		return Outcome{Status: Manual, Detail: "needs you", URL: x(s.URL), Text: x(s.Text)}
 	}
 	return Outcome{Status: Failed, Detail: "unknown verb " + s.Verb}
+}
+
+// startingFor is how long a program that answers "not now" (503) gets to finish starting, and startingEvery how often
+// it's asked (tests make them short).
+var startingFor, startingEvery = 2 * time.Minute, 2 * time.Second
+
+// askWhenUp sends a request, again while the program answers 503: it didn't take the request because it's still
+// starting (Jellyfin's page answers well before the rest of it does, on its first run above all).
+func (r *Runner) askWhenUp(ctx context.Context, req *http.Request, expect int) (*http.Response, []byte, error) {
+	client := &http.Client{Timeout: 20 * time.Second}
+	deadline := time.Now().Add(startingFor)
+	for {
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, nil, err
+		}
+		answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusServiceUnavailable || expect == resp.StatusCode || r.NoWait || time.Now().After(deadline) {
+			return resp, answer, nil
+		}
+		live.Say(ctx, "it answers, but it's still starting")
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-time.After(startingEvery):
+		}
+		if req.GetBody != nil { // the first try used it up
+			if req.Body, err = req.GetBody(); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 }
 
 // Verify checks one verify step without changing anything: a probe (test, wait-for: one try), or an api-ensure

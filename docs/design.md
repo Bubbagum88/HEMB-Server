@@ -149,7 +149,18 @@ to it. `ports` moves an endpoint when the default is taken.
 (`com.docker.compose.project`, `.service`, `.project.working_dir`), and matched to the catalog by image. `hemb
 stacks` lists them; `hemb stacks --adopt` asks about each program it recognizes and adds the ones the person
 accepts with `stack` set (and `ports` when the stack published another port). An entry with `stack` is never
-installed or changed by HEMB, only connected to and checked. Stacks named `hemb-<id>` are HEMB's own.
+installed or changed by HEMB, only connected to and checked. Stacks named `hemb-<id>` are HEMB's own. Containers
+made without Compose (docker run, Unraid's Docker page) are listed too, and so are the same programs repackaged by
+linuxserver, hotio and binhex. In the web wizard this is "Some things already run". Before an app's first install HEMB
+also checks that its port is free, so a second copy never fights with, or gets mistaken for, one that's there.
+
+**A rebuild** starts from `<data_dir>/.hemb-setup`, a copy of `hemb.json`, `secrets/` and the Home Assistant token
+that HEMB writes after every apply and removal (`internal/setupcopy`; root only). It sits with the apps' data because
+that data is no use without it: the databases were made with those passwords. It also goes into the Backrest backup
+with the rest of the data folder, encrypted. The wizard's "A rebuild" (and `hemb setup`) finds it, works out where the
+data folder is now, and opens on Review with the earlier answers. A fresh start on the same data folder doesn't
+overwrite an earlier setup's copy: it's renamed to `.hemb-setup.before-<date>`. Apps in Proxmox guests keep their data
+there, so that setup has no copy yet unless its data folder exists on HEMB's own machine.
 
 **Connecting to an existing program**, however it was installed (native, an LXC, a NAS app, a Home Assistant
 add-on, another Compose stack): `host` is enough when it answers plain http on its usual port. Otherwise `url` gives

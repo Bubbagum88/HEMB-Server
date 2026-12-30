@@ -33,6 +33,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/setupcopy"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 	"github.com/Bubbagum88/hemb-server/internal/voice"
@@ -74,7 +75,13 @@ type wizAnswers struct {
 	Apps           []string `json:"apps"`
 	DataDir        string   `json:"data_dir"`
 	MediaDir       string   `json:"media_dir"`
-	Backups        struct {
+	// On a NAS: where the compose files go and who owns the files (elsewhere the config's own values stay).
+	StackDir string `json:"stack_dir,omitempty"`
+	PUID     int    `json:"puid,omitempty"`
+	PGID     int    `json:"pgid,omitempty"`
+	// Connect: the programs that run already (situation.go). nil: not asked, they stay as they are.
+	Connect *[]wizConnect `json:"connect,omitempty"`
+	Backups struct {
 		Enabled  bool     `json:"enabled"`
 		Target   string   `json:"target"`   // share, usb, sftp
 		Location string   `json:"location"` // //desktop/HEMB-Backup, /media/usb, user@host:/path
@@ -285,7 +292,8 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
 
-	ans := wizAnswers{Situation: "fresh", DataDir: cfg.DataDir, MediaDir: cfg.MediaDir}
+	connect := s.wizConnects(cfg)
+	ans := wizAnswers{Situation: "fresh", DataDir: cfg.DataDir, MediaDir: cfg.MediaDir, StackDir: cfg.StackDir, PUID: cfg.PUID, PGID: cfg.PGID, Connect: &connect}
 	if cfg.Home != nil && cfg.Home.Kind != "" {
 		ans.Situation = cfg.Home.Kind
 	}
@@ -353,8 +361,12 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var draft json.RawMessage
+	earlier := ""
 	if !configured {
 		draft = s.readDraft() // answers from an earlier visit, not installed yet
+		if c, err := setupcopy.At(filepath.Join(cfg.DataDir, setupcopy.Dir)); err == nil {
+			earlier = c.Path // a rebuild can bring it back
+		}
 	}
 	var drive *Disk
 	if d := diskUsage(cfg.DataDir, cfg.DataDir); len(d) > 0 {
@@ -363,10 +375,11 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"configured": configured, "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
 		"runs_on": detectRunsOn(), // proxmox.Detect: a hint for the Welcome step's cluster question
+		"nas":     detectNAS(),    // the same kind of hint, for a NAS
 		"apps":    apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
 		"ha_token_set": cfg.Token() != "", "can_install": can, "why_not": why, "config_path": s.ConfigPath,
 		"backup_folders": backupFolders, "voice": voice.Recommend(s.Catalog, s.Sys, cfg.Voice),
-		"draft": draft, "docker": docker,
+		"draft": draft, "docker": docker, "earlier": earlier,
 	})
 }
 
@@ -644,6 +657,23 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		home.Platform, home.PlatformDetail = ans.Platform, strings.TrimSpace(ans.PlatformDetail)
 	}
 	cfg.Home = &home
+	if home.Platform == "nas" {
+		if d := strings.TrimSpace(ans.StackDir); d != "" {
+			if !strings.HasPrefix(d, "/") || strings.Contains(d, "..") {
+				return cfg, errors.New("the folder for compose files must be a full path like /srv/hemb/stack")
+			}
+			cfg.StackDir = filepath.Clean(d)
+		}
+		if ans.PUID < 0 || ans.PGID < 0 {
+			return cfg, errors.New("the user and group numbers can't be negative")
+		}
+		if ans.PUID > 0 {
+			cfg.PUID = ans.PUID
+		}
+		if ans.PGID > 0 {
+			cfg.PGID = ans.PGID
+		}
+	}
 	if ans.Voice != nil {
 		v := *ans.Voice
 		if v.Adopted == nil && cfg.Voice != nil {
@@ -688,6 +718,16 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		old[in.ID] = in
 		if !in.Install && in.ID != "home-assistant" {
 			kept = append(kept, in)
+		}
+	}
+	if ans.Connect != nil {
+		apps := ans.Apps
+		if ans.Backups.Enabled {
+			apps = append(slices.Clone(apps), "backrest")
+		}
+		var err error
+		if kept, err = s.connected(cfg, *ans.Connect, apps); err != nil {
+			return cfg, err
 		}
 	}
 	seen := map[string]bool{}
@@ -791,7 +831,10 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		dup := false
 		for i := range kept {
 			if kept[i].ID == in.ID {
-				kept[i], dup = in, true
+				dup = true
+				if ans.Connect == nil || kept[i].Install { // one that runs already is used as it is
+					kept[i] = in
+				}
 			}
 		}
 		if !dup {
@@ -926,6 +969,7 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 			_ = os.MkdirAll(filepath.Dir(LastApplyFile), 0o755)
 			_ = atomicfile.Write(LastApplyFile, b, 0o644)
 		}
+		keepCopy(s.ConfigPath)
 		a.mu.Lock()
 		a.Running, a.Done, a.Stopped = false, true, ctx.Err() != nil
 		a.mu.Unlock()
