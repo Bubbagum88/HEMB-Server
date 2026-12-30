@@ -214,7 +214,7 @@ func (m *machine) problems(t *testing.T) (bad []string) {
 		}
 	}
 	for _, r := range rep.Routes {
-		if r.Provider == "" || r.OK || r.Provider == "plex" { // Plex links sign in at plex.tv, with a person's account
+		if r.Provider == "" || r.OK || r.Provider == "Plex Media Server" { // Plex links sign in at plex.tv, with a person's account
 			continue
 		}
 		why := r.BrokenAt
