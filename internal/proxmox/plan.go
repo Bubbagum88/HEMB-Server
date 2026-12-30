@@ -28,6 +28,7 @@ type GuestPlan struct {
 	Apps      []string
 	Important bool
 	Devices   []string
+	Image     *catalog.VMImage // a VM made from this ready-made disk; nil for guests HEMB puts its agent in
 
 	Cores  int
 	RAMMB  int
@@ -37,15 +38,16 @@ type GuestPlan struct {
 	// derived from the node
 	CPUType   string // VMs only
 	Storage   string // where its disk goes
-	Templates string // where its LXC template is kept
+	Templates string // where its LXC template is kept, or where a VM's ready-made disk is taken in
 	Bridge    string
 	Address   string // 192.168.1.56/24, or dhcp
 	Gateway   string
 	Features  []string // LXC features: Docker inside an unprivileged container needs nesting and keyctl
 
-	minCores  int // the most cores an app here says it needs (catalog requires.cores); more is only nice to have
-	minRAMMB  int // its apps' everyday use and the system, without room for peaks: the least it can run with
-	wantRAMMB int // the size it would like, when it got less (the node had no more free)
+	minCores  int  // the most cores an app here says it needs (catalog requires.cores); more is only nice to have
+	minRAMMB  int  // its apps' everyday use and the system, without room for peaks: the least it can run with
+	x86v2     bool // something here needs an x86-64-v2 processor
+	wantRAMMB int  // the size it would like, when it got less (the node had no more free)
 
 	Why      []string  // reasons for the choices, in plain words
 	Problems []Finding // what is wrong (Block) or unwise (Warn) about it
@@ -183,6 +185,9 @@ func MakePlan(in Input) Plan {
 			continue
 		}
 		g := sizeGuest(name, groups[name], bigData[purposeOf[name]], in.Packing == "tight")
+		if g.Kind == "vm" || o.Kind == "vm" {
+			fromImage(&g, groups[name], in.Facts)
+		}
 		applyChoices(&g, o, groups[name])
 		guests = append(guests, g)
 	}
@@ -225,6 +230,9 @@ func MakePlan(in Input) Plan {
 	}
 	used := usedAddresses(in.Overrides)
 	x86v2Of := func(g *GuestPlan) bool {
+		if g.Image != nil {
+			return g.Image.X86V2 // the app runs from the image, not from HEMB's container of it
+		}
 		for _, id := range g.Apps {
 			if known[id].Req.X86V2 {
 				return true
@@ -238,6 +246,7 @@ func MakePlan(in Input) Plan {
 	var later []*GuestPlan
 	for i := range guests {
 		g := &guests[i]
+		g.x86v2 = x86v2Of(g)
 		if in.Overrides[g.Name].Node == "" && in.Overrides[g.Name].RAMMB == 0 && g.minRAMMB < g.RAMMB &&
 			!fitsAt(g, g.RAMMB, in, p.Rules, budget, x86v2Of(g)) && fitsAt(g, g.minRAMMB, in, p.Rules, budget, x86v2Of(g)) {
 			g.wantRAMMB, g.RAMMB = g.RAMMB, g.minRAMMB
@@ -268,6 +277,9 @@ func MakePlan(in Input) Plan {
 			if x.Name == g.Name {
 				ex := x
 				g.Exists = &ex
+				if hasTag(x, "hemb") && (x.Kind == "lxc") != (g.Kind == "lxc") {
+					g.Problems = append(g.Problems, Finding{Level: Block, Rule: "other-kind", Text: fmt.Sprintf("%s was already made as a %s (%d on %s), and one kind can't be turned into the other: give the new guest another name", x.Name, kindName(x.Kind), x.ID, x.Node)})
+				}
 				if !hasTag(x, "hemb") {
 					g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "name-taken", Text: fmt.Sprintf("%s %d on %s is already called %s and wasn't made by HEMB: HEMB won't touch it, so give this guest another name or adopt that one", kindName(x.Kind), x.ID, x.Node, x.Name)})
 				}
@@ -363,6 +375,36 @@ func sizeGuest(name string, apps []App, big, tight bool) GuestPlan {
 	return g
 }
 
+// fromImage turns the guest into a VM made from the ready-made disk of the app in it, when the app has one.
+func fromImage(g *GuestPlan, apps []App, f Facts) {
+	var a App
+	for _, x := range apps {
+		if x.Guest != nil && x.Guest.VMImage != nil {
+			a = x
+		}
+	}
+	if a.ID == "" {
+		return
+	}
+	img := a.Guest.VMImage
+	g.Image = img
+	if len(apps) > 1 {
+		g.Problems = append(g.Problems, Finding{Level: Block, Rule: "own-vm", Text: fmt.Sprintf("%s takes a whole VM, and HEMB can't install other apps in it: give it a guest of its own (hemb proxmox set haos kind=vm apps=%s)", img.Name, a.ID)})
+	}
+	if f.Version != "" && !versionAtLeast(f.Version, 8, 4) {
+		g.Problems = append(g.Problems, Finding{Level: Block, Rule: "old-proxmox", Text: fmt.Sprintf("Proxmox VE %s can't take a VM's disk through its API: update Proxmox to 8.4 or later", f.Version)})
+	}
+	g.RAMMB, g.minRAMMB, g.SwapMB = img.RAMMB, img.RAMMB, 0
+	g.Cores, g.minCores = img.Cores, img.Cores
+	g.DiskGB = img.DiskGB
+	g.Why = []string{"VM: " + img.Why, fmt.Sprintf("%d MB RAM and a %d GB disk: the least %s asks for", img.RAMMB, img.DiskGB, img.Name)}
+}
+
+// versionAtLeast compares a Proxmox version (9.3.1) with a major and minor number.
+func versionAtLeast(v string, major, minor int) bool {
+	return !versionNewer(fmt.Sprintf("%d.%d", major, minor), v)
+}
+
 func applyChoices(g *GuestPlan, o config.ProxmoxGuest, apps []App) {
 	set := func(field string) { g.Chosen = append(g.Chosen, field) }
 	if o.Kind != "" && o.Kind != g.Kind {
@@ -388,6 +430,9 @@ func applyChoices(g *GuestPlan, o config.ProxmoxGuest, apps []App) {
 		set("ram_mb")
 	}
 	if o.DiskGB > 0 {
+		if g.Image != nil && o.DiskGB < g.Image.DiskGB {
+			g.Problems = append(g.Problems, Finding{Level: Block, Rule: "small-disk", Text: fmt.Sprintf("%s comes on a %d GB disk, which can be made bigger but not smaller", g.Image.Name, g.Image.DiskGB)})
+		}
 		g.DiskGB = o.DiskGB
 		set("disk_gb")
 	}
@@ -436,11 +481,16 @@ func cannot(g *GuestPlan, n Node, nr NodeRules, budgetMB int, x86v2 bool) []stri
 	}
 	if len(nr.Disks) == 0 {
 		why = append(why, "it has no storage for guest disks")
-	} else if s := bestStorage(n, nr, g.DiskGB, ""); s == "" {
+	} else if s := bestStorage(n, nr, g.DiskGB, g.Kind); s == "" {
 		why = append(why, fmt.Sprintf("no storage there has %d GB free", g.DiskGB))
 	}
 	if len(nr.Bridges) == 0 {
 		why = append(why, "it has no network bridge")
+	}
+	if g.Image != nil {
+		if s, _ := importStorage(n); s == "" {
+			why = append(why, fmt.Sprintf("it has no folder storage with %d GB free to take in the VM's disk", imageRoomGB))
+		}
 	}
 	if g.Kind == "lxc" && len(nr.Templates) == 0 {
 		why = append(why, "it has no storage for LXC templates")
@@ -551,8 +601,25 @@ func derive(g *GuestPlan, in Input, r Rules, used map[netip.Addr]bool) {
 	g.Cores = min(g.Cores, max(n.CPU.Threads, 1))
 
 	if g.Kind == "vm" {
+		why := r.CPUWhy
 		g.CPUType = r.CPUType
-		g.Why = append(g.Why, "CPU type "+r.CPUType+": "+r.CPUWhy)
+		if g.x86v2 && nr.X86V2 && level(r.CPUType) > level("x86-64-v2") {
+			// a node with an older processor can't run this VM at all, so it doesn't hold the CPU type back
+			g.CPUType = nr.CPUType
+			for _, x := range r.Nodes {
+				if x.X86V2 && level(x.CPUType) > level(g.CPUType) {
+					g.CPUType = x.CPUType
+				}
+			}
+			why = "the newest type every node that can run this VM has"
+		}
+		g.Why = append(g.Why, "CPU type "+g.CPUType+": "+why)
+		if g.Image != nil {
+			var turnOn bool
+			if g.Templates, turnOn = importStorage(n); turnOn {
+				g.Why = append(g.Why, "HEMB turns on the content type Import for storage "+g.Templates+", so it can take in the VM's disk")
+			}
+		}
 	} else {
 		g.Features = []string{"nesting=1", "keyctl=1"}
 		if len(nr.Templates) > 0 {
@@ -597,6 +664,12 @@ func derive(g *GuestPlan, in Input, r Rules, used map[netip.Addr]bool) {
 	g.Gateway = br.Gateway
 
 	switch {
+	case g.Image != nil:
+		g.Address = "dhcp"
+		if o.Address != "" && o.Address != "dhcp" {
+			g.Problems = append(g.Problems, Finding{Level: Block, Node: g.Node, Rule: "image-address", Text: fmt.Sprintf("%s takes its address from your router and can't be given one from outside: leave the address empty, and reserve one for it in the router once it's made", g.Image.Name)})
+		}
+		g.Why = append(g.Why, "address from your router (DHCP): reserve it there once the VM is made, so it stays the same")
 	case o.Address != "":
 		g.Address = o.Address
 	default:
@@ -627,13 +700,13 @@ func notes(g *GuestPlan, known map[string]App) {
 		a := known[id]
 		switch a.Req.GPU {
 		case "required":
-			g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "gpu", Text: id + " needs graphics, and passing a GPU through to a guest isn't planned yet"})
+			g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "gpu", Text: id + " needs graphics: hemb options " + id + " gpu=intel-amd lends its container the Intel or AMD graphics of " + g.Node})
 		case "recommended":
-			g.Problems = append(g.Problems, Finding{Level: Info, Rule: "gpu", Text: id + " works better with graphics; until GPU passthrough is planned it uses the processor"})
+			g.Problems = append(g.Problems, Finding{Level: Info, Rule: "gpu", Text: id + " works better with graphics. If " + g.Node + " has Intel or AMD graphics: hemb options " + id + " gpu=intel-amd"})
 		}
 	}
 	if contains(g.Devices, "usb") {
-		g.Problems = append(g.Problems, Finding{Level: Info, Rule: "usb", Text: "an app here may want a USB stick (Zigbee, Z-Wave): pass it through on " + g.Node + " once the guest exists"})
+		g.Problems = append(g.Problems, Finding{Level: Info, Rule: "usb", Text: "Home Assistant can use a Zigbee or Z-Wave stick plugged into " + g.Node + ": hand it over with hemb proxmox usb"})
 	}
 }
 
@@ -654,6 +727,28 @@ func bestStorage(n Node, nr NodeRules, needGB int, kind string) string {
 		}
 	}
 	return best
+}
+
+// imageRoomGB is what a ready-made disk may take while it is taken in (Home Assistant OS is about 0.6 GB packed).
+const imageRoomGB = 2
+
+// importStorage is the node's storage a VM's ready-made disk is uploaded to: one with the content type Import, or
+// else a plain folder on the node (local) where it can be turned on. A NAS share never gets it turned on.
+func importStorage(n Node) (id string, turnOn bool) {
+	for _, s := range n.Storage {
+		if s.Active && s.FreeGB >= imageRoomGB && s.Content["import"] {
+			switch s.Type {
+			case "dir", "nfs", "cifs", "btrfs", "cephfs":
+				return s.ID, false
+			}
+		}
+	}
+	for _, s := range n.Storage {
+		if s.Active && s.FreeGB >= imageRoomGB && s.Type == "dir" {
+			return s.ID, true
+		}
+	}
+	return "", false
 }
 
 func storageOn(n Node, id string) (Storage, bool) {

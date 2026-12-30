@@ -25,6 +25,10 @@ type NodeAgent interface {
 	LXCMount(ctx context.Context, req agent.LXCMountRequest) (string, error)
 	SMB(ctx context.Context) (agent.SMBState, error)
 	ShareFolder(ctx context.Context, req agent.SMBShareRequest) (string, error)
+	USB(ctx context.Context) ([]agent.USBDevice, error)
+	GPUs(ctx context.Context) ([]agent.GPU, error)
+	LXCDevice(ctx context.Context, req agent.LXCDeviceRequest) (string, error)
+	SetBackupJob(ctx context.Context, req agent.BackupJob) (string, error)
 }
 
 // NodeHost is the paired machine that is HEMB's agent on that node ("" when there is none).
@@ -45,7 +49,7 @@ func NodeHost(cfg config.Config, node string) string {
 func (mk Maker) nodeAgent(cfg config.Config, node string) (NodeAgent, error) {
 	h := NodeHost(cfg, node)
 	if h == "" {
-		return nil, fmt.Errorf("HEMB's agent isn't on %s yet (the wizard's Where step: \"Let HEMB use this node's drives\")", node)
+		return nil, fmt.Errorf("HEMB's agent isn't on %s yet (the setup wizard's Storage and Guests steps put it there)", node)
 	}
 	if mk.AgentFor != nil {
 		return mk.AgentFor(cfg, h)

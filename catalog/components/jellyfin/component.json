@@ -413,7 +413,10 @@
         "domain": "jellyfin"
       },
       "voice": [
-        "play the movie Up on the living room TV (home-assistant/packages/hemb_media.yaml)"
+        "play the movie Up on the living room TV (home-assistant/packages/hemb_media.yaml)",
+        "play the show Bluey season 2 episode 3",
+        "play the next episode",
+        "what's playing"
       ]
     },
     "music-assistant": {

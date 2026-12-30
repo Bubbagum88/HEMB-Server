@@ -183,7 +183,7 @@ func (d *diskPVE) pair(context.Context, string, string, string) (string, string,
 	return "sha256:" + strings.Repeat("ab", 32), "token-placeholder", agent.Facts{Version: "dev"}, nil
 }
 
-var faultScenarios = map[string]faulttest.Scenario{"make": faultMake}
+var faultScenarios = map[string]faulttest.Scenario{"make": faultMake, "make-vm": faultMakeVM}
 
 func TestFaultChild(t *testing.T) { faulttest.Child(t, faultScenarios) }
 

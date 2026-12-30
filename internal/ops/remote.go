@@ -12,6 +12,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
@@ -43,14 +44,14 @@ func removeRemote(ctx context.Context, cfg config.Config, inst config.Instance, 
 		emit(StepResult{inst.ID, where, verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}})
 		return fmt.Errorf("couldn't reach %s's agent; nothing was changed: %w", m.Label(inst.Host), err)
 	}
-	err = c.Remove(onMachine(ctx, where), agent.RemoveRequest{Version: Version, ID: inst.ID, DryRun: dry}, func(st agent.Step) {
+	err = c.Remove(onMachine(ctx, where), agent.RemoveRequest{Version: Version, ID: inst.ID, DryRun: dry, History: events.From(ctx).Job}, func(st agent.Step) {
 		emit(StepResult{st.Component, where + ": " + st.Label, st.Outcome})
 	})
 	switch {
 	case err == nil:
 		return nil
 	case ctx.Err() != nil:
-		emit(StepResult{inst.ID, where, stopped})
+		emit(StepResult{inst.ID, where, stoppedThere(err)})
 		return fmt.Errorf("stopped: %s is still in this home; remove it again to finish", inst.ID)
 	case unreachable(err):
 		o := waitsFor(m, inst.Host, err.Error())
@@ -84,12 +85,12 @@ func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engi
 		return
 	}
 	req := agent.InstallRequest{Version: Version, Config: SubConfig(p.Cfg, host, n.Instance.ID), ID: n.Instance.ID,
-		Secrets: secretsOf(p.Cfg, n.Component), ShareLogins: shareLogins(p.Cfg, host), DryRun: r.DryRun}
+		Secrets: secretsOf(p.Cfg, n.Component), ShareLogins: shareLogins(p.Cfg, host), DryRun: r.DryRun, History: events.From(ctx).Job}
 	saved, err := c.Install(onMachine(ctx, where), req, func(st agent.Step) {
 		emit(StepResult{st.Component, where + ": " + st.Label, st.Outcome})
 	})
 	if err != nil && ctx.Err() != nil {
-		emit(StepResult{n.Component.ID, where, stopped})
+		emit(StepResult{n.Component.ID, where, stoppedThere(err)})
 		return
 	}
 	if err != nil && unreachable(err) && !r.DryRun {
@@ -108,6 +109,15 @@ func installRemote(ctx context.Context, p *engine.Plan, r *verbs.Runner, n *engi
 			}
 		}
 	}
+}
+
+// stoppedThere is the step a Stop ended on another machine, saying so when that machine couldn't be told.
+func stoppedThere(err error) verbs.Outcome {
+	o := stopped
+	if errors.Is(err, agent.ErrStopNotHeard) {
+		o.Detail += ": " + err.Error()
+	}
+	return o
 }
 
 // onMachine names the machine on the live progress that comes back from its agent, as its steps' labels do.
