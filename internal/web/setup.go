@@ -33,6 +33,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 	"github.com/Bubbagum88/hemb-server/internal/setupcopy"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
@@ -69,6 +70,7 @@ type need struct {
 }
 
 type wizAnswers struct {
+	Rev            string   `json:"rev,omitempty"`   // on the way in: the saved answers this page started from (revOf)
 	Situation      string   `json:"situation"`       // fresh, existing, reinstall, other
 	Platform       string   `json:"platform"`        // what HEMB runs on (config.HomePlatforms); "" = not answered yet
 	PlatformDetail string   `json:"platform_detail"` // which one: Synology, Hyper-V...
@@ -97,6 +99,7 @@ type wizAnswers struct {
 	HA         struct {
 		Enabled bool   `json:"enabled"`
 		Later   bool   `json:"later,omitempty"` // no Home Assistant yet: the person installs it later
+		Make    bool   `json:"make,omitempty"`  // HEMB makes Home Assistant OS in a VM on the Proxmox cluster
 		URL     string `json:"url"`
 		Token   string `json:"token,omitempty"` // never sent back to the page
 	} `json:"ha"`
@@ -127,6 +130,7 @@ var backupFolders = map[string]string{
 
 // applyState is the progress of the one apply the page may run at a time.
 type applyState struct {
+	jobs    sync.WaitGroup // the running job, with the check that follows it; tests wait for it
 	mu      sync.Mutex
 	Running bool             `json:"running"`
 	Done    bool             `json:"done"`
@@ -278,20 +282,8 @@ func (s *Server) fallbacks(c catalog.Component, answers map[string]string) map[s
 	return out
 }
 
-func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
-	cfg, configured, err := s.loadConfig()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var apps []wizApp
-	for _, c := range s.Catalog.List {
-		if installable(c) && !c.ConnectFirst {
-			apps = append(apps, s.appInfo(c, cfg))
-		}
-	}
-	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
-
+// answersOf is a saved setup as the wizard's answers.
+func (s *Server) answersOf(cfg config.Config, configured bool) wizAnswers {
 	connect := s.wizConnects(cfg)
 	ans := wizAnswers{Situation: "fresh", DataDir: cfg.DataDir, MediaDir: cfg.MediaDir, StackDir: cfg.StackDir, PUID: cfg.PUID, PGID: cfg.PGID, Connect: &connect}
 	if cfg.Home != nil && cfg.Home.Kind != "" {
@@ -312,6 +304,8 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 			if v, ok := in.Vars["backup_include"]; ok {
 				ans.Backups.Include = strings.Fields(strings.ReplaceAll(v, ",", " "))
 			}
+		case in.ID == "home-assistant" && in.InstallsHere() && clusterMode(cfg) && haosPlanned(cfg):
+			ans.HA.Make = true // its VM isn't made yet
 		case in.ID == "home-assistant":
 			ans.HA.Enabled = true
 		case in.Install:
@@ -336,6 +330,24 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	ans.Voice = cfg.Voice
 	ans.Proxmox = wizProxmoxFrom(cfg)
+	return ans
+}
+
+func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
+	cfg, configured, err := s.loadConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	var apps []wizApp
+	for _, c := range s.Catalog.List {
+		if installable(c) && !c.ConnectFirst {
+			apps = append(apps, s.appInfo(c, cfg))
+		}
+	}
+	sort.SliceStable(apps, func(i, j int) bool { return apps[i].Name < apps[j].Name })
+
+	ans := s.answersOf(cfg, configured)
 	_, pwSet := cfg.Secret("backrest", "repo_password")
 	can, why := canInstall()
 
@@ -373,7 +385,7 @@ func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
 		drive = &d[0]
 	}
 	writeJSON(w, map[string]any{
-		"configured": configured, "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
+		"configured": configured, "rev": revOf(configured, ans), "machine": s.Sys, "x86_v2": s.Sys.X86V2(), "drive": drive, "notes": notes,
 		"runs_on": detectRunsOn(), // proxmox.Detect: a hint for the Welcome step's cluster question
 		"nas":     detectNAS(),    // the same kind of hint, for a NAS
 		"apps":    apps, "answers": ans, "backup_password_set": pwSet, "backup_password_path": cfg.SecretPath("backrest", "repo_password"),
@@ -547,9 +559,14 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	cfg, _, err := s.loadConfig()
+	cfg, configured, err := s.loadConfig()
 	if err != nil {
 		http.Error(w, "the config file has a problem: "+err.Error(), http.StatusConflict)
+		return
+	}
+	if now := revOf(configured, s.answersOf(cfg, configured)); ans.Rev != "" && ans.Rev != now {
+		w.Header().Set("X-HEMB-Rev", now) // saving anyway sends this one
+		http.Error(w, "the setup was changed somewhere else since you opened this page"+lastChange(), http.StatusConflict)
 		return
 	}
 	cfg = cfg.For(s.who(r))
@@ -598,7 +615,9 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dropDraft() // the saved setup holds the answers now
 	release()     // the apply takes the lock itself
-	writeJSON(w, s.startApply(s.who(r), ans.Apps))
+	m := s.startApply(s.who(r), ans.Apps)
+	m["rev"] = revOf(true, s.answersOf(cfg, true))
+	writeJSON(w, m)
 }
 
 func (s *Server) isRequiredSecret(comp, opt string) bool {
@@ -688,7 +707,25 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 		if pm.Use && pm.Fingerprint == "" {
 			return cfg, errors.New("connect to Proxmox on the Where step, or choose this machine")
 		}
+		had := cfg.Proxmox
 		cfg.Proxmox = pm.toConfig()
+		var sticks []config.ProxmoxUSB
+		if had != nil {
+			sticks = had.USB
+		}
+		cfg.Proxmox.SetUSB(pm.USB, sticks)
+		if b := cfg.Proxmox.Backup; b != nil {
+			if had != nil && had.Backup != nil && had.Backup.Storage == b.Storage {
+				b.Since = had.Backup.Since
+			} else {
+				b.Since = time.Now().UTC().Truncate(time.Second)
+			}
+			if b.Server != nil && pm.BackupPass != "" {
+				if err := cfg.SetSecret(config.BackupServerSecret, "password", pm.BackupPass); err != nil {
+					return cfg, err
+				}
+			}
+		}
 		cfg = s.withNodeAgents(cfg) // the node agents paired on the Storage step
 		if pm.Secret != "" {
 			if err := cfg.SetProxmoxSecret(pm.Secret); err != nil {
@@ -753,6 +790,9 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 				vars[k] = v
 			}
 			in.Vars = vars
+		}
+		if pm := ans.Proxmox; pm != nil && pm.Use && pm.Graphics != nil && proxmox.TakesGraphics(c) {
+			in.Vars = withGraphics(in.Vars, slices.Contains(pm.Graphics, id))
 		}
 		kept = append(kept, in)
 	}
@@ -841,19 +881,29 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 			kept = append(kept, in)
 		}
 	}
-	cfg.HA.Later = !ans.HA.Enabled && ans.HA.Later
-	if ans.HA.Enabled {
-		u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-			return cfg, errors.New("write the Home Assistant address like http://homeassistant.local:8123")
+	makeHA := ans.HA.Make && !ans.HA.Enabled
+	cfg.HA.Later = !ans.HA.Enabled && (ans.HA.Later || makeHA)
+	if makeHA {
+		if err := planHAOS(&cfg, old); err != nil {
+			return cfg, err
 		}
-		cfg.HA.URL = strings.TrimRight(u.String(), "/")
+	}
+	if ans.HA.Enabled || makeHA {
 		in := old["home-assistant"]
-		if in.Install && in.Host == "" && in.URL == "" {
-			// HEMB installed Home Assistant Container on this machine: keep it HEMB's, at the address given
-			in.ID = "home-assistant"
+		if makeHA {
+			in.ID, in.Install = "home-assistant", true // in its VM, once that is made
 		} else {
-			in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+			u, err := url.Parse(strings.TrimSpace(ans.HA.URL))
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+				return cfg, errors.New("write the Home Assistant address like http://homeassistant.local:8123")
+			}
+			cfg.HA.URL = strings.TrimRight(u.String(), "/")
+			if in.Install && in.Host == "" && in.URL == "" {
+				// HEMB installed Home Assistant Container on this machine: keep it HEMB's, at the address given
+				in.ID = "home-assistant"
+			} else {
+				in.ID, in.Install, in.Host = "home-assistant", false, u.Hostname()
+			}
 		}
 		if len(engines) == 2 {
 			use := map[string]string{}
@@ -955,7 +1005,7 @@ func (s *Server) startJob(who events.Who, apps []string, kind string, run func(c
 	}
 	ctx = events.With(ctx, jr.Who())
 
-	go func() {
+	a.jobs.Go(func() {
 		defer cancel()
 		defer lock.Release() // also let go if the job crashes; a dead process lets go by itself
 		step := func(sr ops.StepResult) {
@@ -977,7 +1027,7 @@ func (s *Server) startJob(who events.Who, apps []string, kind string, run func(c
 		cctx, ccancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer ccancel()
 		s.safeCheck(cctx)
-	}()
+	})
 	return a.snapshot()
 }
 

@@ -28,6 +28,19 @@ func (f *fakeNodeAgent) LXCMount(_ context.Context, r agent.LXCMountRequest) (st
 	return "passed in", nil
 }
 
+func (f *fakeNodeAgent) USB(context.Context) ([]agent.USBDevice, error) { return nil, nil }
+func (f *fakeNodeAgent) GPUs(context.Context) ([]agent.GPU, error)      { return nil, nil }
+func (f *fakeNodeAgent) LXCDevice(_ context.Context, r agent.LXCDeviceRequest) (string, error) {
+	b, _ := json.Marshal(r)
+	f.calls = append(f.calls, "device "+string(b))
+	return "done", nil
+}
+
+func (f *fakeNodeAgent) SetBackupJob(_ context.Context, r agent.BackupJob) (string, error) {
+	f.calls = append(f.calls, r.Command())
+	return "set", nil
+}
+
 func (f *fakeNodeAgent) SMB(context.Context) (agent.SMBState, error) { return agent.SMBState{}, nil }
 func (f *fakeNodeAgent) ShareFolder(_ context.Context, r agent.SMBShareRequest) (string, error) {
 	b, _ := json.Marshal(r)

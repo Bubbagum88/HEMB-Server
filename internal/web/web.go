@@ -67,11 +67,16 @@ type Server struct {
 
 	mu     sync.Mutex
 	report *ops.Report
-	plan   *engine.Plan
-	busy   sync.Mutex
-	apply  applyState
-	media  remoteMedia
-	cpu    cpuMeter
+	// checking: a check runs now. checkErr: why the last one gave no result, so report is an older one's.
+	checking bool
+	checkErr string
+	looked   string        // changeStamp at the start of the last check
+	every    time.Duration // between timed checks (Run)
+	plan     *engine.Plan
+	busy     sync.Mutex
+	apply    applyState
+	media    remoteMedia
+	cpu      cpuMeter
 }
 
 type catalogEntry struct {
@@ -87,24 +92,43 @@ type catalogEntry struct {
 	Blocked     bool `json:"blocked,omitempty"`
 }
 
+// checkLimit ends a check that hangs, so the next one can start.
+const checkLimit = 3 * time.Minute
+
+// check tests everything now. A check already running may have looked before the change this one is for, so it is
+// waited for, not taken for this one.
 func (s *Server) check(ctx context.Context) {
-	if !s.busy.TryLock() {
-		return
+	ctx, cancel := context.WithTimeout(ctx, checkLimit)
+	defer cancel()
+	for !s.busy.TryLock() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 	defer s.busy.Unlock()
+	s.setChecking(true, s.changeStamp())
+	defer s.setChecking(false, "")
 	p, err := s.Plan()
 	if errors.Is(err, os.ErrNotExist) {
 		return // not set up yet: the page shows the setup wizard
 	}
 	if err != nil {
-		events.Add("failed", "config: "+err.Error())
+		if s.checkFailed("HEMB can't read its setup: " + err.Error()) {
+			events.Add("failed", "config: "+err.Error())
+		}
 		return
 	}
 	rep := ops.Check(ctx, p, s.Runner)
+	if ctx.Err() != nil { // cut off half-way: what it hadn't reached would show as broken
+		s.checkFailed("the last check was cut off before it finished")
+		return
+	}
 	s.noteRestart(ctx, p.Cfg, rep)
 	s.mu.Lock()
 	prev := s.report
-	s.report, s.plan = &rep, p
+	s.report, s.plan, s.checkErr = &rep, p, ""
 	s.mu.Unlock()
 	// log routes that changed state since the last check; the first check after a start says it once for all
 	was, working := map[string]bool{}, 0
@@ -231,6 +255,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apply/retry", post(s.handleRetry))
 	mux.HandleFunc("/api/apps/add", post(s.handleAddApp))
 	mux.HandleFunc("/api/apps/remove", post(s.handleRemoveApp))
+	mux.HandleFunc("GET /api/live", s.handleLive)
 	mux.HandleFunc("GET /api/history", s.handleHistory)
 	mux.HandleFunc("GET /api/history/export", s.handleHistoryExport)
 	mux.HandleFunc("/api/help", s.handleHelp)
@@ -244,7 +269,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/help/option", post(s.handleHelpOption))
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		rep, p := s.report, s.plan
+		rep, p, check := s.report, s.plan, s.checkView()
 		s.mu.Unlock()
 		inHome := map[string]bool{}
 		name := ""
@@ -279,7 +304,7 @@ func (s *Server) Handler() http.Handler {
 				setup["backups_paths"] = in.Vars["backup_paths"]
 			}
 		}
-		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep,
+		writeJSON(w, map[string]any{"server": name, "version": s.Version, "machine": s.Sys, "report": rep, "check": check,
 			"events": events.Recent(40), "history_problem": events.Problem(), "catalog": cat, "last_apply": apply, "setup": setup,
 			"live": readLive(&s.cpu, s.media.storage(cfg)), "apply": s.applyView()})
 	})
@@ -299,9 +324,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-		defer cancel()
-		s.check(ctx)
+		s.safeCheck(context.WithoutCancel(r.Context())) // it finishes for the other pages too when this one is closed
 		w.WriteHeader(http.StatusNoContent)
 	})
 	return mux
@@ -320,17 +343,26 @@ func (s *Server) safeCheck(ctx context.Context) {
 
 // Run serves the page and re-checks every route every interval.
 func (s *Server) Run(ctx context.Context, listen string, every time.Duration) error {
+	s.mu.Lock()
+	s.every = every
+	s.mu.Unlock()
 	journal.NoteCut(s.statePath()) // a job the power cut or a crash ended couldn't write that itself
 	go func() {
 		s.safeCheck(ctx)
 		t := time.NewTicker(every)
 		defer t.Stop()
+		look := time.NewTicker(watchEvery)
+		defer look.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
 				s.safeCheck(ctx)
+			case <-look.C: // a terminal command changed this home: don't show what was before it until the next tick
+				if s.changedSinceCheck() && !s.jobRunning() {
+					s.safeCheck(ctx)
+				}
 			}
 		}
 	}()
