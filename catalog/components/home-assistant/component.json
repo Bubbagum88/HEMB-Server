@@ -447,27 +447,6 @@
       }
     },
     {
-      "kind": "download-client",
-      "protocol": "transmission",
-      "optional": true,
-      "why": "Download speed and torrent switches",
-      "link": [
-        {
-          "verb": "ha-integration",
-          "domain": "transmission",
-          "data": {
-            "host": "{provider.host}",
-            "port": "{provider.port}"
-          }
-        }
-      ],
-      "verify": {
-        "verb": "test",
-        "probe": "ha-entry",
-        "domain": "transmission"
-      }
-    },
-    {
       "kind": "stats",
       "protocol": "http",
       "optional": true,

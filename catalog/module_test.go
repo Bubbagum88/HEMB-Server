@@ -16,7 +16,7 @@ var blueprintPending = map[string]bool{
 	"music-assistant": true, "navidrome": true, "nextcloud": true, "ombi": true,
 	"owncast": true, "owntone": true, "photoprism": true, "plex": true,
 	"radicale": true, "snapcast": true, "syncthing": true,
-	"tandoor": true, "tautulli": true, "tdarr": true, "transmission": true, "tvheadend": true, "unmanic": true,
+	"tandoor": true, "tautulli": true, "tdarr": true, "tvheadend": true, "unmanic": true,
 	"wyoming-openwakeword": true, "wyoming-piper": true, "wyoming-whisper": true,
 }
 

@@ -55,5 +55,42 @@
       "X-Transmission-Session-Id"
     ]
   },
-  "notes": "RPC at /transmission/rpc answers 409 with a session id first (CSRF guard); HEMB uses that answer to recognize it. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. On a first start HEMB saves downloads to /data/downloads/torrents (a starting settings.json, written only when there is none; linuxserver keeps it and Transmission fills in the rest) and fixes the incoming port with PEERPORT. No web login by default: the home network is trusted, and the linuxserver USER and PASS variables add one."
+  "notes": "RPC at /transmission/rpc answers 409 with a session id first (CSRF guard); HEMB uses that answer to recognize it. Programs installed by HEMB see the folder above your library ({library_root}) as /data: the library is /data/media and downloads go to /data/downloads, so finished downloads move into the library instantly. On a first start HEMB saves downloads to /data/downloads/torrents (a starting settings.json, written only when there is none; linuxserver keeps it and Transmission fills in the rest) and fixes the incoming port with PEERPORT. No web login by default: the home network is trusted, and the linuxserver USER and PASS variables add one.",
+  "data": [
+    {
+      "path": "{data_dir}/transmission",
+      "is": "state",
+      "why": "settings, and the torrents it knows with how far each one is (torrents, resume), so they go on seeding after a move; the downloads themselves are in the library"
+    },
+    {
+      "path": "{data_dir}/transmission/blocklists",
+      "is": "cache",
+      "why": "block lists, downloaded again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/transmission/transmission/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Download speed and torrent switches",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "transmission",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "transmission"
+      }
+    }
+  }
 }
