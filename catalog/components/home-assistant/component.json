@@ -515,29 +515,6 @@
       }
     },
     {
-      "kind": "download-client",
-      "protocol": "nzbget",
-      "optional": true,
-      "why": "Usenet queue sensors",
-      "link": [
-        {
-          "verb": "ha-integration",
-          "domain": "nzbget",
-          "data": {
-            "host": "{provider.host}",
-            "port": "{provider.port}",
-            "username": "{provider.opt.nzbget_user}",
-            "password": "{secret:provider.nzbget_pass}"
-          }
-        }
-      ],
-      "verify": {
-        "verb": "test",
-        "probe": "ha-entry",
-        "domain": "nzbget"
-      }
-    },
-    {
       "kind": "stats",
       "protocol": "http",
       "optional": true,

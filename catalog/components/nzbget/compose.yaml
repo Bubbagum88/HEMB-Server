@@ -1,4 +1,13 @@
 services:
+  # Sets the folders and categories HEMB uses, then exits; NZBGet starts after it.
+  nzbget-setup:
+    image: lscr.io/linuxserver/nzbget:latest
+    user: "{puid}:{pgid}"
+    entrypoint: ["python3", "/hemb-setup.py"]
+    volumes:
+      - {data_dir}/nzbget:/config
+      - {data_dir}/nzbget/hemb-setup.py:/hemb-setup.py:ro
+    restart: "no"
   nzbget:
     image: lscr.io/linuxserver/nzbget:latest
     environment:
@@ -12,4 +21,7 @@ services:
     volumes:
       - {data_dir}/nzbget:/config
       - {library_root}:/data
+    depends_on:
+      nzbget-setup:
+        condition: service_completed_successfully
     restart: unless-stopped

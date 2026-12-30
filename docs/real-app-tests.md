@@ -13,7 +13,7 @@ Each **home** (`internal/realtest/homes_test.go`) is a set of apps that fits on 
 
 | Home | Apps, besides Home Assistant |
 |---|---|
-| `media` | Jellyfin, qBittorrent, Transmission, SABnzbd (on a moved port), Sonarr, Radarr, Lidarr, Prowlarr |
+| `media` | Jellyfin, qBittorrent, Transmission, SABnzbd (on a moved port), NZBGet, Sonarr, Radarr, Lidarr, Prowlarr |
 | `family` | Immich, Mealie, Radicale, Audiobookshelf, Music Assistant, Mosquitto, Glances |
 | `voice` | Piper, Whisper, openWakeWord |
 

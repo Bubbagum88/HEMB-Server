@@ -37,13 +37,13 @@ func inHA(domains map[string]string) (out []link) {
 
 var homes = map[string]home{
 	"media": {
-		apps: append(install(hub, "jellyfin", "qbittorrent", "transmission", "sonarr", "radarr", "lidarr", "prowlarr"),
+		apps: append(install(hub, "jellyfin", "qbittorrent", "transmission", "sonarr", "radarr", "lidarr", "prowlarr", "nzbget"),
 			// 8080 is qBittorrent's here: a moved port has to reach every link too
 			config.Instance{ID: "sabnzbd", Install: true, Ports: map[string]int{"download-client": 8085}}),
 		// a sign-in set from the Logins tab has to come back with an app that lost its data
-		secrets: map[string]string{"sonarr.web_password": "", "lidarr.web_password": "", "prowlarr.web_password": "", "radarr.web_password": ""},
+		secrets: map[string]string{"sonarr.web_password": "", "lidarr.web_password": "", "nzbget.nzbget_pass": "", "prowlarr.web_password": "", "radarr.web_password": ""},
 		links: append(inHA(map[string]string{"jellyfin": "jellyfin", "qbittorrent": "qbittorrent", "transmission": "transmission",
-			"sonarr": "sonarr", "radarr": "radarr", "sabnzbd": "sabnzbd"}),
+			"sonarr": "sonarr", "radarr": "radarr", "sabnzbd": "sabnzbd", "nzbget": "nzbget"}),
 			link{"jellyfin", "keys", "HEMB", "jellyfin"},
 			link{"jellyfin", "libraries", "Movies", "jellyfin"},
 			link{"jellyfin", "libraries", "Shows", "jellyfin"},
@@ -54,17 +54,20 @@ var homes = map[string]home{
 			link{"sonarr", "download clients", "qBittorrent", "qbittorrent"},
 			link{"sonarr", "download clients", "Transmission", "transmission"},
 			link{"sonarr", "download clients", "SABnzbd", "sabnzbd"},
+			link{"sonarr", "download clients", "NZBGet", "nzbget"},
 			link{"sonarr", "connections", "Jellyfin", "jellyfin"},
 			link{"radarr", "root folders", "/data/media/movies", "radarr"},
 			link{"radarr", "download clients", "qBittorrent", "qbittorrent"},
 			link{"radarr", "download clients", "Transmission", "transmission"},
 			link{"radarr", "download clients", "SABnzbd", "sabnzbd"},
+			link{"radarr", "download clients", "NZBGet", "nzbget"},
 			link{"radarr", "connections", "Jellyfin", "jellyfin"},
 			link{"prowlarr", "apps", "Sonarr", "sonarr"},
 			link{"lidarr", "root folders", "/data/media/music", "lidarr"},
 			link{"lidarr", "download clients", "qBittorrent", "qbittorrent"},
 			link{"lidarr", "download clients", "Transmission", "transmission"},
 			link{"lidarr", "download clients", "SABnzbd", "sabnzbd"},
+			link{"lidarr", "download clients", "NZBGet", "nzbget"},
 			link{"prowlarr", "apps", "Radarr", "radarr"},
 			link{"prowlarr", "apps", "Lidarr", "lidarr"},
 		),
