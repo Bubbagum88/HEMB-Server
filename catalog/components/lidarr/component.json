@@ -70,7 +70,9 @@
       "probe": "http",
       "path": "/ping",
       "timeout": 300
-    },
+    }
+  ],
+  "configure": [
     {
       "verb": "api-ensure",
       "collection": "/rootfolder",
@@ -82,9 +84,24 @@
       "text": "In Lidarr: Settings > Media Management > Root Folders: add /data/media/music"
     },
     {
+      "verb": "api-ensure",
+      "when": "web_password=set",
+      "collection": "/config/host",
+      "items": ".",
+      "data": {
+        "authenticationMethod": "forms",
+        "username": "{web_user}",
+        "password": "{secret:consumer.web_password}",
+        "passwordConfirmation": "{secret:consumer.web_password}"
+      },
+      "url": "http://{host}:{port}/settings/general",
+      "text": "In Lidarr: Settings > General > Authentication: Forms (Login Page), user name {web_user}, and the password HEMB keeps (Logins tab)"
+    },
+    {
       "verb": "manual",
-      "url": "http://{host}:{port}/",
-      "text": "Set Lidarr's sign-in on HEMB's Logins tab (or in Lidarr: Settings > General > Authentication). HEMB has already added /data/media/music as its root folder and connects its download client."
+      "when": "web_password!=set",
+      "url": "http://{host}:{port}/settings/general",
+      "text": "Lidarr has no sign-in yet, so anyone on your network can open it. Set one on HEMB's Logins tab (or in Lidarr: Settings > General > Authentication)."
     }
   ],
   "folders": [
@@ -116,7 +133,12 @@
     "verify": {
       "path": "/login",
       "body": "username={web_user}&password={secret:consumer.web_password}",
-      "deny": "loginFailed"
+      "deny": "loginFailed",
+      "off": {
+        "path": "/config/host",
+        "field": "authenticationMethod",
+        "equals": "none"
+      }
     },
     "change": [
       {
@@ -157,14 +179,38 @@
       "type": "text",
       "default": "admin",
       "advanced": true,
-      "help": "The name for Lidarr's own sign-in page, set from HEMB's Logins tab."
+      "help": "The name for Lidarr's own sign-in page, set from HEMB's Logins tab.",
+      "change": "steps"
     },
     {
       "name": "web_password",
       "label": "Lidarr sign-in password",
       "type": "secret",
       "env": "LIDARR_WEB_PASSWORD",
-      "help": "Set from HEMB's Logins tab, which turns on Lidarr's sign-in page (forms) with it. Kept in secrets/lidarr.web_password beside hemb.json."
+      "help": "Set from HEMB's Logins tab, which turns on Lidarr's sign-in page (forms) with it. Kept in secrets/lidarr.web_password beside hemb.json.",
+      "change": "steps"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/lidarr",
+      "is": "state",
+      "why": "settings, history and the SQLite database (lidarr.db), so it's backed up with Lidarr stopped; Lidarr's own weekly backups (Backups) are in here too"
+    },
+    {
+      "path": "{data_dir}/lidarr/MediaCover",
+      "is": "cache",
+      "why": "artist and album art, downloaded again"
+    },
+    {
+      "path": "{data_dir}/lidarr/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Lidarr/Lidarr/releases"
+  }
 }
