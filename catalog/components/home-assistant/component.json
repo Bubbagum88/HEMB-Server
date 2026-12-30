@@ -596,7 +596,7 @@
   "check": {
     "verb": "test",
     "probe": "http",
-    "path": "/api/"
+    "path": "/manifest.json"
   },
   "settings": {
     "url": "http://{host}:{port}/config/dashboard"

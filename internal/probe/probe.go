@@ -313,6 +313,16 @@ func haEntry(ctx context.Context, t Target) Result {
 			return Result{OK: true, Detail: fmt.Sprintf("Home Assistant has %q (%s) set up", e.Title, t.Domain)}
 		}
 	}
+	if len(entries) > 1 && t.Domain == "wyoming" && t.Host != "" {
+		// speech to text, voices and the wake word are an entry each, named after the service, not its address
+		if name, err := WyomingName(ctx, t.Host, t.Port); err == nil && name != "" {
+			for _, e := range entries {
+				if e.State == "loaded" && e.Title == name {
+					return Result{OK: true, Detail: fmt.Sprintf("Home Assistant has %q (%s) set up", e.Title, t.Domain)}
+				}
+			}
+		}
+	}
 	if len(entries) > 1 && t.Host != "" && t.Port != "" { // several, named after the program: which one is at this address?
 		if e, err := t.HA.EntryAt(ctx, t.Domain, t.Host, t.Port); err == nil && e != nil {
 			return Result{OK: true, Detail: fmt.Sprintf("Home Assistant has %q (%s) set up", e.Title, t.Domain)}
