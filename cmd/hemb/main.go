@@ -59,7 +59,7 @@ func main() {
 	log.SetFlags(0)
 	path := paths.Config()
 	state := paths.State(path)
-	events.File = filepath.Join(state, "events.jsonl")
+	events.KeepIn(filepath.Join(state, "events.jsonl"))
 	web.LastApplyFile = filepath.Join(state, "last-apply.json")
 	verbs.SentFile = filepath.Join(state, "secrets-sent.json") // fingerprints of passwords HEMB gave programs (verbs/sent.go)
 	ops.Version = version

@@ -73,7 +73,12 @@ func TestHelpOption(t *testing.T) {
 	if w := set("wyoming-whisper", "model", "small-int8"); w.Code != http.StatusConflict {
 		t.Errorf("an app on another machine: %d, want 409", w.Code)
 	}
-	w := set("wyoming-piper", "voice", "en_GB-alan-medium")
+	// the page showed another value than the one saved now: nothing is overwritten
+	w := do(h, "POST", "/api/help/option", "127.0.0.1:1", jsonHdr, `{"app":"wyoming-piper","name":"voice","value":"en_GB-alan-medium","was":"en_US-amy-medium"}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "en_US-hfc_female-medium") {
+		t.Errorf("changed meanwhile: %d %s", w.Code, w.Body)
+	}
+	w = do(h, "POST", "/api/help/option", "127.0.0.1:1", jsonHdr, `{"app":"wyoming-piper","name":"voice","value":"en_GB-alan-medium","was":"en_US-hfc_female-medium"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("set voice: %d %s", w.Code, w.Body.String())
 	}

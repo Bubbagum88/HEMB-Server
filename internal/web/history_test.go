@@ -30,9 +30,9 @@ func history(t *testing.T, h http.Handler, query string) []events.Event {
 // A job's start, steps and end carry its ID and who asked, and a restarted page still has them.
 func TestJobHistory(t *testing.T) {
 	s := testServer(t)
-	events.File = filepath.Join(t.TempDir(), "events.jsonl")
+	events.KeepIn(filepath.Join(t.TempDir(), "events.jsonl"))
 	canInstall = func() (bool, string) { return true, "" }
-	defer func() { events.File = ""; canInstall = func() (bool, string) { return false, "tests never install" } }()
+	defer func() { events.KeepIn(""); canInstall = func() (bool, string) { return false, "tests never install" } }()
 	saveConfig(t, s, config.Instance{ID: "jellyfin", Install: true})
 	if err := SetAccount(s.authDir(), "isaac", "hunter22"); err != nil {
 		t.Fatal(err)
@@ -77,8 +77,8 @@ func TestJobHistory(t *testing.T) {
 // A job that a power cut ended is written down as cut off, once.
 func TestCutOffJobIsNoted(t *testing.T) {
 	s := testServer(t)
-	events.File = filepath.Join(t.TempDir(), "events.jsonl")
-	defer func() { events.File = "" }()
+	events.KeepIn(filepath.Join(t.TempDir(), "events.jsonl"))
+	defer func() { events.KeepIn("") }()
 	b := `{"kind":"apply","by":"web","id":"j9","started":"2026-12-30T07:00:00Z","pid":999999999,"status":"running","steps":[{"component":"jellyfin","label":"install","status":"done"}]}`
 	if err := atomicfile.Write(journal.Path(s.statePath()), []byte(b), 0o600); err != nil {
 		t.Fatal(err)
