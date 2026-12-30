@@ -16,7 +16,7 @@ Built 2026-11-20 (the first five steps of the order in section 6):
 |---|---|---|---|
 | Jellyfin in HA | HA `jellyfin` integration with the admin HEMB creates; Jellyfin first run, API key, libraries | | |
 | Music by voice | Wyoming entries, the voice pipeline, MA in HA, Jellyfin and Audiobookshelf in MA, **MA players shared with Assist** (`ha-expose`) | MA's HA player provider (HEMB doesn't hand its HA token to MA); the MA sign-in during the HA flow | spoken test; devices adopted into the pipeline |
-| Movies and shows by voice | **"play the movie Up on the living room TV"**, "play the show Bluey season 2 episode 3", "play the next episode", "what's playing" (`hemb_media.yaml`): turns the TV on and opens its Jellyfin app, or casts | the Jellyfin app installed and signed in on the TV; an area for each TV | "carry on with Bluey": HA's Jellyfin integration doesn't say which episode is next; a test on real TVs |
+| Movies and shows by voice | **"play the movie Up on the living room TV"**, "play the show Bluey season 2 episode 3", "play the next episode", **"carry on with Bluey"**, "what's playing" (`hemb_media.yaml`): turns the TV on and opens its Jellyfin app, or casts | the Jellyfin app installed and signed in on the TV; an area for each TV | a test on real TVs |
 | Casting | `hemb devices` / Devices tab adds HA's discovered Cast, DLNA, Sonos and TV cards and shares the players with Assist; "cast the movie Up to the bedroom TV" | TVs that need a PIN or an on-screen OK; help topic `casting` | test on the real home network; enabling MA player providers ([devices.md](devices.md)) |
 | Audiobooks | **ABS root user, `HEMB` API key, Audiobooks and Podcasts libraries**; ABS in MA; **"play the audiobook Dune in the kitchen"** | | "resume whatever I was listening to" (MA's last-played order is unreliable for ABS) |
 | Recipes, Mealie | install, HEMB token, HA `mealie` integration, **lists and meal-plan calendars shared with Assist**; **"what's for dinner"** | Mealie's own first-run account | |
@@ -49,6 +49,18 @@ heard the request, else the only one there is; otherwise it asks. Then the best 
 A show without numbers starts at its first episode, and Jellyfin apps carry on with the episodes after it by
 themselves. A cast screen plays the one episode. The script's fields are described, so it can also be shared with an
 AI agent (Settings > Voice assistants > Expose), which then uses it for requests in other words.
+
+**Carrying on with a show.** HA's Jellyfin integration doesn't say which episode is next, and Jellyfin's own "next up"
+list needs a key in HA and is kept per Jellyfin user, which HA doesn't know for a screen. So `sensor.hemb_shows` remembers
+what played instead: for the last 50 shows, the episode and minute reached, looked at every 10 seconds. "Carry on with
+Bluey" plays that episode from that minute, or the one after it once 90% was watched; "carry on watching" takes the
+show watched last. It holds no keys and survives restarts. Its limits:
+
+- It only knows shows played since the package was installed. For any other show it says so; start it once with its
+  season and episode.
+- It keeps one place per show for the whole home, not one per person. Whoever watched the show last moves it.
+- An episode counts from its first minute. What was watched while Home Assistant was off isn't seen.
+- On a Chromecast or DLNA screen, it follows only episodes started by voice.
 
 Tested 2026-12-30 against Home Assistant 2026.12 and a real Jellyfin in Docker, with a stand-in for the TVs' Jellyfin
 app (a Jellyfin session that takes play commands) and stand-in Roku, Android TV and DLNA players. Not tried on a real
@@ -160,8 +172,8 @@ Each step goes through the existing verbs and help topics; no new wrappers.
 2. **Audiobookshelf**: done. First run, API key and libraries by API; audiobook phrase. Left: "resume my book"
    without naming it, after testing on the Echo.
 3. **Mealie**: done. Lists and calendars shared with Assist; dinner phrase.
-4. **Jellyfin video by voice**: done. Movies, shows, next episode and what's playing, on any screen HA has. Left:
-   carrying on with a show where it stopped (needs Jellyfin's own "next up" list).
+4. **Jellyfin video by voice**: done. Movies, shows, next episode and what's playing, carrying on
+   with a show, on any screen HA has. Left: a test on real TVs.
 5. **Tandoor**: done as a manual link with exact fields (HEMB has no Tandoor login to automate it with).
 6. **Casting**: done. Help topic, pointing at `hemb devices add all` and the Devices tab ([devices.md](devices.md)).
 

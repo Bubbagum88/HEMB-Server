@@ -6,6 +6,8 @@
 #                                                a TV that can start its Jellyfin app, or a Chromecast or DLNA TV
 #   "play the show Bluey season 2 episode 3"     the same, for one episode (without numbers: the first one)
 #   "play the next episode"                      after the episode a Jellyfin app is playing now
+#   "carry on with Bluey", "carry on watching"   where this home stopped: the same episode, or the one after it.
+#                                                Remembered from what plays while this package is installed
 #   "what's playing", "what's playing in the den"
 #   "play the audiobook Dune"                    Music Assistant + Audiobookshelf: resumes where you left off
 #   "what's for dinner"                          Mealie: reads today's meal plan
@@ -29,6 +31,51 @@ template:
         attributes:
           apps: "{{ dict(this.attributes.get('apps') or {}, **{trigger.event.data.player: trigger.event.data.tv}) }}"
 
+  # Where this home is in each show, oldest first: [{show, id, season, episode, minute, done}]. Home Assistant's Jellyfin
+  # integration doesn't say what comes next, so this looks at what is playing, whoever's Jellyfin user it is. An episode
+  # counts from its first minute, and as watched from 90% (as in Jellyfin). Changes at most once a minute per screen.
+  # A Chromecast or DLNA screen only shows a file's address; "sent" says which episode the script below sent there.
+  - triggers:
+      - trigger: time_pattern
+        seconds: "/10"
+      - trigger: event
+        event_type: hemb_episode_sent
+    sensor:
+      - name: "HEMB shows"
+        unique_id: hemb_shows
+        icon: mdi:television-classic
+        state: "remembering"
+        attributes:
+          sent: >-
+            {% set old = this.attributes.get('sent') or [] %}
+            {% if trigger.platform == 'event' %}
+              {% set d = trigger.event.data %}
+              {{ (old | rejectattr('id', 'eq', d.id) | list + [{'id': d.id, 'show': d.show, 'season': d.season, 'episode': d.episode}])[-20:] }}
+            {% else %}{{ old }}{% endif %}
+          places: >-
+            {% set sent = this.attributes.get('sent') or [] %}
+            {% set ns = namespace(out=this.attributes.get('places') or []) %}
+            {% set apps = integration_entities('jellyfin') %}
+            {% for p in apps + integration_entities('cast') + integration_entities('dlna_dmr') if p.startswith('media_player.') and is_state(p, 'playing') %}
+              {% set a = states[p].attributes %}
+              {% set file = (a.get('media_content_id') or '') | string %}
+              {% if p in apps %}
+                {% set e = {'id': file, 'show': a.get('media_series_title'), 'season': a.get('media_season') | int(0), 'episode': a.get('media_episode') | int(0)} if a.get('media_series_title') else none %}
+              {% else %}
+                {% set e = (sent | selectattr('id', 'in', file | replace('-', '')) | list + [none]) | first %}
+              {% endif %}
+              {% if e %}
+                {% set since = a.get('media_position_updated_at') %}
+                {% set pos = a.get('media_position') | float(0) + ((now() - since).total_seconds() if since and since is not string else 0) %}
+                {% set length = a.get('media_duration') | float(0) %}
+                {% if pos >= 60 %}
+                  {% set ns.out = ns.out | rejectattr('show', 'eq', e.show) | list
+                       + [dict(e, minute=(pos / 60) | int, done=length > 0 and pos >= length * 0.9)] %}
+                {% endif %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.out[-50:] }}
+
 script:
   hemb_play_on_screen:
     alias: "HEMB – Play Jellyfin on a screen"
@@ -38,14 +85,14 @@ script:
     mode: parallel
     fields:
       kind:
-        description: "movie, show (one episode) or next (the episode after the one playing now)"
+        description: "movie, show (one episode), next (the episode after the one playing now) or carry_on (a show, where this home stopped)"
         required: true
         example: movie
         selector:
           select:
-            options: [movie, show, next]
+            options: [movie, show, next, carry_on]
       title:
-        description: "The movie's or show's title. Not needed for next."
+        description: "The movie's or show's title. Not needed for next. Left out for carry_on: the show watched last."
         example: "Up"
         selector:
           text:
@@ -86,6 +133,17 @@ script:
             {% set w = (where | default('', true)) | string | lower | trim | regex_replace('^(the|my|our) ', '') %}
             {{ '' if w in ['tv', 'television', 'telly', 'screen', 'big screen'] else w }}
           room: "{{ (area_name(asked_from | default('', true)) or '') | lower if asked_from | default('', true) else '' }}"
+          # carry_on: the show asked for (as remembered by sensor.hemb_shows), else the one watched last
+          place_in: >-
+            {% set places = state_attr('sensor.hemb_shows', 'places') or [] if want == 'carry_on' else [] %}
+            {% set ns = namespace(best={}, score=0) %}
+            {% set asked = name | lower | regex_replace('\\(\\d{4}\\)|[^\\w ]', '') | regex_replace('^the ', '') | regex_replace(' +', ' ') | trim %}
+            {% for i in places %}
+              {% set t = i.show | lower | regex_replace('\\(\\d{4}\\)|[^\\w ]', '') | regex_replace('^the ', '') | regex_replace(' +', ' ') | trim %}
+              {% set score = 1 if not asked else 4 if t == asked else 3 if t.startswith(asked ~ ' ') else 2 if (' ' ~ asked ~ ' ') in (' ' ~ t ~ ' ') else 0 %}
+              {% if score and score >= ns.score %}{% set ns.best = i %}{% set ns.score = score %}{% endif %}
+            {% endfor %}
+            {{ ns.best }}
           # Everything that can show Jellyfin, best way first:
           #   jellyfin  an open Jellyfin app (one player per session) that can search and be told what to play
           #             (supported features SEARCH_MEDIA 4194304 and PLAY_MEDIA 512)
@@ -127,6 +185,15 @@ script:
           rooms: "{{ meant | map(attribute='area') | unique | list }}"
           sure: "{{ names | count == 1 or (rooms | count == 1 and rooms[0] != '') }}"
           target: "{{ meant[0] if meant and sure else {} }}"
+      - if: "{{ want == 'carry_on' and not place_in }}"
+        then:
+          - variables:
+              out:
+                say: >-
+                  {% if name %}I haven't seen {{ name }} playing yet, so I don't know where you stopped. Start it once with its season and episode, and I'll remember from there.
+                  {% else %}I haven't seen a show playing yet, so there is nothing to carry on with.{% endif %}
+          - stop: "no place remembered"
+            response_variable: out
       - if: "{{ not target }}"
         then:
           - variables:
@@ -227,9 +294,13 @@ script:
       # Find it. An open Jellyfin app can search; for a cast screen, look through Jellyfin in Home Assistant's media.
       - variables:
           prefix: "{{ 'media-source://jellyfin/' if how == 'cast' else '' }}"
-          current: "{{ state_attr(player, 'media_content_id') or '' }}"
-          name: "{{ state_attr(player, 'media_series_title') if want == 'next' else name }}"
-          season_nr: "{{ state_attr(player, 'media_season') | int(0) if want == 'next' else season_nr }}"
+          # carrying on after a finished episode is the same as asking for the next one
+          onward: "{{ want == 'next' or (want == 'carry_on' and place_in.done) }}"
+          current: "{{ prefix ~ place_in.id if want == 'carry_on' else state_attr(player, 'media_content_id') or '' }}"
+          name: "{{ place_in.show if want == 'carry_on' else state_attr(player, 'media_series_title') if want == 'next' else name }}"
+          season_nr: "{{ place_in.season if want == 'carry_on' else state_attr(player, 'media_season') | int(0) if want == 'next' else season_nr }}"
+          episode_nr: "{{ place_in.episode if want == 'carry_on' else episode_nr }}"
+          start_at: "{{ place_in.minute * 60 if want == 'carry_on' and not place_in.done else 0 }}"
           media_class: "{{ 'movie' if want == 'movie' else 'tv_show' }}"
           libraries: []
           found_id: ""
@@ -341,12 +412,13 @@ script:
                     {{ ns.out }}
                   at: >-
                     {% set ids = episodes | map('first') | list %}
-                    {{ (ids.index(current) + 2 if current in ids else 0) if want == 'next' else (episode_nr or 1) }}
+                    {{ ids.index(current) + (2 if onward else 1) if current in ids and want != 'show'
+                       else 0 if want == 'next' else episode_nr + 1 if onward else (episode_nr or 1) }}
                   episode_nr: "{{ at }}"
                   episode_id: "{{ episodes[at - 1][0] if 0 < at <= episodes | count else '' }}"
                   episode_title: "{{ episodes[at - 1][1] if 0 < at <= episodes | count else '' }}"
           # after a season's last episode comes the next season's first
-          - if: "{{ want == 'next' and episode_id == '' and after_id != '' and at > 1 }}"
+          - if: "{{ onward and episode_id == '' and after_id != '' and at > 1 }}"
             then:
               - action: media_player.browse_media
                 target:
@@ -367,13 +439,14 @@ script:
               - variables:
                   out:
                     say: >-
-                      {% if want == 'next' %}That was the last episode of {{ found_title }} in Jellyfin.
+                      {% if onward %}That was the last episode of {{ found_title }} in Jellyfin.
                       {% elif season_id == '' %}Jellyfin has no season {{ season_nr }} of {{ found_title }}.
                       {% else %}Jellyfin has no episode {{ episode_nr }} in season {{ season_nr }} of {{ found_title }}.{% endif %}
               - stop: "no such episode"
                 response_variable: out
           - variables:
               found_id: "{{ episode_id }}"
+              show_title: "{{ found_title }}"
               found_title: "{{ found_title }}, season {{ season_nr }} episode {{ episode_nr }}"
       - action: media_player.play_media
         target:
@@ -381,9 +454,36 @@ script:
         data:
           media_content_id: "{{ found_id }}"
           media_content_type: "{{ 'movie' if want == 'movie' else 'episode' }}"
+      # a cast screen doesn't say which episode it plays: remember it here
+      - if: "{{ how == 'cast' and want != 'movie' }}"
+        then:
+          - event: hemb_episode_sent
+            event_data:
+              id: "{{ found_id | replace(prefix, '') }}"
+              show: "{{ show_title }}"
+              season: "{{ season_nr }}"
+              episode: "{{ episode_nr }}"
+      # part way through: once it plays, go to that minute (a screen that can't seek starts at the beginning)
+      - variables:
+          resumed: false
+      - if: "{{ start_at > 0 and state_attr(player, 'supported_features') | int(0) | bitwise_and(2) > 0 }}"
+        then:
+          - wait_template: >-
+              {{ is_state(player, 'playing') and (found_id | replace(prefix, '')) in (state_attr(player, 'media_content_id') or '') | replace('-', '') }}
+            timeout: "00:00:25"
+          - if: "{{ wait.completed }}"
+            then:
+              - action: media_player.media_seek
+                target:
+                  entity_id: "{{ player }}"
+                data:
+                  seek_position: "{{ start_at }}"
+                continue_on_error: true
+              - variables:
+                  resumed: true
       - variables:
           out:
-            say: "Playing {{ found_title }} on {{ screen }}."
+            say: "Playing {{ found_title }} on {{ screen }}{{ ', from minute ' ~ (start_at / 60) | int if resumed else '' }}."
       - stop: "playing"
         response_variable: out
 
@@ -443,6 +543,35 @@ automation:
         data:
           kind: next
           where: "{{ trigger.slots.where | default('') }}"
+          asked_from: "{{ trigger.device_id or '' }}"
+        response_variable: played
+        continue_on_error: true
+      - set_conversation_response: "{{ played.say if played is defined and played else 'It would not start. If the Jellyfin app was just closed, ask again in a few seconds.' }}"
+
+  - id: hemb_carry_on
+    alias: "HEMB – Carry on with a show"
+    description: "Plays a Jellyfin show from where this home stopped watching it."
+    mode: parallel
+    triggers:
+      - trigger: conversation
+        command:
+          - "(carry on (with|watching)|(continue|keep|resume) watching) [the] [show|series] {title} (on|in) [the] {where}"
+          - "(carry on (with|watching)|(continue|keep|resume) watching) [the] [show|series] {title}"
+          - "(carry on|continue|keep|resume) watching (on|in) [the] {where}"
+          - "(carry on|continue|keep|resume) watching"
+    actions:
+      - variables:
+          title: "{{ trigger.slots.title | default('') | trim }}"
+          where: "{{ trigger.slots.where | default('') | trim }}"
+          shows: "{{ (state_attr('sensor.hemb_shows', 'places') or []) | map(attribute='show') | map('lower') | list }}"
+          # "carry on watching on the den TV" is also heard as a show called "on the den TV": it's a screen, unless a
+          # remembered show has that name ("In the Night Garden")
+          screen_only: "{{ not where and title | lower is match('(on|in) ') and not shows | select('in', title | lower) | list and not shows | select('search', '^' ~ (title | lower | regex_replace('([^a-z0-9 ])', '.'))) | list }}"
+      - action: script.hemb_play_on_screen
+        data:
+          kind: carry_on
+          title: "{{ '' if screen_only else title }}"
+          where: "{{ title | regex_replace('(?i)^(on|in) ', '') if screen_only else where }}"
           asked_from: "{{ trigger.device_id or '' }}"
         response_variable: played
         continue_on_error: true
