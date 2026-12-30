@@ -36,7 +36,29 @@
     {
       "verb": "manual",
       "url": "http://{host}:{port}/",
-      "text": "Set Prowlarr's sign-in on HEMB's Logins tab (or in Prowlarr: Settings > General > Authentication), and in Prowlarr add your indexers (Indexers > Add Indexer). HEMB adds Sonarr, Radarr and Lidarr under Settings > Apps itself, and Prowlarr then hands them the indexers."
+      "text": "In Prowlarr, add your indexers (Indexers > Add Indexer). HEMB adds Sonarr, Radarr and Lidarr under Settings > Apps itself, and Prowlarr then hands them the indexers."
+    }
+  ],
+  "configure": [
+    {
+      "verb": "api-ensure",
+      "when": "web_password=set",
+      "collection": "/config/host",
+      "items": ".",
+      "data": {
+        "authenticationMethod": "forms",
+        "username": "{web_user}",
+        "password": "{secret:consumer.web_password}",
+        "passwordConfirmation": "{secret:consumer.web_password}"
+      },
+      "url": "http://{host}:{port}/settings/general",
+      "text": "In Prowlarr: Settings > General > Authentication: Forms (Login Page), user name {web_user}, and the password HEMB keeps (Logins tab)"
+    },
+    {
+      "verb": "manual",
+      "when": "web_password!=set",
+      "url": "http://{host}:{port}/settings/general",
+      "text": "Prowlarr has no sign-in yet, so anyone on your network can open it. Set one on HEMB's Logins tab (or in Prowlarr: Settings > General > Authentication)."
     }
   ],
   "check": {
@@ -63,7 +85,12 @@
     "verify": {
       "path": "/login",
       "body": "username={web_user}&password={secret:consumer.web_password}",
-      "deny": "loginFailed"
+      "deny": "loginFailed",
+      "off": {
+        "path": "/config/host",
+        "field": "authenticationMethod",
+        "equals": "none"
+      }
     },
     "change": [
       {
@@ -104,14 +131,43 @@
       "type": "text",
       "default": "admin",
       "advanced": true,
-      "help": "The name for Prowlarr's own sign-in page, set from HEMB's Logins tab."
+      "help": "The name for Prowlarr's own sign-in page, set from HEMB's Logins tab.",
+      "change": "steps"
     },
     {
       "name": "web_password",
       "label": "Prowlarr sign-in password",
       "type": "secret",
       "env": "PROWLARR_WEB_PASSWORD",
-      "help": "Set from HEMB's Logins tab, which turns on Prowlarr's sign-in page (forms) with it. Kept in secrets/prowlarr.web_password beside hemb.json."
+      "help": "Set from HEMB's Logins tab, which turns on Prowlarr's sign-in page (forms) with it. Kept in secrets/prowlarr.web_password beside hemb.json.",
+      "change": "steps"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/prowlarr",
+      "is": "state",
+      "why": "settings, history and the SQLite database (prowlarr.db), so it's backed up with Prowlarr stopped; Prowlarr's own weekly backups (Backups) are in here too"
+    },
+    {
+      "path": "{data_dir}/prowlarr/Definitions",
+      "is": "cache",
+      "why": "indexer definitions, downloaded again (your own, in Definitions/Custom, are state)"
+    },
+    {
+      "path": "{data_dir}/prowlarr/Definitions/Custom",
+      "is": "state",
+      "why": "indexer definitions you wrote yourself"
+    },
+    {
+      "path": "{data_dir}/prowlarr/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Prowlarr/Prowlarr/releases"
+  }
 }
