@@ -209,6 +209,9 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	x := func(v string) string { return engine.Expand(v, vars) }
 	match := expandMap(s.Match, vars)
 	what := describe(match)
+	if s.Items == catalog.OneObject {
+		what = "the settings in " + x(s.Collection)
+	}
 	dry := r.DryRun && mode != apiCheck
 	t, haveKey := r.apiTarget(ctx, c, s, vars, dry)
 	for k, v := range t.kept {
@@ -288,7 +291,11 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	}
 	sentAs := sentKey(c, s, vars, what)
 	if found != nil {
-		diff := append(differences(found, data, secret), changedSecrets(sentAs, data, secret)...)
+		asIs := data
+		if s.Items == catalog.OneObject {
+			asIs = sameName(found, data)
+		}
+		diff := append(differences(found, asIs, secret), changedSecrets(sentAs, data, secret)...)
 		if len(diff) == 0 {
 			if out, bad := api.test(ctx, x(s.Test), found, t.name, what); bad {
 				return out
@@ -566,6 +573,21 @@ func differences(o map[string]any, data map[string]string, secret map[string]boo
 	return out
 }
 
+// sameName is data with the user name written as the program keeps it, when only its case differs: the *arr apps
+// store their sign-in's name in small letters and take it in any case, so that's no difference to correct.
+func sameName(o map[string]any, data map[string]string) map[string]string {
+	have, ok := o["username"].(string)
+	if !ok || have == data["username"] || !strings.EqualFold(have, data["username"]) {
+		return data
+	}
+	out := make(map[string]string, len(data))
+	for k, v := range data {
+		out[k] = v
+	}
+	out["username"] = have
+	return out
+}
+
 // apply writes data into the object, keeping each field's JSON type (a port stays a number).
 func apply(o map[string]any, data map[string]string) {
 	for k, v := range data {
@@ -692,6 +714,13 @@ func (a *apiClient) list(ctx context.Context, path string) ([]map[string]any, er
 		return nil, err
 	}
 	var list []map[string]any
+	if a.items == catalog.OneObject {
+		var one map[string]any
+		if err := json.Unmarshal(b, &one); err != nil || len(one) == 0 {
+			return nil, fmt.Errorf("%s: %s isn't an object", a.t.name, path)
+		}
+		return []map[string]any{one}, nil
+	}
 	if a.items != "" {
 		// a dotted name goes into nested objects (Plex: MediaContainer.Directory)
 		for _, part := range strings.Split(a.items, ".") {

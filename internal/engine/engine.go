@@ -360,6 +360,7 @@ func (p *Plan) Vars(n *Node, provider *Node, ep *catalog.Endpoint) map[string]st
 			if o.Type == "secret" {
 				if val, ok := c.Secret(n.Component.ID, o.Name); ok {
 					v[SecretKey(o.Env)] = val
+					v[catalog.SecretIsSet(o.Name)] = "yes"
 				}
 				continue
 			}

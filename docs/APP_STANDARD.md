@@ -151,7 +151,7 @@ its own:
 | `data` | the values to make sure of. A data key that names one of the object's `fields` (the *arr shape) sets that field; any other key is a top-level field. Each value keeps the type the program uses (a port stays a number) |
 | `test` | the program's own test call, sent the object |
 | `absent` | make sure it doesn't exist: the undo |
-| `items` | the answer's field holding the list, when the answer isn't a bare list (Jellyfin: `Items`) |
+| `items` | the answer's field holding the list, when the answer isn't a bare list (Jellyfin: `Items`); `"."` when the answer is one object of settings (*arr: `/config/host`), which has no `match` and is only ever corrected, never made or removed |
 | `save` | secret option (or `login`) ← field of the object: keeps a key the program made (Jellyfin's API key) beside the config, for later runs and the steps after it. Taken from the create answer when it holds the field (Mealie shows a new token only there), else read back from the list |
 | `flow` | create through the program's own setup flow instead (Music Assistant's providers): `create` starts the flow, `flow` is the call that submits each form, and each form's fields are filled from `data` by key (fields `data` doesn't name keep the program's default; a boolean or number field gets a boolean or number). A form that comes back with errors fails the step with the program's words; a step a person must do (sign in on another site, wait) gives the `url` and `text`. An object made this way is then the program's own: HEMB only checks it's there and doesn't change its settings |
 | `url`, `text` | the settings page and the exact instructions, used when HEMB has no API key for the program yet |

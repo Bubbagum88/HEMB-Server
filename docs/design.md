@@ -83,7 +83,8 @@ For each need of each component in the home, the engine finds the components in 
 | `api-ensure` | `on`, `collection`, `match`, `schema`, `pick`, `data`, `body`, `create`, `delete`, `test`, `absent`, `flow` | makes sure one named object exists in a program through its own API, signing in with its `login`: looks first, then creates, updates or leaves it; check mode is a verify, `absent` an undo ([APP_STANDARD.md](APP_STANDARD.md#the-api-ensure-verb)) |
 
 Any step can have `when`: it runs only when one of the component's options has a value (`"backup_target=usb"`) or
-hasn't (`"backup_target!=sftp"`).
+hasn't (`"backup_target!=sftp"`). For a secret option it can only ask whether it's set (`"web_password=set"`,
+`"web_password!=set"`).
 
 ### Probes
 

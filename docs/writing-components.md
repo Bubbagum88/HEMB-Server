@@ -125,7 +125,8 @@ needs nobody can meet), and CI runs it on every push.
     - an option's `change`: `recreate` (default), `restart`, `steps` (its `configure` steps apply it) or `fixed`
       (can't change after the first start; `hemb options` refuses).
     - `data`: each data folder's `path` and what it `is`: `state`, `database` (with the compose `service` and a
-      `dump` command), `cache` or `user`.
+      `dump` command), `cache` or `user`. A folder listed inside another one says what that part is (Sonarr's
+      `logs` inside its `state` folder).
     - `update`: `policy` (`auto`, `ask`, `manual`), `before` (`backup`, `stop`), `path` (versions an upgrade must
       stop at: `from`, `to`, `why`) and `notes` (the release notes page).
     - `remove`: steps for what lives outside its containers, run by `hemb remove`.

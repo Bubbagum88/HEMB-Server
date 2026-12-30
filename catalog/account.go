@@ -74,8 +74,20 @@ type AccountVerify struct {
 	// Refuse: a body that means no, from a program that answers a wrong password with a 2xx (older qBittorrent:
 	// 200 "Fails.").
 	Refuse string `json:"refuse,omitempty"`
+	// Off: how the program's own API says its sign-in is turned off (an *arr app that lost its data), asked with
+	// HEMB's key before trying the login: signing in would say no more than "refused", and an *arr app that's asked
+	// to sign someone in while its sign-in is off goes on refusing everyone until it restarts.
+	Off *AccountOff `json:"off,omitempty"`
 	// Probe: sign in with a protocol probe instead of HTTP ("mqtt").
 	Probe string `json:"probe,omitempty"`
+}
+
+// AccountOff is a settings object in the program's API (path under login.base) whose field has this value when the
+// sign-in is off.
+type AccountOff struct {
+	Path   string `json:"path"`
+	Field  string `json:"field"`
+	Equals string `json:"equals"`
 }
 
 // AccountCall is one API call of a login change.
@@ -191,6 +203,9 @@ func (cat *Catalog) validateAccounts() []error {
 		}
 		if v != nil && v.Path == "" && v.Probe == "" {
 			bad("verify needs a path or a probe")
+		}
+		if v != nil && v.Off != nil && (!strings.HasPrefix(v.Off.Path, "/") || v.Off.Field == "" || v.Off.Equals == "" || c.Login == nil) {
+			bad("verify off needs a path (starting with /), field and equals, and a login in the manifest to read it with")
 		}
 		if a.Where == "" {
 			bad("where: say where to change it by hand")

@@ -828,3 +828,61 @@ func TestRPCCommand(t *testing.T) {
 		t.Fatal(string(b))
 	}
 }
+
+// Sonarr's sign-in is one object of settings, not a list: a Sonarr that lost its data gets it back, and one that
+// has it is left alone.
+func TestAPIEnsureOneObject(t *testing.T) {
+	conf := map[string]any{"id": 1, "authenticationMethod": "none", "username": "", "password": "", "port": 8989}
+	puts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v3/config/host":
+			_ = json.NewEncoder(w).Encode(conf)
+		case "PUT /api/v3/config/host/1":
+			puts++
+			_ = json.NewDecoder(r.Body).Decode(&conf)
+			if conf["password"] != "s3cret" || conf["passwordConfirmation"] != "s3cret" || conf["port"] != 8989.0 {
+				t.Errorf("sent %v", conf)
+			}
+			conf["password"], conf["username"] = "a hash", "isaac" // what Sonarr answers from then on
+			w.WriteHeader(202)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	cat, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := cat.Get("sonarr")
+	vars := map[string]string{"host": host, "port": port, "login.header": "X-Api-Key", "login.base": "/api/v3", "web_user": "Isaac",
+		"scheme": "http", engine.SecretKey("login.key"): "k", engine.SecretKey("secret:consumer.web_password"): "s3cret"}
+	var step catalog.Step
+	for _, s := range c.Configure {
+		if s.Items == catalog.OneObject {
+			step = s
+		}
+	}
+	if step.Applies(vars) {
+		t.Error("no password set, but the sign-in step runs")
+	}
+	vars[catalog.SecretIsSet("web_password")] = "yes"
+	if !step.Applies(vars) {
+		t.Error("a password is set, but the sign-in step doesn't run")
+	}
+	r := &Runner{}
+	// before it's back, the login check says why, without trying the login
+	if o := r.VerifyAccount(context.Background(), c, vars); o.Status != Failed || !strings.Contains(o.Detail, "sign-in is off") {
+		t.Errorf("login check with the sign-in off: %+v", o)
+	}
+	for i := 0; i < 2; i++ {
+		if o := r.Run(context.Background(), c, step, vars); o.Status != Done || strings.Contains(o.Detail, "s3cret") {
+			t.Fatalf("run %d: %+v", i+1, o)
+		}
+		if puts != 1 {
+			t.Errorf("after run %d: %d changes, want 1", i+1, puts)
+		}
+	}
+}
