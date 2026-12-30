@@ -233,3 +233,228 @@ func strs(v any) []string {
 	}
 	return out
 }
+
+// "Make one for me" on the Smart home step: Home Assistant OS in a VM of its own, planned with the other guests.
+func TestWizardMakesHomeAssistantOS(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	url, fp := fakeProxmox(t)
+	pm := `{"use":true,"url":"` + url + `","token_id":"` + pmToken + `","fingerprint":"` + fp + `","secret":"` + pmSecret + `","guests":{"haos":{"kind":"vm","apps":["home-assistant"],"cores":3}}}`
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return do(h, "POST", path, "127.0.0.1:1", jsonHdr, body)
+	}
+	save := func(proxmox, ha string) *httptest.ResponseRecorder {
+		return post("/api/setup/save", `{"situation":"fresh","platform":"proxmox","apps":["jellyfin"],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","ha":`+ha+proxmox+`}`)
+	}
+
+	w := post("/api/setup/proxmox/plan", `{"proxmox":`+pm+`,"apps":["jellyfin","home-assistant"]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("plan: %d %s", w.Code, w.Body.String())
+	}
+	found := false
+	for _, g := range decode(t, w)["guests"].([]any) {
+		if g := g.(map[string]any); g["name"] == "haos" {
+			found = g["kind"] == "vm" && g["image"] == "Home Assistant OS" && g["ram_mb"] == float64(2048) && g["address"] != "192.0.2.56/24"
+		}
+	}
+	if !found {
+		t.Errorf("no Home Assistant OS in the plan: %s", w.Body.String())
+	}
+
+	if w := save("", `{"make":true}`); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "connect to Proxmox") {
+		t.Errorf("without a cluster: %d %s", w.Code, w.Body.String())
+	}
+	if w := save(`,"proxmox":`+pm, `{"make":true}`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ha config.Instance
+	for _, in := range cfg.Components {
+		if in.ID == "home-assistant" {
+			ha = in
+		}
+	}
+	if !ha.InstallsHere() || !cfg.HA.Later || !haosPlanned(cfg) || cfg.Proxmox.Guests["haos"].Cores != 3 {
+		t.Errorf("saved: %+v %+v %+v", ha, cfg.HA, cfg.Proxmox.Guests)
+	}
+	if _, waiting := proxmox.Waiting(cfg); !strings.Contains(strings.Join(waiting, ","), "home-assistant") {
+		t.Errorf("it would be installed on this machine: %v", waiting)
+	}
+	a := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)["ha"].(map[string]any)
+	if a["make"] != true || a["enabled"] != false {
+		t.Errorf("answers given back: %v", a)
+	}
+
+	// once it runs, the page shows it as linked, and a second one is refused
+	for i := range cfg.Components {
+		if cfg.Components[i].ID == "home-assistant" {
+			cfg.Components[i].Install, cfg.Components[i].Host = false, "192.0.2.53"
+		}
+	}
+	cfg.HA.URL, cfg.HA.Later = "http://192.0.2.53:8123", false
+	cfg.Machines = map[string]config.Machine{"192.0.2.53": {Platform: "haos", ProxmoxGuest: "haos"}}
+	if err := cfg.Save(s.ConfigPath); err != nil {
+		t.Fatal(err)
+	}
+	a = decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)["ha"].(map[string]any)
+	if a["enabled"] != true || a["make"] == true || a["url"] != "http://192.0.2.53:8123" {
+		t.Errorf("answers once it runs: %v", a)
+	}
+	if w := save(`,"proxmox":`+pm, `{"make":true}`); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "linked to the Home Assistant at http://192.0.2.53:8123") {
+		t.Errorf("a second one: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The Backups step's nightly backup of the guests: saved without the backup server's password in hemb.json, and set
+// up after the guests on Install.
+func TestWizardGuestBackups(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	var writes []string
+	url, fp := fakeProxmoxWith(t, map[string]string{
+		"/cluster/resources": `[{"type":"node","node":"pve1","status":"online"},{"type":"storage","node":"pve1","storage":"nas","content":"backup","plugintype":"cifs","shared":1,"maxdisk":107374182400,"disk":0}]`,
+		"/storage/nas":       `{"type":"cifs","content":"backup"}`, "/pools": `[]`, "/cluster/backup": `[]`}, &writes)
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return do(h, "POST", path, "127.0.0.1:1", jsonHdr, body)
+	}
+	pm := func(extra string) string {
+		return `{"use":true,"url":"` + url + `","token_id":"` + pmToken + `","fingerprint":"` + fp + `","secret":"` + pmSecret + `"` + extra + `}`
+	}
+	w := post("/api/setup/proxmox/connect", pm(""))
+	if tg, ok := decode(t, w)["backup_targets"].([]any); !ok || len(tg) != 1 || tg[0].(map[string]any)["free_gb"] != float64(100) {
+		t.Fatalf("connect: %d %s", w.Code, w.Body.String())
+	}
+	save := func(backup string) *httptest.ResponseRecorder {
+		return post("/api/setup/save", `{"situation":"fresh","platform":"proxmox","apps":[],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":`+pm(backup)+`}`)
+	}
+	server := `,"backup_pass":"pbs-pw-1","backup":{"storage":"hemb-pbs","schedule":"03:30","keep_daily":7,"server":{"address":"192.0.2.60","datastore":"main","username":"hemb@pbs","fingerprint":"` + fp + `"}}`
+	if w := save(strings.Replace(server, "hemb@pbs", "hemb", 1)); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "hemb@pbs") {
+		t.Errorf("a wrong user: %d %s", w.Code, w.Body.String())
+	}
+	if w := save(server); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	raw, _ := os.ReadFile(s.ConfigPath)
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil || strings.Contains(string(raw), "pbs-pw-1") || cfg.Proxmox.Backup.Since.IsZero() {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	if p, _ := cfg.Secret(config.BackupServerSecret, "password"); p != "pbs-pw-1" {
+		t.Errorf("password not kept: %q", p)
+	}
+	w = do(h, "GET", "/api/setup", "127.0.0.1:1", nil, "")
+	if a := decode(t, w)["answers"].(map[string]any)["proxmox"].(map[string]any); a["backup_pass_set"] != true || strings.Contains(w.Body.String(), "pbs-pw-1") {
+		t.Errorf("answers given back: %v", a)
+	}
+
+	if w := save(`,"backup":{"storage":"nas","schedule":"02:15","keep_daily":3}`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	t.Cleanup(func(old func(*proxmox.Client, func(string, string)) (proxmox.Maker, error)) func() {
+		return func() { newMaker = old }
+	}(newMaker))
+	newMaker = func(c *proxmox.Client, log func(guest, msg string)) (proxmox.Maker, error) {
+		return proxmox.Maker{Client: c, Log: log}, nil
+	}
+	writes = nil
+	out := s.runCluster(context.Background(), func(ops.StepResult) {})
+	for _, sr := range out {
+		if sr.Outcome.Status == verbs.Failed {
+			t.Errorf("%+v", sr)
+		}
+	}
+	if got := strings.Join(writes, "\n"); !strings.Contains(got, "POST /pools ") || !strings.Contains(got, "POST /cluster/backup ") || !strings.Contains(got, "schedule=02%3A15") {
+		t.Errorf("writes:\n%s", got)
+	}
+}
+
+// A stick picked on the Guests step: saved, handed to its guest on Install, and taken out again when it is unpicked.
+func TestWizardUSB(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	var writes []string
+	url, fp := fakeProxmoxWith(t, map[string]string{
+		"/cluster/resources?type=vm":  `[{"vmid":202,"name":"haos","node":"pve1","type":"qemu","status":"running","tags":"hemb"}]`,
+		"/cluster/resources":          `[{"vmid":202,"name":"haos","node":"pve1","type":"qemu","status":"running","tags":"hemb"}]`,
+		"/nodes/pve1/qemu/202/config": `{}`, "/cluster/mapping/usb": `[]`}, &writes)
+	save := func(usb string) *httptest.ResponseRecorder {
+		return do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, `{"situation":"fresh","platform":"proxmox","apps":[],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":{"use":true,"url":"`+
+			url+`","token_id":"`+pmToken+`","fingerprint":"`+fp+`","secret":"`+pmSecret+`","usb":`+usb+`}}`)
+	}
+	if w := save(`[{"node":"pve1","guest":"haos","id":"10c4:ea60","path":"/dev/sda"}]`); w.Code == http.StatusOK {
+		t.Error("a drive passed as a stick is accepted")
+	}
+	if w := save(`[{"node":"pve1","guest":"haos","id":"10c4:ea60","name":"SkyConnect"}]`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	t.Cleanup(func(old func(*proxmox.Client, func(string, string)) (proxmox.Maker, error)) func() {
+		return func() { newMaker = old }
+	}(newMaker))
+	newMaker = func(c *proxmox.Client, log func(guest, msg string)) (proxmox.Maker, error) {
+		return proxmox.Maker{Client: c, Log: log}, nil
+	}
+	writes = nil
+	asked := false
+	for _, sr := range s.runCluster(context.Background(), func(ops.StepResult) {}) {
+		if sr.Outcome.Status == verbs.Failed {
+			t.Errorf("%+v", sr)
+		}
+		asked = asked || sr.Outcome.Status == verbs.Manual && strings.Contains(sr.Outcome.Detail, "Settings > Devices & services")
+	}
+	if got := strings.Join(writes, "\n"); !asked || !strings.Contains(got, "/cluster/mapping/usb") || !strings.Contains(got, "usb0=mapping%3Dhemb-10c4-ea60") {
+		t.Errorf("asked %v, writes:\n%s", asked, got)
+	}
+	if w := save(`[]`); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	if cfg, err := config.Load(s.ConfigPath); err != nil || len(cfg.Proxmox.USB) != 1 || !cfg.Proxmox.USB[0].Remove {
+		t.Errorf("waiting to be taken out: %+v %v", cfg.Proxmox.USB, err)
+	}
+	s.runCluster(context.Background(), func(ops.StepResult) {})
+	if cfg, err := config.Load(s.ConfigPath); err != nil || len(cfg.Proxmox.USB) != 0 {
+		t.Errorf("%+v %v", cfg.Proxmox.USB, err)
+	}
+}
+
+// Graphics ticked on the Guests step become the apps' gpu option, and come back as ticked.
+func TestWizardGraphics(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	var writes []string
+	url, fp := fakeProxmoxWith(t, nil, &writes)
+	gpu := func(extra string) string {
+		t.Helper()
+		w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, `{"situation":"fresh","platform":"proxmox","apps":["jellyfin","mealie"],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":{"use":true,"url":"`+
+			url+`","token_id":"`+pmToken+`","fingerprint":"`+fp+`","secret":"`+pmSecret+`"`+extra+`}}`)
+		if w.Code != http.StatusOK {
+			t.Fatalf("save: %d %s", w.Code, w.Body.String())
+		}
+		cfg, err := config.Load(s.ConfigPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := ""
+		for _, in := range cfg.Components {
+			if in.Vars["gpu"] != "" {
+				out += in.ID + "=" + in.Vars["gpu"]
+			}
+		}
+		return out
+	}
+	if g := gpu(`,"graphics":["jellyfin","mealie"]`); g != "jellyfin=intel-amd" {
+		t.Errorf("on: %q", g)
+	}
+	a := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)["proxmox"].(map[string]any)
+	if g, _ := a["graphics"].([]any); len(g) != 1 || g[0] != "jellyfin" {
+		t.Errorf("given back: %v", a["graphics"])
+	}
+	if g := gpu(``); g != "jellyfin=intel-amd" {
+		t.Errorf("not asked, so as it was: %q", g)
+	}
+	if g := gpu(`,"graphics":[]`); g != "" {
+		t.Errorf("off: %q", g)
+	}
+}

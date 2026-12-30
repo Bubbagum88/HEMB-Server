@@ -1,0 +1,5 @@
+services:
+  # A Zigbee or Z-Wave stick, by the name of its serial port that stays the same wherever it is plugged in.
+  homeassistant:
+    devices:
+      - "{usb_path}:{usb_path}"

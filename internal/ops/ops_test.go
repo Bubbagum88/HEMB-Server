@@ -20,7 +20,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
-func init() { events.File = "" }
+func init() { events.KeepIn("") }
 
 // A fake speech bridge (Wyoming) and a fake Home Assistant that either has the wyoming integration or not.
 func setup(t *testing.T, haHasWyoming bool) (config.Config, *ha.Client, int) {

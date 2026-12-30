@@ -30,6 +30,7 @@ func TestJudgeContainer(t *testing.T) {
 		{"one restart just now", "running", always(stacks.DockerState{Restarts: 1, StartedAt: t0.Add(-time.Minute)}), true, "running steadily", ""},
 		{"oom", "exited", always(stacks.DockerState{OOMKilled: true, ExitCode: 137}), false, "ran out of memory", "add RAM or swap"},
 		{"oom restarting", "restarting", always(stacks.DockerState{OOMKilled: true, Restarting: true}), false, "killed because the machine ran out of memory, and Docker is restarting it", "add RAM"},
+		{"killed at its limit, not noted by Docker", "exited", always(stacks.DockerState{ExitCode: 137, MemoryLimitMB: 600}), false, "its own memory limit (600 MB), or was forced to stop", "docker logs"},
 		{"oom own limit", "exited", always(stacks.DockerState{OOMKilled: true, MemoryLimitMB: 600}), false, "used all of its own memory limit (600 MB)", "higher memory limit"},
 		{"unhealthy", "running", always(stacks.DockerState{Health: "unhealthy", HealthLog: "curl: (7) Failed to connect\nmore"}), false, "its own health check fails: curl: (7) Failed to connect", "docker logs"},
 		{"stopped by hand", "exited", always(stacks.DockerState{ExitCode: 143}), false, "stopped, but it should be running; it was asked to stop", "sudo hemb apply starts it again"},

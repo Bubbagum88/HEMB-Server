@@ -77,12 +77,12 @@ func Find(q Query) (out []Event, more bool, err error) {
 func Each(q Query, f func(Event) bool) error {
 	mu.Lock()
 	waiting := append([]Event(nil), unsaved...)
-	if File == "" {
+	if file == "" {
 		waiting = append([]Event(nil), ring...)
 	}
 	streams := []*stream{{mem: waiting}}
-	if File != "" {
-		streams = append(streams, open(historyFile(), HistoryBackups), open(File, Backups))
+	if file != "" {
+		streams = append(streams, open(historyFile(), HistoryBackups), open(file, Backups))
 	}
 	mu.Unlock() // the files are open: a rotation from now on doesn't move them under the reader
 	defer func() {
