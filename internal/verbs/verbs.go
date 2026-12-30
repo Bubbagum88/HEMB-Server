@@ -55,7 +55,8 @@ type Runner struct {
 	// Chown gives a folder HEMB made to its owner (nil: os.Chown); replaceable in tests, which don't run as root.
 	Chown func(path string, uid, gid int) error
 
-	// NoWait makes wait-for steps try once instead of waiting (tests, where no program ever answers).
+	// NoWait makes wait-for and test steps say nothing answers, without asking (tests: the addresses in them could be
+	// real machines, or take seconds to time out).
 	NoWait bool
 
 	logDrv  string // the Docker daemon's default log driver, read once
@@ -449,8 +450,11 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 		if r.DryRun {
 			return plan(fmt.Sprintf("check %s at %s:%s", t.Kind, t.Host, t.Port))
 		}
+		if r.NoWait {
+			return Outcome{Status: Failed, Detail: "nothing answers"}
+		}
 		deadline := time.Now()
-		if s.Verb == "wait-for" && !r.NoWait {
+		if s.Verb == "wait-for" {
 			to := s.Timeout
 			if to == 0 {
 				to = 120

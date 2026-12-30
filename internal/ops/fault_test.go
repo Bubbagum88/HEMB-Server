@@ -46,7 +46,7 @@ func faultSetup(t *testing.T, dir string) {
 }
 
 // faultRunner is what hemb apply runs with, against the fake Docker in dir. Nothing answers
-// there, so the wait-for steps after each compose up try once: what's tested is everything up to the program answering.
+// there, so the wait-for steps after each compose up fail at once: what's tested is everything up to the program answering.
 func faultRunner(t *testing.T, dir string) (config.Config, *catalog.Catalog, *verbs.Runner, context.Context) {
 	cfg, err := config.Load(filepath.Join(dir, "etc", "hemb.json"))
 	if err != nil {
