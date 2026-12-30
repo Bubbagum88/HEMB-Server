@@ -552,6 +552,7 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the config file has a problem: "+err.Error(), http.StatusConflict)
 		return
 	}
+	cfg = cfg.For(s.who(r))
 	cfg, err = s.applyAnswers(cfg, ans, r.Host)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -596,9 +597,8 @@ func (s *Server) handleSetupSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.dropDraft() // the saved setup holds the answers now
-	events.Add("done", "setup saved from the web page")
-	release() // the apply takes the lock itself
-	writeJSON(w, s.startApply(ans.Apps))
+	release()     // the apply takes the lock itself
+	writeJSON(w, s.startApply(s.who(r), ans.Apps))
 }
 
 func (s *Server) isRequiredSecret(comp, opt string) bool {
@@ -906,16 +906,16 @@ func describeTarget(target, loc, dir string) string {
 }
 
 // startApply runs apply in the background (or explains how to run it in a terminal when it can't).
-func (s *Server) startApply(apps []string) map[string]any {
+func (s *Server) startApply(who events.Who, apps []string) map[string]any {
 	if cfg, err := config.Load(s.ConfigPath); err == nil && clusterMode(cfg) {
-		return s.startJob(apps, "apply", s.runCluster) // into guests on the cluster (proxmox.go)
+		return s.startJob(who, apps, "apply", s.runCluster) // into guests on the cluster (proxmox.go)
 	}
-	return s.startJob(apps, "apply", s.runApply)
+	return s.startJob(who, apps, "apply", s.runApply)
 }
 
 // startJob runs one change to the machine in the background, one at a time: apply, or removing an app. The
 // dashboard follows its steps through /api/apply.
-func (s *Server) startJob(apps []string, kind string, run func(context.Context, func(ops.StepResult)) []ops.StepResult) map[string]any {
+func (s *Server) startJob(who events.Who, apps []string, kind string, run func(context.Context, func(ops.StepResult)) []ops.StepResult) map[string]any {
 	a := &s.apply
 	a.mu.Lock()
 	if a.Running {
@@ -949,10 +949,11 @@ func (s *Server) startJob(apps []string, kind string, run func(context.Context, 
 	a.now, a.cancel = view, cancel
 	a.mu.Unlock()
 	// on the disk too, so a power cut or a crash mid-job is found and offered to finish (journal, /api/apply/resume)
-	jr, err := journal.Start(s.statePath(), kind, apps, nil, "web")
+	jr, err := journal.Start(s.statePath(), kind, apps, nil, "web", who)
 	if err != nil {
 		log.Printf("the job journal: %v (going on without it)", err)
 	}
+	ctx = events.With(ctx, jr.Who())
 
 	go func() {
 		defer cancel()
@@ -999,7 +1000,11 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	a.cancel()
 	a.mu.Unlock()
 	if first {
-		events.Add("done", "stopped from the web page: "+jobName(a.Kind))
+		who := s.who(r)
+		if job, ok := journal.Last(s.statePath()); ok {
+			who.Job = job.ID
+		}
+		events.Record(who, events.Event{Kind: events.Job, Level: "info", Text: "pressed Stop: " + jobName(a.Kind)})
 	}
 	writeJSON(w, a.snapshot())
 }
@@ -1019,7 +1024,7 @@ func (s *Server) handleRetry(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nothing to try again", http.StatusConflict)
 		return
 	}
-	s.runAgain(w, job)
+	s.runAgain(w, s.who(r), job)
 }
 
 func (s *Server) statePath() string { return paths.State(s.ConfigPath) }
@@ -1064,11 +1069,11 @@ func (s *Server) handleResume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job, _ := journal.Last(s.statePath())
-	s.runAgain(w, job)
+	s.runAgain(w, s.who(r), job)
 }
 
 // runAgain starts a job like the one recorded.
-func (s *Server) runAgain(w http.ResponseWriter, job journal.Job) {
+func (s *Server) runAgain(w http.ResponseWriter, who events.Who, job journal.Job) {
 	cfg, err := config.Load(s.ConfigPath)
 	if job.Kind == journal.Remove && len(job.Apps) == 1 {
 		here := err != nil // a config that can't be read: the removal itself says so
@@ -1079,7 +1084,7 @@ func (s *Server) runAgain(w http.ResponseWriter, job journal.Job) {
 			http.Error(w, job.Apps[0]+" is removed already", http.StatusConflict)
 			return
 		}
-		writeJSON(w, s.startRemove(job.Apps[0]))
+		writeJSON(w, s.startRemove(who, job.Apps[0]))
 		return
 	}
 	apps := job.Apps
@@ -1090,16 +1095,15 @@ func (s *Server) runAgain(w http.ResponseWriter, job journal.Job) {
 			}
 		}
 	}
-	writeJSON(w, s.startApply(apps))
+	writeJSON(w, s.startApply(who, apps))
 }
 
 // handleDismiss: the person doesn't want the interrupted job finished.
 func (s *Server) handleDismiss(w http.ResponseWriter, r *http.Request) {
-	if err := journal.Dismiss(s.statePath()); err != nil {
+	if err := journal.Dismiss(s.statePath(), s.who(r)); err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
-	events.Add("done", "an interrupted job was dismissed from the web page")
 	writeJSON(w, s.applyView())
 }
 
@@ -1155,7 +1159,7 @@ func (s *Server) runApply(ctx context.Context, progress func(ops.StepResult)) []
 		progress(sr)
 		return []ops.StepResult{sr}
 	}
-	p := engine.Build(cfg, s.Catalog, sysinfo.Read())
+	p := engine.Build(cfg.For(events.From(ctx)), s.Catalog, sysinfo.Read())
 	r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
 	return ops.Apply(ctx, p, r, progress)
 }
@@ -1199,13 +1203,13 @@ func (s *Server) handleAddApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cfg.Components = append(cfg.Components, config.Instance{ID: c.ID, Install: true})
+	cfg = cfg.For(s.who(r))
 	if err := cfg.Save(s.ConfigPath); err != nil {
 		http.Error(w, "couldn't save: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	events.Add("done", "added "+c.Name+" from the web page")
 	release() // the apply takes the lock itself
-	writeJSON(w, s.startApply(append(apps, c.ID)))
+	writeJSON(w, s.startApply(s.who(r), append(apps, c.ID)))
 }
 
 func containsStr(list []string, s string) bool {
@@ -1243,26 +1247,24 @@ func (s *Server) handleRemoveApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This page can't take apps down here ("+why+"). On this machine, run: sudo hemb remove "+req.ID, http.StatusConflict)
 		return
 	}
-	writeJSON(w, s.startRemove(req.ID))
+	writeJSON(w, s.startRemove(s.who(r), req.ID))
 }
 
 // startRemove takes one app out in the background (hemb remove), keeping its data.
-func (s *Server) startRemove(id string) map[string]any {
-	return s.startJob([]string{id}, "remove", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
+func (s *Server) startRemove(who events.Who, id string) map[string]any {
+	return s.startJob(who, []string{id}, "remove", func(ctx context.Context, progress func(ops.StepResult)) []ops.StepResult {
 		cfg, err := config.Load(s.ConfigPath)
 		if err != nil {
 			sr := ops.StepResult{Component: id, Label: "config", Outcome: verbs.Outcome{Status: verbs.Failed, Detail: err.Error()}}
 			progress(sr)
 			return []ops.StepResult{sr}
 		}
+		cfg = cfg.For(events.From(ctx))
 		sys := sysinfo.Read()
 		before := engine.Build(cfg, s.Catalog, sys)
 		after := engine.Build(ops.Without(cfg, id), s.Catalog, sys)
 		r := verbs.New(ha.New(cfg.HA.URL, cfg.Token()), cfg.StackDir, false)
-		results, err := ops.Remove(ctx, before, after, r, s.Catalog, id, progress)
-		if err == nil {
-			events.Add("done", "removed "+id+" from the web page (its data is kept)")
-		}
+		results, _ := ops.Remove(ctx, before, after, r, s.Catalog, id, progress)
 		return results
 	})
 }

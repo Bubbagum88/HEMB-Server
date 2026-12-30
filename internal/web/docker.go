@@ -76,7 +76,7 @@ func (s *Server) handleDocker(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "couldn't start Docker: "+err.Error()+". Try: sudo systemctl enable --now docker", http.StatusInternalServerError)
 		return
 	}
-	events.Add("done", "Docker started from the setup page (and set to start at every boot)")
+	events.Record(s.who(r), events.Event{Kind: events.Setting, Level: "done", Text: "Docker started from the setup page (and set to start at every boot)"})
 	for end := time.Now().Add(dockerSettle); ; {
 		cctx, ccancel := context.WithTimeout(r.Context(), 8*time.Second)
 		st = readDockerState(cctx)

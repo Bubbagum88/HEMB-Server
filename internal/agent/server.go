@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
 	"github.com/Bubbagum88/hemb-server/internal/changelock"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/homenet"
 	"github.com/Bubbagum88/hemb-server/internal/live"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
@@ -209,14 +211,21 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 		sum := sha256.Sum256([]byte(got))
 		have := []byte(hex.EncodeToString(sum[:]))
 		match := 0
+		who := events.Who{}
 		for _, c := range s.controllers() {
-			match |= subtle.ConstantTimeCompare(have, []byte(c.SHA256))
+			if subtle.ConstantTimeCompare(have, []byte(c.SHA256)) == 1 {
+				match = 1
+				who = events.Who{By: "HEMB on " + c.Name, From: r.RemoteAddr}
+				if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+					who.From = h
+				}
+			}
 		}
 		if !ok || got == "" || match != 1 {
 			http.Error(w, "not paired with this agent: hemb machine pair <host> <code>", http.StatusUnauthorized)
 			return
 		}
-		h(w, r)
+		h(w, r.WithContext(events.With(r.Context(), who)))
 	}
 }
 
@@ -266,14 +275,14 @@ func (s *Server) installApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cfg, err := s.merge(req)
+	cfg, err := s.merge(r.Context(), req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	ctx, send, quit := s.stream(w, r)
 	defer quit()
-	saved, err := s.Install(ctx, cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	saved, err := s.Install(ctx, cfg, req.ID, req.DryRun, s.reports(ctx, req.DryRun, send))
 	unlock() // before the last line: the controller may ask for the next app as soon as it reads it
 	if err != nil {
 		send(installLine{Error: err.Error()})
@@ -328,6 +337,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) (ctx context.Con
 		mu.Lock()
 		closed = true
 		mu.Unlock()
+	}
+}
+
+// reports sends each step to the controller and keeps it in this machine's own history.
+func (s *Server) reports(ctx context.Context, dry bool, send func(installLine)) func(Step) {
+	return func(st Step) {
+		if !dry {
+			events.Log(ctx, events.Step, string(st.Outcome.Status), st.Component+": "+st.Label+": "+st.Outcome.Detail)
+		}
+		send(installLine{Step: &st})
 	}
 }
 
@@ -408,7 +427,8 @@ func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
 		send(installLine{Done: true})
 		return
 	}
-	err = s.Remove(ctx, cfg, req.ID, req.DryRun, func(st Step) { send(installLine{Step: &st}) })
+	cfg = cfg.For(events.From(ctx))
+	err = s.Remove(ctx, cfg, req.ID, req.DryRun, s.reports(ctx, req.DryRun, send))
 	unlock()
 	if err != nil {
 		send(installLine{Error: err.Error()})
@@ -419,8 +439,8 @@ func (s *Server) removeApp(w http.ResponseWriter, r *http.Request) {
 
 // merge makes the agent's view of the home: the request's, keeping the apps this agent installed before, with the
 // app's secrets saved beside it.
-func (s *Server) merge(req InstallRequest) (config.Config, error) {
-	cfg := req.Config.WithPath(s.ConfigPath())
+func (s *Server) merge(ctx context.Context, req InstallRequest) (config.Config, error) {
+	cfg := req.Config.WithPath(s.ConfigPath()).For(events.From(ctx))
 	var mine []config.Instance
 	if old, err := config.Load(s.ConfigPath()); err == nil {
 		for _, in := range old.Components {

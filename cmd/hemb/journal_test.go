@@ -7,6 +7,8 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/journal"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
+
+	"github.com/Bubbagum88/hemb-server/internal/events"
 )
 
 func TestResume(t *testing.T) {
@@ -18,7 +20,7 @@ func TestResume(t *testing.T) {
 		t.Fatalf("nothing to finish is fine: %v", err)
 	}
 	// an apply cut off by Ctrl-C, run as a dry run so the test changes nothing: resume runs it the same way
-	j, err := journal.Start(paths.State(path), journal.Apply, nil, []string{"--dry-run"}, "terminal")
+	j, err := journal.Start(paths.State(path), journal.Apply, nil, []string{"--dry-run"}, "terminal", events.Me)
 	if err != nil {
 		t.Fatal(err)
 	}

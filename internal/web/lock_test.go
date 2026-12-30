@@ -12,6 +12,8 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
+
+	"github.com/Bubbagum88/hemb-server/internal/events"
 )
 
 func skipNoFlock(t *testing.T) {
@@ -59,7 +61,7 @@ func TestJobHoldsTheLock(t *testing.T) {
 	}
 
 	held, _ := changelock.Acquire(s.lockPath(), "hemb remove in a terminal")
-	m := s.startJob([]string{"jellyfin"}, "apply", job)
+	m := s.startJob(events.Me, []string{"jellyfin"}, "apply", job)
 	held.Release()
 	steps, _ := m["steps"].([]ops.StepResult)
 	if m["mode"] != "busy" || m["running"] != false || len(steps) != 1 || steps[0].Outcome.Status != verbs.Failed ||
@@ -67,7 +69,7 @@ func TestJobHoldsTheLock(t *testing.T) {
 		t.Fatalf("start while busy: %+v", m)
 	}
 
-	s.startJob([]string{"jellyfin"}, "apply", job)
+	s.startJob(events.Me, []string{"jellyfin"}, "apply", job)
 	<-ran
 	if _, err := changelock.Acquire(s.lockPath(), "hemb apply in a terminal"); !changelock.IsBusy(err) ||
 		!strings.Contains(err.Error(), "the web page's install") {

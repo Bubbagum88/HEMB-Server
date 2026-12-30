@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Bubbagum88/hemb-server/internal/events"
 	"github.com/Bubbagum88/hemb-server/internal/web"
 )
 
@@ -25,6 +26,7 @@ func cmdPassword(path string, args []string) error {
 		if err := web.RemoveAccount(dir); err != nil {
 			return err
 		}
+		events.Record(events.Me, events.Event{Kind: events.Access, Level: "done", Text: "turned the page's login off"})
 		fmt.Println("The HEMB login is off, and every device is signed out. Sign in with the link hemb link prints.")
 		return nil
 	}
@@ -49,6 +51,7 @@ func cmdPassword(path string, args []string) error {
 	if err := web.SetAccount(dir, name, pw); err != nil {
 		return err
 	}
+	events.Record(events.Me, events.Event{Kind: events.Access, Level: "done", Text: "changed the page's login"})
 	fmt.Printf("Saved. Open the HEMB page and sign in as %s; tick \"Remember this device\" to stay signed in.\n", name)
 	fmt.Println("Every device that was signed in with the old password signs in again.")
 	return nil
