@@ -104,9 +104,11 @@ Each piece moves on its own, with the assistant working between steps. Order, ea
      (no key, and the test container can't reach Anthropic). Agent options (instructions, model, web search) stay
      the person's, in Home Assistant.
 4. **Home Assistant packages** (built; isaac chose "write to a folder you point it at", 2026-11-20): the packages
-   in `home-assistant/packages/` are built into hemb. In hemb.json, `home_assistant.config_dir` is Home Assistant's
-   config folder as HEMB's machine sees it (on Home Assistant OS: the Samba share add-on's `config` share, mounted
-   there), and `home_assistant.packages` names the packages to keep current (`["awexa", "awexa_memory",
+   in `home-assistant/packages/` are built into hemb. HEMB knows the config folder of a Home Assistant it installed:
+   on this machine it writes there itself, on a paired one that machine's agent does ([machines.md](machines.md)).
+   For any other, `home_assistant.config_dir` in hemb.json is Home Assistant's config folder as HEMB's machine sees
+   it (on Home Assistant OS: the Samba share add-on's `config` share, mounted there); when set, it is used first.
+   `hemb voice phrases on <name>` turns a package on: `home_assistant.packages` names the packages to keep current (`["awexa", "awexa_memory",
    "awexa_phones"]`, or `["*"]` for all, including the media thread's `hemb_media`). Apply copies only files that
    differ (after the step 1 backup), asks Home Assistant to check its configuration, and reloads its YAML
    (`homeassistant.reload_all`, no restart). If the check fails, every file is put back as it was and Home

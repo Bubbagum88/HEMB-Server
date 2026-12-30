@@ -5,69 +5,51 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
-
 	haassets "github.com/Bubbagum88/hemb-server/home-assistant"
-	"github.com/Bubbagum88/hemb-server/internal/atomicfile"
+	"github.com/Bubbagum88/hemb-server/internal/agent"
+	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
+	"github.com/Bubbagum88/hemb-server/internal/hapkg"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
 // Home Assistant packages (docs/voice-adopt.md, phase 2 step 4): HEMB copies the packages named in
-// home_assistant.packages into home_assistant.config_dir/packages, check-first (a file already the same is left
+// home_assistant.packages into the packages folder of Home Assistant's config folder (haFolder), check-first (a file already the same is left
 // alone). After a change it asks Home Assistant to check its configuration; when the check fails, the files are
 // put back as they were, and when it passes Home Assistant reloads its YAML. HEMB never edits
 // configuration.yaml: when the packages folder isn't included there, it says which lines to add.
 
-// haPackages says how configuration.yaml loads packages: packagesOK when homeassistant: packages: includes the
-// packages folder (!include_dir_named or !include_dir_merge_named), packagesOther when packages: is set to
-// something else, packagesMissing when there's none. Home Assistant's own tags (!secret, !include...) are fine.
-func haPackages(conf []byte) (int, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(conf, &doc); err != nil {
-		return packagesMissing, err
-	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return packagesMissing, nil // empty
-	}
-	ha := mapValue(doc.Content[0], "homeassistant")
-	if ha == nil || ha.Tag == "!!null" {
-		return packagesMissing, nil
-	}
-	if ha.Kind != yaml.MappingNode {
-		return packagesOther, nil // homeassistant: !include somewhere-else.yaml: HEMB can't see inside
-	}
-	pk := mapValue(ha, "packages")
-	switch {
-	case pk == nil:
-		return packagesMissing, nil
-	case pk.Kind == yaml.ScalarNode && (pk.Tag == "!include_dir_named" || pk.Tag == "!include_dir_merge_named") &&
-		strings.TrimSuffix(strings.TrimSpace(pk.Value), "/") == "packages":
-		return packagesOK, nil
-	}
-	return packagesOther, nil
+// agentHAFolder reaches Home Assistant's config folder on a paired machine (tests replace it).
+var agentHAFolder = func(cfg config.Config, host string) (hapkg.Folder, error) {
+	return agent.For(cfg, host)
 }
 
-const (
-	packagesMissing = iota
-	packagesOK
-	packagesOther
-)
-
-// mapValue is the value under key in a YAML mapping, or nil.
-func mapValue(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
+// haFolder is Home Assistant's config folder and how to name it to the person: home_assistant.config_dir when it's
+// set, else the data folder of the Home Assistant HEMB installed, here or through a paired machine's agent. Nil when
+// HEMB can't know (Home Assistant was set up some other way).
+func haFolder(cfg config.Config) (hapkg.Folder, string, error) {
+	if d := cfg.HA.ConfigDir; d != "" {
+		return hapkg.Dir(d), d, nil
 	}
-	return nil
+	for _, in := range cfg.Components {
+		if in.ID != "home-assistant" || !in.Install {
+			continue
+		}
+		if in.Local() {
+			d := agent.HAConfigDir(cfg)
+			return hapkg.Dir(d), d, nil
+		}
+		f, err := agentHAFolder(cfg, in.Host)
+		if err != nil {
+			return nil, "", err
+		}
+		return f, "Home Assistant's config folder on " + placeLabel(cfg, in.Host), nil
+	}
+	return nil, "", nil
 }
 
 func applyHAPackages(ctx context.Context, p *engine.Plan, r *verbs.Runner, gate *haGate, emit func(StepResult)) {
@@ -91,58 +73,53 @@ func applyHAPackages(ctx context.Context, p *engine.Plan, r *verbs.Runner, gate 
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	if ha.ConfigDir == "" {
+	folder, where, err := haFolder(p.Cfg)
+	if err != nil {
+		res(verbs.Outcome{Status: verbs.Failed, Detail: err.Error()})
+		return
+	}
+	if folder == nil {
 		res(verbs.Outcome{Status: verbs.Manual, Detail: "HEMB doesn't know where Home Assistant's config folder is",
-			Text: `Share Home Assistant's config folder with this machine (on Home Assistant OS: the Samba share add-on, then mount its "config" share here), ` +
-				`and set "config_dir" under "home_assistant" in hemb.json to that folder. Then run apply again.`})
+			Text: `HEMB finds it by itself when HEMB installed Home Assistant, here or on a paired machine. Otherwise share Home Assistant's config folder with this machine ` +
+				`(on Home Assistant OS: the Samba share add-on, then mount its "config" share here), and set "config_dir" under "home_assistant" in hemb.json to that folder. Then run apply again.`})
 		return
 	}
-	confYAML, err := os.ReadFile(filepath.Join(ha.ConfigDir, "configuration.yaml"))
-	if err != nil {
-		res(verbs.Outcome{Status: verbs.Manual, Detail: fmt.Sprintf("%s isn't Home Assistant's config folder (no configuration.yaml): %v", ha.ConfigDir, errors.Unwrap(err)),
-			Text: "Check that the share is mounted and that home_assistant.config_dir points at the folder holding configuration.yaml."})
+	state, have, err := folder.Read(ctx, names)
+	switch {
+	case errors.Is(err, hapkg.ErrNotConfig):
+		res(verbs.Outcome{Status: verbs.Manual, Detail: fmt.Sprintf("%s isn't Home Assistant's config folder (no configuration.yaml)", where),
+			Text: "Home Assistant writes configuration.yaml the first time it starts: check that it runs. If home_assistant.config_dir is set in hemb.json, check that it points at the folder holding configuration.yaml and that its share is mounted."})
+		return
+	case err != nil && unreachable(err):
+		res(verbs.Outcome{Status: verbs.Manual, Detail: "can't reach the machine Home Assistant is on: " + err.Error(),
+			Text: "Turn that machine on (its HEMB agent starts with it), then run apply again."})
+		return
+	case err != nil:
+		res(verbs.Outcome{Status: verbs.Manual, Detail: fmt.Sprintf("couldn't read %s: %v", where, err),
+			Text: "If configuration.yaml is the problem, Home Assistant's Developer tools, YAML, Check configuration shows where. Then run apply again."})
 		return
 	}
-	state, err := haPackages(confYAML)
-	if err != nil {
-		res(verbs.Outcome{Status: verbs.Manual, Detail: fmt.Sprintf("configuration.yaml in %s isn't valid YAML: %v", ha.ConfigDir, err),
-			Text: "Fix configuration.yaml (Home Assistant's Developer tools, YAML, Check configuration shows where), then run apply again."})
-		return
-	}
-	if state != packagesOK {
-		text := "Add these lines to configuration.yaml in Home Assistant (File editor, or the share), restart Home Assistant once, then run apply again:\n" +
+	if state != hapkg.Included {
+		text := "Add these lines to configuration.yaml in " + where + ", restart Home Assistant once, then run apply again:\n" +
 			"homeassistant:\n  packages: !include_dir_named packages"
-		if state == packagesOther {
-			text = "configuration.yaml already has a packages: line that includes something else. Make it include the packages folder (packages: !include_dir_named packages), restart Home Assistant once, then run apply again."
+		if state == hapkg.Other {
+			text = "configuration.yaml in " + where + " already has a packages: line that includes something else. Make it include the packages folder (packages: !include_dir_named packages), restart Home Assistant once, then run apply again."
 		}
 		res(verbs.Outcome{Status: verbs.Manual, Detail: "Home Assistant doesn't load the packages folder yet", Text: text})
 		return
 	}
 
-	dir := filepath.Join(ha.ConfigDir, "packages")
-	type change struct {
-		path string
-		old  []byte // nil: the file is new
-	}
-	var changes []change
+	change, back := map[string][]byte{}, map[string][]byte{} // back holds nil for a package that wasn't there
+	var which []string
 	for _, n := range names {
-		path := filepath.Join(dir, n+".yaml")
-		old, err := os.ReadFile(path)
-		if err == nil && bytes.Equal(old, all[n]) {
-			continue
+		if old, ok := have[n]; !ok || !bytes.Equal(old, all[n]) {
+			change[n], back[n] = all[n], have[n]
+			which = append(which, n)
 		}
-		if err != nil {
-			old = nil
-		}
-		changes = append(changes, change{path, old})
 	}
-	if len(changes) == 0 {
+	if len(which) == 0 {
 		res(verbs.Outcome{Status: verbs.Done, Detail: "already current: " + strings.Join(names, ", ")})
 		return
-	}
-	var which []string
-	for _, c := range changes {
-		which = append(which, strings.TrimSuffix(filepath.Base(c.path), ".yaml"))
 	}
 	if r.DryRun {
 		res(verbs.Outcome{Status: verbs.Planned, Detail: "copy into Home Assistant's packages folder, check and reload: " + strings.Join(which, ", ")})
@@ -157,32 +134,18 @@ func applyHAPackages(ctx context.Context, p *engine.Plan, r *verbs.Runner, gate 
 		res(verbs.Outcome{Status: verbs.Manual, Detail: "not copied: Home Assistant's backup didn't work", Text: "Fix the backup (above), then run apply again."})
 		return
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		res(verbs.Outcome{Status: verbs.Failed, Detail: err.Error()})
+	putBack := func() error { // also when the person pressed Stop: an unchecked package must not stay
+		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		return folder.Write(bctx, back)
+	}
+	if err := folder.Write(ctx, change); err != nil {
+		detail := "couldn't write into " + where + ": " + err.Error()
+		if bad := putBack(); bad != nil {
+			detail += " (and putting the files back failed: " + bad.Error() + ")"
+		}
+		res(verbs.Outcome{Status: verbs.Failed, Detail: detail})
 		return
-	}
-	putBack := func() []string {
-		var bad []string
-		for _, c := range changes {
-			var err error
-			if c.old == nil {
-				err = os.Remove(c.path)
-			} else {
-				err = atomicfile.Write(c.path, c.old, 0o644)
-			}
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				bad = append(bad, err.Error())
-			}
-		}
-		return bad
-	}
-	for _, c := range changes {
-		n := strings.TrimSuffix(filepath.Base(c.path), ".yaml")
-		if err := atomicfile.Write(c.path, all[n], 0o644); err != nil {
-			putBack()
-			res(verbs.Outcome{Status: verbs.Failed, Detail: "couldn't write " + c.path + ": " + err.Error()})
-			return
-		}
 	}
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -193,8 +156,8 @@ func applyHAPackages(ctx context.Context, p *engine.Plan, r *verbs.Runner, gate 
 			why = err.Error()
 		}
 		detail := "Home Assistant's configuration check failed, so the packages were put back as they were: " + why
-		if bad := putBack(); len(bad) > 0 {
-			detail += " (and putting them back failed: " + strings.Join(bad, "; ") + ": fix the files before restarting Home Assistant)"
+		if bad := putBack(); bad != nil {
+			detail += " (and putting them back failed: " + bad.Error() + ": fix the files before restarting Home Assistant)"
 		}
 		res(verbs.Outcome{Status: verbs.Failed, Detail: detail})
 		return

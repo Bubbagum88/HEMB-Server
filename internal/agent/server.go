@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/lxc/mount", s.authed(s.changing("adding a folder to a container", s.lxcMount)))
 	mux.HandleFunc("/v1/smb", s.authed(s.smb))
 	mux.HandleFunc("/v1/smb/share", s.authed(s.changing("sharing a folder", s.smbShare)))
+	mux.HandleFunc("/v1/ha/packages", s.authed(s.changing("installing Home Assistant phrases", s.serveHAPackages)))
 	mux.HandleFunc("/v1/update", s.authed(s.update))
 	mux.HandleFunc("/v1/data/offer", s.authed(s.offerData))
 	mux.HandleFunc("/v1/data/fetch", s.fetchData) // its own one-time ticket instead of a controller's key

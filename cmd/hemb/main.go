@@ -235,6 +235,7 @@ func usage(w io.Writer) {
                        --adopt asks, one by one, whether HEMB should connect to them (it never changes them)
   hemb voice adopt     take over the voice assistant Home Assistant already runs: keeps your pipeline and
                        its agent, connects the speech programs where they run (it changes nothing in HA)
+  hemb voice phrases   sentences for Home Assistant, like "play the movie Up on the TV": on [name], off <name>
   hemb devices         speakers, TVs and Cast devices Home Assistant found; add makes them players
                        [--listen [192.168.1.0/24]] asks your listed networks too; add <n|all>; ignore <n>
   hemb plan            the components and the routes between them

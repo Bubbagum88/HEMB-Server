@@ -10,8 +10,10 @@ import (
 
 	haassets "github.com/Bubbagum88/hemb-server/home-assistant"
 	"github.com/Bubbagum88/hemb-server/internal/config"
+	"github.com/Bubbagum88/hemb-server/internal/engine"
 	"github.com/Bubbagum88/hemb-server/internal/ha"
 	"github.com/Bubbagum88/hemb-server/internal/ha/hatest"
+	"github.com/Bubbagum88/hemb-server/internal/hapkg"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
 )
 
@@ -93,29 +95,90 @@ func TestApplyHAPackages(t *testing.T) {
 	}
 }
 
-func TestHAPackagesInclude(t *testing.T) {
-	for _, c := range []struct {
-		name, conf string
-		want       int
-	}{
-		{"empty", "", packagesMissing},
-		{"none", "default_config:\nhttp:\n  server_port: 8123\n", packagesMissing},
-		{"bare homeassistant", "homeassistant:\n", packagesMissing},
-		{"named", "default_config:\nhomeassistant:\n  name: Home\n  packages: !include_dir_named packages\n", packagesOK},
-		{"merge named, slash", "homeassistant:\n  packages: !include_dir_merge_named packages/\n", packagesOK},
-		{"flow style", "homeassistant: {packages: !include_dir_named packages}\n", packagesOK},
-		{"other folder", "homeassistant:\n  packages: !include_dir_named my_packages\n", packagesOther},
-		{"inline packages", "homeassistant:\n  packages:\n    pack_1:\n      sensor: []\n", packagesOther},
-		{"homeassistant included", "homeassistant: !include ha.yaml\n", packagesOther},
-		{"packages under another key", "frontend:\n  themes: !include_dir_merge_named themes\nautomation: !include automations.yaml\nlogger:\n  packages: x\n", packagesMissing},
-		{"secrets and comments", "# managed by hand\nhomeassistant:\n  latitude: !secret lat\n  packages: !include_dir_named packages # HEMB\n", packagesOK},
-	} {
-		got, err := haPackages([]byte(c.conf))
-		if err != nil || got != c.want {
-			t.Errorf("%s: got %d, %v; want %d", c.name, got, err, c.want)
+// With no config_dir, the folder is the one of the Home Assistant HEMB installed: here, or on a paired machine
+// through its agent. A machine that's off waits; a failed check puts the files back there too.
+func TestHAPackagesWhereHEMBInstalledIt(t *testing.T) {
+	ctx := context.Background()
+	f := hatest.Start(t, hatest.Awexa())
+	off := false
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.Practices = &config.Practices{HABackup: &off}
+	cfg.HA = config.HomeAssistant{URL: f.URL, Packages: []string{"hemb_media"}}
+	cfg.Machines = map[string]config.Machine{"192.0.2.51": {Name: "pve2", Agent: &config.AgentLink{Port: 8781, Fingerprint: "sha256:ab"}}}
+	newHome := func(dir string) string {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(dir, "configuration.yaml"), []byte("homeassistant:\n  packages: !include_dir_named packages\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(dir, "packages", "hemb_media.yaml")
 	}
-	if _, err := haPackages([]byte("homeassistant:\n  packages: [\n")); err == nil {
-		t.Error("broken YAML: want an error")
+	run := func() verbs.Outcome {
+		t.Helper()
+		var got []StepResult
+		applyHAPackages(ctx, &engine.Plan{Cfg: cfg}, verbs.New(ha.New(f.URL, hatest.Token), t.TempDir(), false), &haGate{}, func(s StepResult) { got = append(got, s) })
+		if len(got) != 1 {
+			t.Fatalf("steps %+v", got)
+		}
+		return got[0].Outcome
 	}
+
+	cfg.Components = []config.Instance{{ID: "home-assistant", Install: true}}
+	here := newHome(filepath.Join(cfg.DataDir, "home-assistant"))
+	if o := run(); o.Status != verbs.Done {
+		t.Fatalf("here: %+v", o)
+	}
+	if _, err := os.Stat(here); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.Components = []config.Instance{{ID: "home-assistant", Install: true, Host: "192.0.2.51"}}
+	thereDir := t.TempDir()
+	there := newHome(thereDir)
+	var down error
+	was := agentHAFolder
+	defer func() { agentHAFolder = was }()
+	agentHAFolder = func(_ config.Config, host string) (hapkg.Folder, error) {
+		if host != "192.0.2.51" {
+			t.Errorf("asked %s", host)
+		}
+		return flakyFolder{hapkg.Dir(thereDir), down}, nil
+	}
+	down = &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}
+	if o := run(); o.Status != verbs.Manual || !strings.Contains(o.Text, "Turn that machine on") {
+		t.Fatalf("machine off: %+v", o)
+	}
+	down = nil
+	f.Mu.Lock()
+	f.ConfigErr = "bad"
+	f.Mu.Unlock()
+	if o := run(); o.Status != verbs.Failed || !strings.Contains(o.Detail, "put back") {
+		t.Fatalf("failed check: %+v", o)
+	}
+	if _, err := os.Stat(there); err == nil {
+		t.Fatal("the package stayed after a failed check")
+	}
+	f.Mu.Lock()
+	f.ConfigErr = ""
+	f.Mu.Unlock()
+	if o := run(); o.Status != verbs.Done {
+		t.Fatalf("there: %+v", o)
+	}
+	if o := run(); !strings.Contains(o.Detail, "already current") {
+		t.Fatalf("again: %+v", o)
+	}
+}
+
+type flakyFolder struct {
+	hapkg.Folder
+	down error
+}
+
+func (f flakyFolder) Read(ctx context.Context, names []string) (hapkg.Include, map[string][]byte, error) {
+	if f.down != nil {
+		return hapkg.Missing, nil, f.down
+	}
+	return f.Folder.Read(ctx, names)
 }

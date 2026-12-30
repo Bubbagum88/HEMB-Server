@@ -31,6 +31,9 @@ func changeOf(cmd string, args []string) string {
 		if sub == "adopt" {
 			return "hemb voice adopt in a terminal"
 		}
+		if sub == "phrases" && len(args) > 1 {
+			return "hemb voice phrases in a terminal"
+		}
 	case "scan":
 		if slices.ContainsFunc(args, func(a string) bool { return flagName(a) == "write" }) {
 			return "hemb scan --write in a terminal"

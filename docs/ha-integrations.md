@@ -24,9 +24,10 @@ Built 2026-11-20 (the first five steps of the order in section 6):
 
 The phrases are a Home Assistant package, [`home-assistant/packages/hemb_media.yaml`](../home-assistant/packages/hemb_media.yaml):
 automations with conversation triggers that find every entity by integration (`integration_entities`), so nothing
-in it names a device, and no keys or passwords are in it. It is built into hemb with the other packages: add
-`"hemb_media"` to `home_assistant.packages` in hemb.json (or use `["*"]`) and apply installs it, checks Home
-Assistant's configuration and reloads ([voice-adopt.md](voice-adopt.md), step 4).
+in it names a device, and no keys or passwords are in it. It is built into hemb with the other packages:
+`hemb voice phrases on`, then `hemb apply` installs it, checks Home Assistant's configuration and reloads
+([voice-adopt.md](voice-adopt.md), step 4). That works for a Home Assistant HEMB installed on this machine or on a
+paired one; for any other, HEMB needs its config folder shared here.
 
 Tested against Home Assistant 2026.11 in Docker: the movie phrase with a real Jellyfin 12.4 (search and play
 sent to the TV's session), the dinner phrase with a calendar, the not-set-up answers for all three. The audiobook
