@@ -27,7 +27,8 @@ type Device struct {
 	FlowID         string `json:"flow_id,omitempty"` // HA's card, when State is waiting
 	Pairing        string `json:"pairing,omitempty"` // what the person does on the device while it's added
 	MusicAssistant string `json:"music_assistant,omitempty"`
-	Found          string `json:"found"` // who found it: "Home Assistant", "HEMB" or both
+	AddsAll        bool   `json:"adds_all,omitempty"` // its card adds every device of this kind at once (Google Cast, Sonos)
+	Found          string `json:"found"`              // who found it: "Home Assistant", "HEMB" or both
 }
 
 // List puts Home Assistant's discovered cards, its existing entries and what HEMB heard into one list of players.
@@ -49,7 +50,7 @@ func List(d catalog.Devices, flows []ha.Discovered, entries []ha.Entry, heard []
 		}
 		out = append(out, Device{
 			Name: name, Kind: k.Kind, Domain: k.Domain, Integration: k.Name, State: StateWaiting,
-			FlowID: f.FlowID, Pairing: k.Pairing, MusicAssistant: k.MusicAssistant, Found: "Home Assistant",
+			FlowID: f.FlowID, AddsAll: k.OneEntry, Pairing: k.Pairing, MusicAssistant: k.MusicAssistant, Found: "Home Assistant",
 		})
 	}
 	for _, h := range heard {

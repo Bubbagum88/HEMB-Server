@@ -33,7 +33,7 @@ type HA struct {
 	Reloads   int                        // homeassistant.reload_all calls
 	Exposed   map[string]map[string]bool // entity_id -> assistant -> exposed (homeassistant/expose_entity)
 	// Flows are discovered cards (config_entries/flow/progress items: flow_id, handler, step_id, context).
-	// Finishing one with an empty form turns it into an entry titled by its context name, unless Pairing
+	// Finishing one with an empty form turns it into an entry titled by its context name, with a media player, unless Pairing
 	// names it: then HA answers with that error, the way a TV that wasn't accepted does.
 	Flows   []map[string]any
 	Pairing map[string]string // flow_id -> error key
@@ -284,6 +284,8 @@ func (h *HA) serveFlow(w http.ResponseWriter, r *http.Request, id string) {
 		h.next++
 		entryID := "entry" + strconv.Itoa(h.next)
 		h.Entries = append(h.Entries, map[string]any{"entry_id": entryID, "domain": flow["handler"], "title": title, "state": "loaded"})
+		h.Entities = append(h.Entities, map[string]any{"entity_id": "media_player." + strings.ReplaceAll(strings.ToLower(title), " ", "_"),
+			"config_entry_id": entryID, "platform": flow["handler"], "disabled_by": nil})
 		h.dropFlow(id)
 		json.NewEncoder(w).Encode(map[string]any{"type": "create_entry", "flow_id": id, "title": title})
 	case "DELETE":

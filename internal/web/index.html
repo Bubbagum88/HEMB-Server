@@ -124,6 +124,7 @@
     <div class="stats" id="stats"></div>
     <div class="two">
       <section>
+        <div class="card" id="foundBox" hidden><h2>Found on your network</h2><div class="applist" id="foundList"></div></div>
         <div class="card" id="needsBox" hidden><h2>Needs you</h2><div id="needsShort"></div></div>
         <div class="card"><h2>Apps</h2><div class="applist" id="appList"><div class="empty">Checking…</div></div></div>
         <div class="card" id="recoveryBox" hidden><h2>Recovers after a power cut</h2><div id="recovery"></div></div>
@@ -138,7 +139,7 @@
   <section id="add" class="card" hidden><h2>Add apps</h2><p class="soft" style="margin-top:-6px">From the HEMB catalog. Apps this machine can't run well are marked. Install adds the app and starts it right away.</p><div class="grid" id="addList"></div></section>
   <section id="routes" class="card" hidden><h2>How everything connects</h2><div id="routeList"><div class="empty">Checking…</div></div></section>
   <section id="devices" class="card" hidden><h2>Speakers, TVs and Cast devices</h2>
-    <p class="soft" style="margin-top:-6px">Home Assistant finds these by itself. Add one and it becomes a player in Home Assistant, ready for Music Assistant and voice.</p>
+    <p class="soft" style="margin-top:-6px">Home Assistant finds these by itself. Add one and it becomes a player in Home Assistant, shared with the voice assistant.</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button type="button" id="devListen">Look on my networks too</button><span class="soft" id="devNets"></span></div>
     <div id="devNote" hidden></div>
     <div class="applist" id="devList"><div class="empty">Loading…</div></div>
@@ -508,6 +509,7 @@ function renderDevices(g) {
   $("devNote").hidden = !notes.length;
   $("devNote").innerHTML = notes.map((n) => '<div class="warnbox" style="margin-bottom:8px">' + esc(n) + "</div>").join("");
   const list = rep.devices || [];
+  renderFound(list);
   $("devList").innerHTML = list.length ? list.map((d) => {
     const st = devState[d.state] || ["n", d.state];
     const bits = [d.integration, d.host, d.model].filter(Boolean).join(" · ");
@@ -517,16 +519,41 @@ function renderDevices(g) {
       '</div><div class="d">' + esc(st[1]) + (extra ? " · " + esc(extra) : "") + "</div></div>" + btn + "</div>";
   }).join("") : '<div class="empty">Nothing waiting. Home Assistant adds new speakers and TVs here as it finds them.</div>';
 }
+// Overview: devices Home Assistant found and nobody has added, so they're seen without opening the Devices tab.
+// "Not now" hides one on this browser only; the Devices tab keeps listing it.
+let foundHidden = new Set();
+try { foundHidden = new Set(JSON.parse(localStorage.getItem("hemb-found-hidden") || "[]")); } catch (e) { /* no storage: show them */ }
+const foundKey = (d) => d.domain + "/" + d.name;
+let foundDevices = [];
+function renderFound(list) {
+  foundDevices = list.filter((d) => d.state === "waiting" && !foundHidden.has(foundKey(d)));
+  $("foundBox").hidden = !foundDevices.length;
+  $("foundList").innerHTML = foundDevices.slice(0, 4).map((d) => '<div class="appr"><span class="sdot y" aria-hidden="true"></span><div class="t"><div class="n">' + esc(d.name) +
+    '</div><div class="d">' + esc([d.name !== d.integration && d.integration, d.adds_all && "adds every one of these it finds, now and later", d.pairing].filter(Boolean).join(" · ")) + '</div></div><button type="button" class="small" data-dev-add="' + esc(d.flow_id) +
+    '" data-dev-domain="' + esc(d.domain) + '">Add</button><button type="button" class="small" data-found-hide="' + esc(foundKey(d)) + '" aria-label="Not now: ' + esc(d.name) + '">Not now</button></div>').join("") +
+    (foundDevices.length > 4 ? '<button type="button" data-tab-go="devices">See all ' + foundDevices.length + "</button>" : "");
+}
+async function checkFound() {
+  try { renderFound((await api("api/devices")).report.devices || []); } catch (e) { /* Home Assistant is away: the Apps list says so */ }
+}
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("button[data-found-hide]");
+  if (!el) return;
+  foundHidden.add(el.dataset.foundHide);
+  try { localStorage.setItem("hemb-found-hidden", JSON.stringify([...foundHidden])); } catch (e) { /* hidden until the page reloads */ }
+  renderFound(foundDevices);
+});
 $("devListen").addEventListener("click", () => loadDevices(true));
 document.addEventListener("click", async (ev) => {
   const el = ev.target.closest("button[data-dev-add]");
   if (!el || el.disabled) return;
+  const label = el.textContent;
   el.disabled = true; el.textContent = "Adding…";
   try {
     const r = await api("api/devices/add", { flow_id: el.dataset.devAdd, domain: el.dataset.devDomain });
-    if (!r.ok) alertBox(r.detail + ". Finish it in Home Assistant: Settings > Devices & services.");
+    alertBox(r.ok ? r.detail + "." : r.detail + ". Finish it in Home Assistant: Settings > Devices & services.");
     loadDevices(false);
-  } catch (e) { alertBox(e.message); el.disabled = false; el.textContent = "Add to Home Assistant"; }
+  } catch (e) { alertBox(e.message); el.disabled = false; el.textContent = label; }
 });
 // Help tab: the catalog's help topics, answered by the apps in this home (see internal/help)
 let helpTimer = null, helpOpen = new Set();
@@ -658,6 +685,8 @@ function fastPoll() { clearInterval(fast); load(); fast = setInterval(async () =
 load();
 pollUpdate(); // the Update HEMB button, and an update already running
 setInterval(load, 30000);
+checkFound();
+setInterval(checkFound, 5 * 60000);
 </script>
 </body>
 </html>
