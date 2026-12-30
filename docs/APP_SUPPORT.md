@@ -90,14 +90,14 @@ Readarr was retired upstream in June 2025; HEMB only checks an existing install 
 
 | Area | Level 0 | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
-| Setup | 11 | 32 | 1 | 16 |
+| Setup | 11 | 31 | 1 | 17 |
 | Settings | 0 | 17 | 30 | 13 |
 | API | 1 | 1 | 39 | 19 |
 | Removal | 0 | 49 | 0 | 0 |
 | Integration | 16 | 7 | 10 | 27 |
-| Modify | 11 | 32 | 4 | 2 |
-| Update | 47 | 0 | 0 | 2 |
-| Reinstall | 0 | 0 | 47 | 2 |
+| Modify | 11 | 32 | 3 | 3 |
+| Update | 46 | 0 | 0 | 3 |
+| Reinstall | 0 | 0 | 46 | 3 |
 
 ## Every program, by tier
 
@@ -164,7 +164,7 @@ Fetches media for the services: download clients, the *arr apps, request apps.
 | Lidarr (`lidarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 6 of 6 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
 | Ombi (`ombi`) | automation | 1 · first run by hand | 1 · settings page | 2 · recognized by scan | 1 · by hand | 0 · none | 0 · nothing to change | 0 · no policy | 2 · data not described | 7/24 |
 | Prowlarr (`prowlarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand | 3 · 4 of 4 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 15/24 |
-| Radarr (`radarr`) | automation | 1 · first run by hand | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 2 · how changes land | 0 · no policy | 2 · data not described | 14/24 |
+| Radarr (`radarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
 | Readarr (`readarr`) | automation | 0 · connect only | 3 · 2 options, API | 3 · signs in (X-Api-Key) | n/a | 3 · 6 of 6 auto | n/a | n/a | n/a | 9/12 |
 | Sonarr (`sonarr`) | automation | 3 · ready to use | 3 · 3 options, API | 3 · signs in (X-Api-Key) | 1 · by hand; leaves 1 HA entry | 2 · 9 of 11 auto | 3 · 3 configure steps | 3 · ask, data known | 3 · data known | 21/24 |
 | Deluge (`deluge`) | downloads | 3 · ready to use | 2 · 2 options | 2 · recognized by scan | 1 · by hand; leaves config file | 3 · 4 of 4 auto | 1 · options re-applied | 0 · no policy | 2 · data not described | 14/24 |
@@ -215,7 +215,7 @@ One template per type of connection (catalog/connections/), covering every pair 
 Programs that most others depend on come first (connections, either side), then the lowest score. This is the computed order; the hand-written order above it wins where they differ.
 
 1. [Home Assistant](#home-assistant): 13/24, 34 connections
-2. [Radarr](#radarr): 14/24, 11 connections
+2. [Radarr](#radarr): 21/24, 11 connections
 3. [Sonarr](#sonarr): 21/24, 11 connections
 4. [Music Assistant](#music-assistant): 13/24, 9 connections
 5. [Jellyfin](#jellyfin): 21/24, 8 connections
@@ -981,13 +981,9 @@ Variations:
 <a id="radarr"></a>`radarr` · acquisition · automation · Finds, downloads, renames and sorts movies
 
 Gaps:
-- Setup: first run by hand: "Set Radarr's sign-in on HEMB's Logins tab (or in Radarr: Settings > General > Authentication)."
 - Removal: by hand; leaves 1 HA entry (no remove command yet).
 - Integration: used by `bazarr` (movie-manager/arr): connection made by hand.
 - Integration: used by `jellyseerr` (movie-manager/arr): connection made by hand.
-- Module: data: which folders hold what (state, database, cache, user).
-- Module: update: its update policy.
-- Module: integrations: its Home Assistant link (movie-manager/arr) is still written in home-assistant's module.
 
 Variations:
 - Docker, installed by HEMB: yes.

@@ -473,27 +473,6 @@
       }
     },
     {
-      "kind": "movie-manager",
-      "protocol": "arr",
-      "optional": true,
-      "why": "Upcoming movies calendar and queue",
-      "link": [
-        {
-          "verb": "ha-integration",
-          "domain": "radarr",
-          "data": {
-            "url": "http://{provider.host}:{provider.port}",
-            "api_key": "{secret:provider.login}"
-          }
-        }
-      ],
-      "verify": {
-        "verb": "test",
-        "probe": "ha-entry",
-        "domain": "radarr"
-      }
-    },
-    {
       "kind": "download-client",
       "protocol": "transmission",
       "optional": true,
