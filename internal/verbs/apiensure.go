@@ -239,6 +239,9 @@ func (r *Runner) apiRun(ctx context.Context, c catalog.Component, s catalog.Step
 	if err != nil {
 		return Outcome{Status: Failed, Detail: err.Error()}
 	}
+	for k, v := range api.t.kept {
+		vars["session."+k] = v // the kept key was refused and HEMB signed in instead: that answer's fields
+	}
 	found := find(list, match)
 
 	if s.Absent {

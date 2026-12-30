@@ -90,11 +90,13 @@ func live(t *testing.T, h home) {
 		if a.ID == hub {
 			continue
 		}
-		t.Run("lost data "+a.ID, func(t *testing.T) {
+		if !t.Run("lost data "+a.ID, func(t *testing.T) {
 			m.loseData(t, a.ID)
 			m.apply(t, true)
 			m.healthy(t)
 			m.linked(t)
-		})
+		}) {
+			return // every later apply would trip over the same app
+		}
 	}
 }

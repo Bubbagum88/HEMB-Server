@@ -1,6 +1,8 @@
 services:
   glances:
-    image: nicolargo/glances
+    # Glances 5 (what "latest" is now) dropped the API that Home Assistant's Glances integration reads (versions 3 and
+    # 4), and its project has no "4" tag. Go back to latest when Home Assistant reads version 5.
+    image: nicolargo/glances:4.5.11
     pid: host
     network_mode: host
     environment:

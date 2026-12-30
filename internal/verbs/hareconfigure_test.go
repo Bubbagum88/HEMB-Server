@@ -187,3 +187,28 @@ func TestHAIntegrationAlreadyThere(t *testing.T) {
 		t.Fatalf("no entry for 10.0.0.7, but the check passed: %+v", o)
 	}
 }
+
+// A switch written in a manifest reaches Home Assistant as a JSON boolean: it would take the text "false" as on.
+func TestHAIntegrationSendsSwitchesAsBooleans(t *testing.T) {
+	var sent map[string]any
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		switch r.URL.Path {
+		case "/api/config/config_entries/entry":
+			reply([]any{})
+		case "/api/config/config_entries/flow":
+			reply(map[string]any{"type": "form", "flow_id": "f", "data_schema": []map[string]any{{"name": "other_settings", "type": "expandable",
+				"schema": []map[string]any{{"name": "set_client_cert", "required": true}, {"name": "set_ca_cert", "required": true}}}}})
+		default:
+			_ = json.NewDecoder(r.Body).Decode(&sent)
+			reply(map[string]any{"type": "create_entry", "title": "broker"})
+		}
+	}))
+	defer haSrv.Close()
+	s := catalog.Step{Verb: "ha-integration", Domain: "mqtt", Data: map[string]string{"set_client_cert": "false", "set_ca_cert": "off"}}
+	o := (&Runner{HA: ha.New(haSrv.URL, "tok")}).Run(context.Background(), catalog.Component{}, s, map[string]string{"ha_url": haSrv.URL})
+	got, _ := sent["other_settings"].(map[string]any)
+	if o.Status != Done || got["set_client_cert"] != false || got["set_ca_cert"] != "off" {
+		t.Fatalf("%+v, sent %v", o, sent)
+	}
+}

@@ -384,6 +384,8 @@ func (r *Runner) Run(ctx context.Context, c catalog.Component, s catalog.Step, v
 			ev := r.fillSecrets(x(v), vars)
 			if n, err := strconv.Atoi(ev); err == nil && k == "port" {
 				data[k] = n
+			} else if v == "true" || v == "false" { // a switch written in the manifest: Home Assistant takes the text "false" as on
+				data[k] = v == "true"
 			} else {
 				data[k] = ev
 			}

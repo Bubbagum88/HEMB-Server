@@ -35,7 +35,7 @@ func (f *fakeABS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	auth := r.Header.Get("Authorization")
-	ok := auth == "Bearer session-token" || auth == "Bearer api-key-1"
+	ok := auth == "Bearer session-token" || (auth == "Bearer api-key-1" && len(f.keys) > 0)
 	switch {
 	case r.URL.Path == "/status":
 		json.NewEncoder(w).Encode(map[string]any{"app": "audiobookshelf", "isInit": f.user != ""})
@@ -143,5 +143,14 @@ func TestAudiobookshelfFirstRun(t *testing.T) {
 		if strings.HasPrefix(c, "POST") {
 			t.Fatalf("second run changed something: %v", f.calls)
 		}
+	}
+	// Its data is lost (a dead disk, a rebuilt server) while HEMB still holds the old key: it's all set up again.
+	f.mu.Lock()
+	f.user, f.pw, f.keys, f.libs = "", "", nil, nil
+	f.mu.Unlock()
+	r.sessions = nil
+	run()
+	if len(f.keys) != 1 || len(f.libs) != 2 {
+		t.Fatalf("after losing its data: keys %v libs %v", f.keys, f.libs)
 	}
 }
