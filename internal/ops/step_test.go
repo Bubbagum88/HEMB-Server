@@ -23,6 +23,7 @@ func twoApps(t *testing.T) *engine.Plan {
 	}
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
+	cfg.MediaDir, cfg.DownloadsDir = cfg.DataDir+"/media", cfg.DataDir+"/downloads" // never this machine's own
 	cfg.StackDir = t.TempDir()
 	cfg = cfg.WithPath(t.TempDir() + "/hemb.json")
 	cfg.Components = []config.Instance{{ID: "jellyfin", Install: true}, {ID: "glances", Install: true}}
@@ -104,7 +105,11 @@ func TestStopStartsNothingNew(t *testing.T) {
 	defer cancel()
 	done := make(chan []StepResult)
 	go func() { done <- Apply(ctx, p, r, nil) }()
-	<-started
+	select {
+	case <-started:
+	case res := <-done:
+		t.Fatalf("it ended before the install started: %+v", res)
+	}
 	if n := view.Now(); n == nil || n.Component != first || n.Doing != "downloading and starting it" {
 		t.Errorf("the running step: %+v", n)
 	}
