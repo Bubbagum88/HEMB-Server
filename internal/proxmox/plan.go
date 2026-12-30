@@ -700,9 +700,9 @@ func notes(g *GuestPlan, known map[string]App) {
 		a := known[id]
 		switch a.Req.GPU {
 		case "required":
-			g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "gpu", Text: id + " needs graphics, and passing a GPU through to a guest isn't planned yet"})
+			g.Problems = append(g.Problems, Finding{Level: Warn, Rule: "gpu", Text: id + " needs graphics: hemb options " + id + " gpu=intel-amd lends its container the Intel or AMD graphics of " + g.Node})
 		case "recommended":
-			g.Problems = append(g.Problems, Finding{Level: Info, Rule: "gpu", Text: id + " works better with graphics; until GPU passthrough is planned it uses the processor"})
+			g.Problems = append(g.Problems, Finding{Level: Info, Rule: "gpu", Text: id + " works better with graphics. If " + g.Node + " has Intel or AMD graphics: hemb options " + id + " gpu=intel-amd"})
 		}
 	}
 	if contains(g.Devices, "usb") {

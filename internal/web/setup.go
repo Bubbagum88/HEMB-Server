@@ -33,6 +33,7 @@ import (
 	"github.com/Bubbagum88/hemb-server/internal/ops"
 	"github.com/Bubbagum88/hemb-server/internal/paths"
 	"github.com/Bubbagum88/hemb-server/internal/probe"
+	"github.com/Bubbagum88/hemb-server/internal/proxmox"
 	"github.com/Bubbagum88/hemb-server/internal/setupcopy"
 	"github.com/Bubbagum88/hemb-server/internal/sysinfo"
 	"github.com/Bubbagum88/hemb-server/internal/verbs"
@@ -774,6 +775,9 @@ func (s *Server) applyAnswers(cfg config.Config, ans wizAnswers, reqHost string)
 				vars[k] = v
 			}
 			in.Vars = vars
+		}
+		if pm := ans.Proxmox; pm != nil && pm.Use && pm.Graphics != nil && proxmox.TakesGraphics(c) {
+			in.Vars = withGraphics(in.Vars, slices.Contains(pm.Graphics, id))
 		}
 		kept = append(kept, in)
 	}

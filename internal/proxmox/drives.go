@@ -26,6 +26,7 @@ type NodeAgent interface {
 	SMB(ctx context.Context) (agent.SMBState, error)
 	ShareFolder(ctx context.Context, req agent.SMBShareRequest) (string, error)
 	USB(ctx context.Context) ([]agent.USBDevice, error)
+	GPUs(ctx context.Context) ([]agent.GPU, error)
 	LXCDevice(ctx context.Context, req agent.LXCDeviceRequest) (string, error)
 	SetBackupJob(ctx context.Context, req agent.BackupJob) (string, error)
 }

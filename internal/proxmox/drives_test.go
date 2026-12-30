@@ -29,6 +29,7 @@ func (f *fakeNodeAgent) LXCMount(_ context.Context, r agent.LXCMountRequest) (st
 }
 
 func (f *fakeNodeAgent) USB(context.Context) ([]agent.USBDevice, error) { return nil, nil }
+func (f *fakeNodeAgent) GPUs(context.Context) ([]agent.GPU, error)      { return nil, nil }
 func (f *fakeNodeAgent) LXCDevice(_ context.Context, r agent.LXCDeviceRequest) (string, error) {
 	b, _ := json.Marshal(r)
 	f.calls = append(f.calls, "device "+string(b))

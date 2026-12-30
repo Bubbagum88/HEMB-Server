@@ -103,19 +103,27 @@ func (y System) ListUSB() ([]USBDevice, error) {
 	return out, nil
 }
 
-// LXCDeviceRequest asks the agent (on a Proxmox node) to pass a serial port into a container, or take it out.
+// LXCDeviceRequest asks the agent (on a Proxmox node) to pass a serial port or a render node into a container, or take
+// it out.
 type LXCDeviceRequest struct {
 	ID     int    `json:"id"`
 	Path   string `json:"path"`
 	Remove bool   `json:"remove,omitempty"`
 }
 
+// VideoGID owns a render node inside a container: the video group, which has this number on every Debian.
+const VideoGID = 44
+
 var pctDev = regexp.MustCompile(`(?m)^dev(\d+): (?:path=)?([^,\s]+)`)
 
-// LXCDevice passes a serial port into a container with pct, or takes it out, and restarts the container if it runs.
+// LXCDevice passes a device into a container with pct, or takes it out, and restarts the container if it runs.
 func (y System) LXCDevice(ctx context.Context, req LXCDeviceRequest) (string, error) {
-	if req.ID < 100 || !DevicePath.MatchString(req.Path) {
-		return "", errors.New("bad request: a container ID and a serial port under /dev/serial/by-id")
+	if req.ID < 100 || !DevicePath.MatchString(req.Path) && !RenderPath.MatchString(req.Path) {
+		return "", errors.New("bad request: a container ID and a serial port under /dev/serial/by-id, or a render node in /dev/dri")
+	}
+	opts := ",mode=0660"
+	if RenderPath.MatchString(req.Path) {
+		opts = ",gid=" + strconv.Itoa(VideoGID) + opts
 	}
 	id := strconv.Itoa(req.ID)
 	run := func(args ...string) (string, error) {
@@ -147,13 +155,13 @@ func (y System) LXCDevice(ctx context.Context, req LXCDeviceRequest) (string, er
 		return "CT " + id + " already has " + req.Path, nil
 	default:
 		if out, err := y.Exec(ctx, "stat", "-L", "-c", "%F", req.Path); err != nil || !strings.Contains(string(out), "character special") {
-			return "", fmt.Errorf("%s isn't plugged in on this node", req.Path)
+			return "", fmt.Errorf("%s isn't there on this node (unplugged?)", req.Path)
 		}
 		n := 0
 		for used[strconv.Itoa(n)] {
 			n++
 		}
-		if _, err := run("set", id, "-dev"+strconv.Itoa(n), req.Path+",mode=0660"); err != nil {
+		if _, err := run("set", id, "-dev"+strconv.Itoa(n), req.Path+opts); err != nil {
 			return "", err
 		}
 	}

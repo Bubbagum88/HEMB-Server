@@ -150,7 +150,9 @@ type pmNodeDrives struct {
 	// USB are the sticks an app could use (the Guests step), as the config keeps them, without a guest.
 	USB      []config.ProxmoxUSB `json:"usb,omitempty"`
 	USBError string              `json:"usb_error,omitempty"`
-	Addr     string              `json:"addr,omitempty"`
+	// GPUs are the graphics the node can lend its containers.
+	GPUs []agent.GPU `json:"gpus,omitempty"`
+	Addr string      `json:"addr,omitempty"`
 }
 
 // agentFor is the client for a paired machine; tests replace it.
@@ -190,6 +192,9 @@ func (s *Server) handleNodeDrives(w http.ResponseWriter, r *http.Request) {
 					}
 				} else {
 					nd.USBError = err.Error()
+				}
+				if g, err := ag.GPUs(ctx); err == nil {
+					nd.GPUs = g
 				}
 				if st, err := ag.SMB(ctx); err == nil {
 					nd.SMB = &st

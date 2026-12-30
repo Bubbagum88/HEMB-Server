@@ -128,7 +128,8 @@ func (d *usbPVE) start(t *testing.T) *Client {
 
 type usbAgent struct {
 	fakeNodeAgent
-	d *usbPVE
+	d    *usbPVE
+	gpus []agent.GPU
 }
 
 func (a *usbAgent) LXCDevice(_ context.Context, r agent.LXCDeviceRequest) (string, error) {
@@ -147,6 +148,8 @@ func (a *usbAgent) LXCDevice(_ context.Context, r agent.LXCDeviceRequest) (strin
 	}
 	return "done", after
 }
+
+func (a *usbAgent) GPUs(context.Context) ([]agent.GPU, error) { return a.gpus, nil }
 
 func usbSetup(t *testing.T, d *usbPVE, agents bool, sticks ...config.ProxmoxUSB) (Maker, config.Config, *catalog.Catalog) {
 	cat, err := catalog.Load()

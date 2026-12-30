@@ -418,3 +418,43 @@ func TestWizardUSB(t *testing.T) {
 		t.Errorf("%+v %v", cfg.Proxmox.USB, err)
 	}
 }
+
+// Graphics ticked on the Guests step become the apps' gpu option, and come back as ticked.
+func TestWizardGraphics(t *testing.T) {
+	s := testServer(t)
+	h := s.Handler()
+	var writes []string
+	url, fp := fakeProxmoxWith(t, nil, &writes)
+	gpu := func(extra string) string {
+		t.Helper()
+		w := do(h, "POST", "/api/setup/save", "127.0.0.1:1", jsonHdr, `{"situation":"fresh","platform":"proxmox","apps":["jellyfin","mealie"],"data_dir":"/srv/hemb","media_dir":"/srv/hemb/media","proxmox":{"use":true,"url":"`+
+			url+`","token_id":"`+pmToken+`","fingerprint":"`+fp+`","secret":"`+pmSecret+`"`+extra+`}}`)
+		if w.Code != http.StatusOK {
+			t.Fatalf("save: %d %s", w.Code, w.Body.String())
+		}
+		cfg, err := config.Load(s.ConfigPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := ""
+		for _, in := range cfg.Components {
+			if in.Vars["gpu"] != "" {
+				out += in.ID + "=" + in.Vars["gpu"]
+			}
+		}
+		return out
+	}
+	if g := gpu(`,"graphics":["jellyfin","mealie"]`); g != "jellyfin=intel-amd" {
+		t.Errorf("on: %q", g)
+	}
+	a := decode(t, do(h, "GET", "/api/setup", "127.0.0.1:1", nil, ""))["answers"].(map[string]any)["proxmox"].(map[string]any)
+	if g, _ := a["graphics"].([]any); len(g) != 1 || g[0] != "jellyfin" {
+		t.Errorf("given back: %v", a["graphics"])
+	}
+	if g := gpu(``); g != "jellyfin=intel-amd" {
+		t.Errorf("not asked, so as it was: %q", g)
+	}
+	if g := gpu(`,"graphics":[]`); g != "" {
+		t.Errorf("off: %q", g)
+	}
+}

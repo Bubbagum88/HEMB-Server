@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Bubbagum88/hemb-server/catalog"
 	"github.com/Bubbagum88/hemb-server/internal/agent"
 	"github.com/Bubbagum88/hemb-server/internal/config"
 	"github.com/Bubbagum88/hemb-server/internal/engine"
@@ -46,6 +47,8 @@ type wizProxmox struct {
 	Drives []config.ProxmoxDrive `json:"drives,omitempty"`
 	// USB are the sticks for the guests (the Guests step).
 	USB []config.ProxmoxUSB `json:"usb,omitempty"`
+	// Graphics are the apps that use their node's Intel or AMD graphics (their gpu option); absent: as it was.
+	Graphics []string `json:"graphics"`
 	// ShareUser and SharePass are the media share's SMB login, only on the way in; ShareLoginSet says one is saved.
 	ShareUser     string `json:"share_user,omitempty"`
 	SharePass     string `json:"share_pass,omitempty"`
@@ -78,6 +81,12 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 	}
 	w := &wizProxmox{Use: p.InGuests, URL: p.URL, TokenID: p.TokenID, Fingerprint: p.Fingerprint,
 		SecretSet: cfg.ProxmoxSecret() != "", Nodes: p.Nodes, Grouping: p.Grouping, Packing: p.Packing, Guests: p.Guests, Shares: p.Shares, Drives: p.Drives, USB: p.USB, Backup: p.Backup}
+	w.Graphics = []string{}
+	for _, in := range cfg.Components {
+		if in.Install && in.Vars["gpu"] == "intel-amd" {
+			w.Graphics = append(w.Graphics, in.ID)
+		}
+	}
 	_, w.BackupPassSet = cfg.Secret(config.BackupServerSecret, "password")
 	if m := w.mediaShare(); m != nil {
 		_, w.ShareLoginSet = cfg.Secret(m.SecretName(), "username")
@@ -88,6 +97,22 @@ func wizProxmoxFrom(cfg config.Config) *wizProxmox {
 		}
 	}
 	return w
+}
+
+// withGraphics is an app's answers with Intel or AMD graphics on or off. Another choice (nvidia) stays when it is off.
+func withGraphics(vars map[string]string, on bool) map[string]string {
+	if on == (vars["gpu"] == "intel-amd") {
+		return vars
+	}
+	out := map[string]string{}
+	for k, v := range vars {
+		out[k] = v
+	}
+	delete(out, "gpu")
+	if on {
+		out["gpu"] = "intel-amd"
+	}
+	return out
 }
 
 // toConfig is what Install saves.
@@ -277,6 +302,7 @@ type pmGuest struct {
 	Name     string              `json:"name"`
 	Kind     string              `json:"kind"`
 	USB      bool                `json:"usb,omitempty"` // it can use a Zigbee or Z-Wave stick
+	GPU      []string            `json:"gpu,omitempty"` // its apps that can use Intel or AMD graphics
 	Node     string              `json:"node"`
 	Apps     []string            `json:"apps"`
 	Cores    int                 `json:"cores"`
@@ -337,7 +363,7 @@ func (s *Server) handleProxmoxPlan(w http.ResponseWriter, r *http.Request) {
 	pm := req.Proxmox
 	p := proxmox.MakePlan(proxmox.Input{Facts: f, Answers: pm.Nodes, Grouping: pm.Grouping, Packing: pm.Packing, Overrides: pm.Guests, Apps: apps})
 	proxmox.Conflicts(cfg, &p)
-	writeJSON(w, planJSON(cfg, f, p))
+	writeJSON(w, planJSON(cfg, f, p, s.Catalog))
 }
 
 // withVoice is the apps as the page sends them; the voice engines the Voice step adds are planned with them once
@@ -352,15 +378,21 @@ func (s *Server) withVoice(ids []string) []string {
 	return out
 }
 
-func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan) map[string]any {
+func planJSON(cfg config.Config, f proxmox.Facts, p proxmox.Plan, cat *catalog.Catalog) map[string]any {
 	guests := []pmGuest{}
 	for _, g := range p.Guests {
 		image := ""
 		if g.Image != nil {
 			image = g.Image.Name
 		}
-		g.Problems = slices.DeleteFunc(slices.Clone(g.Problems), func(f proxmox.Finding) bool { return f.Rule == "usb" }) // the page has a box for it
-		guests = append(guests, pmGuest{Image: image, Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
+		g.Problems = slices.DeleteFunc(slices.Clone(g.Problems), func(f proxmox.Finding) bool { return f.Rule == "usb" || f.Rule == "gpu" && g.Kind == "lxc" }) // the page has boxes for these
+		var gpu []string
+		for _, id := range g.Apps {
+			if c, ok := cat.Get(id); ok && g.Kind == "lxc" && proxmox.TakesGraphics(c) {
+				gpu = append(gpu, id)
+			}
+		}
+		guests = append(guests, pmGuest{GPU: gpu, Image: image, Name: g.Name, Kind: g.Kind, Node: g.Node, Apps: g.Apps, Cores: g.Cores, RAMMB: g.RAMMB,
 			DiskGB: g.DiskGB, Storage: g.Storage, Bridge: g.Bridge, Address: g.Address, CPUType: g.CPUType, Why: g.Why,
 			Problems: findingsJSON(g.Problems), Chosen: g.Chosen, Blocked: g.Blocked(), Exists: g.Exists,
 			Ready: proxmox.PairedGuest(cfg, g.Name), USB: slices.Contains(g.Devices, "usb")})
@@ -525,6 +557,21 @@ func (s *Server) runCluster(ctx context.Context, progress func(ops.StepResult)) 
 		if err != nil {
 			emit("proxmox", "usb sticks", verbs.Failed, err.Error())
 		}
+	}
+	gctx, endGraphics := live.Begin(ctx, "proxmox", "graphics", "lending the nodes' graphics to the media apps", live.Limits{Total: 10 * time.Minute})
+	manual, err = mk.Graphics(gctx, &cfg, s.Catalog)
+	if limit := endGraphics(); err != nil && limit != nil {
+		err = limit
+	}
+	if err == nil {
+		err = cfg.Save(s.ConfigPath)
+	}
+	for _, m := range manual {
+		guest, text, _ := strings.Cut(m, ": ")
+		emit(guest, "graphics", verbs.Manual, text)
+	}
+	if err != nil {
+		emit("proxmox", "graphics", verbs.Failed, err.Error())
 	}
 	// the guests' nightly backup, made by Proxmox: after the guests and shares, which it covers and may use
 	if cfg.Proxmox.Backup != nil {

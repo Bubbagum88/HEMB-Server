@@ -90,6 +90,9 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 		if err := ga.sticks(&cfg); err != nil {
 			return err
 		}
+		if err := ga.graphics(&cfg, cat); err != nil {
+			return err
+		}
 		return ga.backups(cfg)
 	}
 	var blocked []string
@@ -170,6 +173,9 @@ func (ga guestApply) apply(cfg config.Config, f proxmox.Facts, cat *catalog.Cata
 	if err := ga.sticks(&cfg); err != nil {
 		return err
 	}
+	if err := ga.graphics(&cfg, cat); err != nil {
+		return err
+	}
 	if err := ga.backups(cfg); err != nil {
 		return err
 	}
@@ -207,6 +213,24 @@ func (ga guestApply) shares(cfg *config.Config) error {
 	}
 	if len(manual) > 0 {
 		fmt.Fprintln(out, "Then run hemb proxmox apply again: it checks that each guest has its folder.")
+	}
+	return nil
+}
+
+// graphics lends the nodes' graphics to the containers whose apps are set to use them (their gpu option).
+func (ga guestApply) graphics(cfg *config.Config, cat *catalog.Catalog) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	mk := proxmox.Maker{Client: ga.client, Log: func(guest, msg string) { fmt.Fprintf(ga.out, "%s: %s\n", guest, msg) }}
+	manual, err := mk.Graphics(ctx, cfg, cat)
+	if serr := cfg.Save(cfg.Path()); serr != nil && err == nil {
+		err = serr
+	}
+	for _, m := range manual {
+		fmt.Fprintf(ga.out, "needs you  %s\n", m)
+	}
+	if err != nil {
+		return fmt.Errorf("graphics: %w", err)
 	}
 	return nil
 }

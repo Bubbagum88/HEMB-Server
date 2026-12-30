@@ -448,6 +448,33 @@ It is kept in `hemb.json` under `proxmox.usb`:
 Tested with a fake Proxmox and agent only. To confirm on real hardware: the serial port working inside Docker in an
 unprivileged container, and a running virtual machine seeing the stick without a restart.
 
+## Graphics for the media apps
+
+Jellyfin, Plex, Emby, Tdarr, Unmanic and ErsatzTV can convert video with a node's Intel or AMD graphics, which takes far
+less of its processor. In the wizard it is on the Guests step, under the media apps' container ("Graphics for converting
+video"). In a terminal the app's own option says it:
+
+```bash
+hemb options jellyfin gpu=intel-amd
+hemb proxmox apply                  # lends the container the node's graphics
+sudo hemb apply                     # passes them on to Jellyfin
+```
+
+- There is no setting of its own in `proxmox`: wherever an app set to `gpu=intel-amd` runs in a container HEMB made, that
+  container gets the first Intel or AMD render node of its node.
+- HEMB's agent on the node finds it (`GET /v1/graphics`, read-only) and runs
+  `pct set <id> -devN /dev/dri/renderD128,gid=44,mode=0660` (44 is the video group on Debian), then restarts the container
+  if it runs. Without the agent, HEMB prints the command. A container that has `/dev/dri` already is left alone.
+- The node and other containers go on using the same graphics; nothing is taken away from them.
+- Turning the option off leaves the device in the container, where nothing uses it. Take it out with
+  `pct set <id> --delete devN` before removing a graphics card: a container whose device is missing doesn't start.
+- Then turn it on in the app itself (Jellyfin: Dashboard > Playback > Transcoding).
+- **Not done by HEMB:** NVIDIA cards, which need the same driver version on the node and in the container, and giving a
+  whole card to a virtual machine (it needs IOMMU turned on in the BIOS and takes the card away from the node).
+
+Tested with a fake Proxmox and agent only. To confirm on real hardware: converting video in Docker in an unprivileged
+container.
+
 ## Backups of the guests
 
 Proxmox backs up whole guests itself (`vzdump`); HEMB sets that up and looks whether new backups keep coming. In the
@@ -524,7 +551,8 @@ source), the `pvesh` command, and a backup to a real Proxmox Backup Server.
 7. (done) Home Assistant OS in a VM.
 8. (done) Backups of the guests through vzdump, to any storage or a Proxmox Backup Server.
 9. (done) USB sticks for Home Assistant's guest.
-10. Later: graphics cards, migration with re-planned settings.
+10. (done) Intel and AMD graphics for the media apps' containers.
+11. Later: NVIDIA and whole graphics cards for virtual machines, migration with re-planned settings.
 
 ## Trying it on a real cluster
 
