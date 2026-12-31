@@ -33,5 +33,35 @@
       "snapserver"
     ]
   },
-  "notes": "Control JSON-RPC on TCP 1705 and HTTP 1780; audio to clients on 1704. Home Assistant: snapcast."
+  "notes": "Control JSON-RPC on TCP 1705 and HTTP 1780; audio to clients on 1704. Home Assistant: snapcast.",
+  "integrations": {
+    "home-assistant": {
+      "why": "Multi-room speakers as media players, with volume and grouping",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "snapcast",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "snapcast"
+      }
+    },
+    "music-assistant": {
+      "why": "Play to Snapcast multi-room speakers",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Snapcast, at {provider.host}:{provider.port}."
+        }
+      ]
+    }
+  }
 }

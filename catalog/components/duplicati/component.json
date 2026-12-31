@@ -51,6 +51,15 @@
   "settings": {
     "url": "http://{host}:8200/"
   },
+  "account": {
+    "password": "web_password",
+    "method": "reinstall",
+    "verify": {
+      "path": "/api/v1/auth/login",
+      "body": "{\"Password\": \"{secret:consumer.web_password}\", \"RememberMe\": false}"
+    },
+    "where": "Duplicati: Settings > Change password (HEMB sets it again when Duplicati starts, so change it here)"
+  },
   "identify": {
     "probe": "http",
     "path": "/",
@@ -63,7 +72,8 @@
       "name": "backup_source",
       "label": "What to back up",
       "type": "path",
-      "default": "{media_dir}"
+      "default": "{media_dir}",
+      "change": "recreate"
     },
     {
       "name": "web_password",
@@ -71,7 +81,8 @@
       "type": "secret",
       "env": "WEB_PASSWORD",
       "help": "You log in with this.",
-      "required": true
+      "required": true,
+      "change": "recreate"
     },
     {
       "name": "settings_key",
@@ -79,8 +90,26 @@
       "type": "secret",
       "env": "SETTINGS_KEY",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     }
   ],
-  "notes": "Same default port as MiniDLNA (8200)."
+  "notes": "Same default port as MiniDLNA (8200).",
+  "data": [
+    {
+      "path": "{data_dir}/duplicati",
+      "is": "state",
+      "why": "the backup jobs and their settings (Duplicati-server.sqlite, encrypted with the settings key HEMB keeps) and each job's local database, so it's backed up with Duplicati stopped"
+    },
+    {
+      "path": "{data_dir}/duplicati/backups",
+      "is": "user",
+      "why": "backups made to /backups"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/duplicati/duplicati/releases"
+  }
 }

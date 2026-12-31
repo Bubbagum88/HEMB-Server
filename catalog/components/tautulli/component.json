@@ -77,7 +77,50 @@
       "type": "secret",
       "env": "TAUTULLI_API_KEY",
       "generate": true,
-      "help": "HEMB makes it, passes it to Tautulli at install (TAUTULLI_API_KEY) and gives it to Home Assistant's Tautulli integration. It's kept in secrets/tautulli.api_key beside hemb.json."
+      "help": "HEMB makes it, passes it to Tautulli at install (TAUTULLI_API_KEY) and gives it to Home Assistant's Tautulli integration. It's kept in secrets/tautulli.api_key beside hemb.json.",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/tautulli",
+      "is": "state",
+      "why": "settings (config.ini) and the play history (tautulli.db, SQLite), so it's backed up with Tautulli stopped; its own backups (backups) are in here too"
+    },
+    {
+      "path": "{data_dir}/tautulli/cache",
+      "is": "cache",
+      "why": "posters and answers from Plex"
+    },
+    {
+      "path": "{data_dir}/tautulli/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Tautulli/Tautulli/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Who's watching what on Plex",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "tautulli",
+          "data": {
+            "url": "http://{provider.host}:{provider.port}",
+            "api_key": "{secret:provider.api_key}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "tautulli"
+      }
+    }
+  }
 }

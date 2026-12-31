@@ -104,7 +104,8 @@
       "label": "Plex claim token (links the server to your Plex account)",
       "type": "secret",
       "env": "PLEX_CLAIM",
-      "help": "Get it at https://www.plex.tv/claim right before installing: it expires after 4 minutes. Only used the first time Plex starts; leave empty to sign in from the web page instead (works from the same network)."
+      "help": "Get it at https://www.plex.tv/claim right before installing: it expires after 4 minutes. Only used the first time Plex starts; leave empty to sign in from the web page instead (works from the same network).",
+      "change": "recreate"
     },
     {
       "name": "gpu",
@@ -120,7 +121,8 @@
       "overlay": {
         "intel-amd": "compose.gpu-intel-amd.yaml",
         "nvidia": "compose.gpu-nvidia.yaml"
-      }
+      },
+      "change": "recreate"
     }
   ],
   "help": [
@@ -143,5 +145,59 @@
         "Tick Use hardware acceleration when available, then Save Changes. This needs Plex Pass."
       ]
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/plex/config",
+      "is": "state",
+      "why": "the server's identity, settings, libraries, watch history and artwork, so it's backed up with Plex stopped"
+    },
+    {
+      "path": "{data_dir}/plex/config/Library/Application Support/Plex Media Server/Cache",
+      "is": "cache",
+      "why": "images and web pages it makes again"
+    },
+    {
+      "path": "{data_dir}/plex/config/Library/Application Support/Plex Media Server/Logs",
+      "is": "cache",
+      "why": "log files"
+    },
+    {
+      "path": "{data_dir}/plex/transcode",
+      "is": "cache",
+      "why": "video being converted while it plays"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://forums.plex.tv/t/plex-media-server/30447"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Plex players and libraries as media players; ask Awexa to play on the TV",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{consumer.host}:{consumer.port}/config/integrations/dashboard/add?domain=plex",
+          "text": "Home Assistant signs in to Plex at plex.tv, with your account, so this one is yours: open the page, choose the Plex website, and sign in. Home Assistant then finds this server by itself."
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "plex"
+      }
+    },
+    "music-assistant": {
+      "why": "Play music from Plex",
+      "link": [
+        {
+          "verb": "manual",
+          "url": "http://{host}:8095/#/settings/providers",
+          "text": "In Music Assistant: Settings > Providers > Add > Plex, at {provider.host}:{provider.port}."
+        }
+      ]
+    }
+  }
 }

@@ -117,7 +117,8 @@ needs are met).
 | Radicale | reinstall | name and password; phones need the new password in their calendar account |
 | NZBGet | reinstall | name and password |
 | Music Assistant, Immich | manual | HEMB checks the login it keeps; change it in the app, then tell HEMB. Music Assistant takes 8 characters at least |
+| Nextcloud, PhotoPrism | manual | HEMB checks the login it keeps (WebDAV, the sessions API). The password in HEMB only sets up the first start; both have a command that sets a new one |
+| Duplicati | reinstall | password only |
 
-Next: Music Assistant and Immich through their APIs, then Home Assistant users, Mealie, Nextcloud, PhotoPrism,
-Duplicati, SABnzbd and the other apps with a login of their own. What each needs is in
+Next: Music Assistant and Immich through their APIs, then Home Assistant users, Mealie, SABnzbd and the other apps with a login of their own. What each needs is in
 [login-recovery.md](login-recovery.md).

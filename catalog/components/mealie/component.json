@@ -80,5 +80,45 @@
     "contains": [
       "Mealie"
     ]
+  },
+  "data": [
+    {
+      "path": "{data_dir}/mealie",
+      "is": "state",
+      "why": "recipes, pictures, accounts, meal plans and the shopping list (mealie.db, SQLite), so it's backed up with Mealie stopped"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/mealie-recipes/mealie/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Meal plans as a calendar, shopping list as a to-do list",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mealie",
+          "data": {
+            "host": "http://{provider.host}:{provider.port}",
+            "api_token": "{secret:provider.login}"
+          }
+        },
+        {
+          "verb": "ha-expose",
+          "domain": "mealie",
+          "expose": [
+            "todo",
+            "calendar"
+          ]
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mealie"
+      }
+    }
   }
 }

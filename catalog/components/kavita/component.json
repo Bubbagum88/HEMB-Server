@@ -64,7 +64,40 @@
       "name": "books_dir",
       "label": "Your books, comics and manga folder",
       "type": "path",
-      "default": "{media_dir}/books"
+      "default": "{media_dir}/books",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/kavita",
+      "is": "state",
+      "why": "settings, users and reading progress (kavita.db, SQLite), bookmarks and covers, so it's backed up with Kavita stopped; its own backups (backups) are in here too"
+    },
+    {
+      "path": "{data_dir}/kavita/cache",
+      "is": "cache",
+      "why": "pages unpacked while someone reads"
+    },
+    {
+      "path": "{data_dir}/kavita/cache-long",
+      "is": "cache",
+      "why": "answers from Kavita+ it asks again"
+    },
+    {
+      "path": "{data_dir}/kavita/temp",
+      "is": "cache",
+      "why": "temporary files"
+    },
+    {
+      "path": "{data_dir}/kavita/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Kareadita/Kavita/releases"
+  }
 }

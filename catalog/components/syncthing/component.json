@@ -46,5 +46,22 @@
     "contains": [
       "Syncthing"
     ]
+  },
+  "data": [
+    {
+      "path": "{data_dir}/syncthing",
+      "is": "state",
+      "why": "this machine's Syncthing identity (cert.pem, key.pem), its devices and folders; with a new identity, every other device has to be paired again"
+    },
+    {
+      "path": "{data_dir}/syncthing/index-v2",
+      "is": "cache",
+      "why": "the list of files, from a new scan"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/syncthing/syncthing/releases"
   }
 }

@@ -53,5 +53,22 @@
     "contains": [
       "Ombi"
     ]
+  },
+  "data": [
+    {
+      "path": "{data_dir}/ombi",
+      "is": "state",
+      "why": "settings, users and requests (Ombi.db and OmbiSettings.db, SQLite), so it's backed up with Ombi stopped"
+    },
+    {
+      "path": "{data_dir}/ombi/Logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/Ombi-app/Ombi/releases"
   }
 }

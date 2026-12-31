@@ -206,7 +206,7 @@ func (cat *Catalog) validateModules() []error {
 func (cat *Catalog) BlueprintGaps(c Component) []string {
 	var gaps []string
 	if installs(c) {
-		if len(c.Data) == 0 {
+		if c.Data == nil { // "data": [] says it keeps nothing
 			gaps = append(gaps, "data: which folders hold what (state, database, cache, user)")
 		}
 		if c.Update == nil {

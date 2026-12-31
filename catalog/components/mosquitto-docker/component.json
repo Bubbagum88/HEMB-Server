@@ -79,7 +79,8 @@
       "type": "text",
       "default": "hemb",
       "advanced": true,
-      "help": "Home Assistant and your devices sign in to the broker with this name and the password HEMB makes."
+      "help": "Home Assistant and your devices sign in to the broker with this name and the password HEMB makes.",
+      "change": "recreate"
     },
     {
       "name": "mqtt_password",
@@ -87,8 +88,51 @@
       "type": "secret",
       "env": "MQTT_PASSWORD",
       "generate": true,
-      "help": "HEMB makes it, writes its hash for Mosquitto at install, and gives it to Home Assistant's MQTT integration. Devices (Zigbee2MQTT, ESPHome, Tasmota) use the same login. It's kept in secrets/mosquitto-docker.mqtt_password beside hemb.json."
+      "help": "HEMB makes it, writes its hash for Mosquitto at install, and gives it to Home Assistant's MQTT integration. Devices (Zigbee2MQTT, ESPHome, Tasmota) use the same login. It's kept in secrets/mosquitto-docker.mqtt_password beside hemb.json.",
+      "change": "recreate"
     }
   ],
-  "notes": "The official eclipse-mosquitto image. Anonymous clients are refused (allow_anonymous false); the password file is written before each start by the image's own mosquitto_passwd, as root in a one-off container, and the image's entrypoint hands /mosquitto to its mosquitto user. On Home Assistant OS, use the Mosquitto add-on instead (the mosquitto component): Home Assistant finds it by itself."
+  "notes": "The official eclipse-mosquitto image. Anonymous clients are refused (allow_anonymous false); the password file is written before each start by the image's own mosquitto_passwd, as root in a one-off container, and the image's entrypoint hands /mosquitto to its mosquitto user. On Home Assistant OS, use the Mosquitto add-on instead (the mosquitto component): Home Assistant finds it by itself.",
+  "data": [
+    {
+      "path": "{data_dir}/mosquitto/config",
+      "is": "state",
+      "why": "its settings and password file; HEMB writes both again on every apply"
+    },
+    {
+      "path": "{data_dir}/mosquitto/data",
+      "is": "state",
+      "why": "messages it keeps for devices (retained): without them, sensors are unknown until each device speaks again"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://mosquitto.org/blog/"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Message broker for devices and add-ons",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mqtt",
+          "data": {
+            "_menu": "broker",
+            "broker": "{provider.host}",
+            "port": "{provider.port}",
+            "username": "{provider.opt.mqtt_user}",
+            "password": "{secret:provider.mqtt_password}",
+            "set_client_cert": "false",
+            "set_ca_cert": "off"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mqtt"
+      }
+    }
+  }
 }

@@ -52,5 +52,30 @@
   "network": {
     "mode": "host",
     "why": "it reports the machine's own network traffic, which a container on Docker's bridge can't see"
+  },
+  "data": [],
+  "update": {
+    "policy": "ask",
+    "notes": "https://github.com/nicolargo/glances/releases"
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Server CPU, memory, disk and temperature sensors",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "glances",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "glances"
+      }
+    }
   }
 }

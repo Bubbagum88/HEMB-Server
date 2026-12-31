@@ -100,7 +100,30 @@
       "overlay": {
         "intel-amd": "compose.gpu-intel-amd.yaml",
         "nvidia": "compose.gpu-nvidia.yaml"
-      }
+      },
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/ersatztv",
+      "is": "state",
+      "why": "channels, schedules and settings (ersatztv.sqlite3), so it's backed up with ErsatzTV stopped"
+    },
+    {
+      "path": "{data_dir}/ersatztv/cache",
+      "is": "cache",
+      "why": "artwork it makes again"
+    },
+    {
+      "path": "{data_dir}/ersatztv/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/ErsatzTV/ErsatzTV/releases"
+  }
 }

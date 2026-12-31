@@ -59,7 +59,30 @@
       "name": "comics_dir",
       "label": "Your comics and manga folder",
       "type": "path",
-      "default": "{media_dir}/comics"
+      "default": "{media_dir}/comics",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/komga",
+      "is": "state",
+      "why": "settings, users, reading progress and covers (database.sqlite), so it's backed up with Komga stopped"
+    },
+    {
+      "path": "{data_dir}/komga/lucene",
+      "is": "cache",
+      "why": "the search index"
+    },
+    {
+      "path": "{data_dir}/komga/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/gotson/komga/releases"
+  }
 }

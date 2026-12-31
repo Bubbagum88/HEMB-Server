@@ -24,5 +24,25 @@
     "contains": [
       "OK MPD"
     ]
+  },
+  "integrations": {
+    "home-assistant": {
+      "why": "Control MPD playback",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "mpd",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "mpd"
+      }
+    }
   }
 }

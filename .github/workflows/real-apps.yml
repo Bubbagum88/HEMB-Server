@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false # one home's broken app says nothing about the others
       matrix:
-        home: [media, family, voice]
+        home: [media, family, library, servers, voice]
     name: ${{ matrix.home }}
     steps:
       - uses: actions/checkout@v4

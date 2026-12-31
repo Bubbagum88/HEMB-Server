@@ -2,6 +2,14 @@ services:
   gerbera:
     image: gerbera/gerbera:latest
     network_mode: host
+    # The image's own command listens on port 49494 and on the first network card it finds, which can be one of
+    # Docker's. This is the port TVs and HEMB expect, on this machine's own address (when that's an IP address).
+    command:
+      - /bin/sh
+      - -c
+      - |
+        case "{host}" in *[!0-9.]*|127.*) ip= ;; *) ip="--ip {host}" ;; esac
+        exec gerbera --port 49152 $$ip --config /var/run/gerbera/config.xml
     volumes:
       - {data_dir}/gerbera:/var/run/gerbera
       - {media_dir}:/mnt/content:ro

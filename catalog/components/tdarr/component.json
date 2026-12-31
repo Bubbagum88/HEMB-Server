@@ -71,7 +71,35 @@
       "overlay": {
         "intel-amd": "compose.gpu-intel-amd.yaml",
         "nvidia": "compose.gpu-nvidia.yaml"
-      }
+      },
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/tdarr/server",
+      "is": "state",
+      "why": "libraries, flows, plugins and the record of what's done (SQLite), so it's backed up with Tdarr stopped"
+    },
+    {
+      "path": "{data_dir}/tdarr/configs",
+      "is": "state",
+      "why": "the settings of the server and its node"
+    },
+    {
+      "path": "{data_dir}/tdarr/cache",
+      "is": "cache",
+      "why": "files being converted"
+    },
+    {
+      "path": "{data_dir}/tdarr/logs",
+      "is": "cache",
+      "why": "log files"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/HaveAGitGat/Tdarr"
+  }
 }

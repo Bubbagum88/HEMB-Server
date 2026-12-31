@@ -30,5 +30,25 @@
       "XBMC"
     ]
   },
-  "notes": "JSON-RPC over HTTP (8080, /jsonrpc) and WebSocket/TCP (9090). Must be enabled in Kodi first."
+  "notes": "JSON-RPC over HTTP (8080, /jsonrpc) and WebSocket/TCP (9090). Must be enabled in Kodi first.",
+  "integrations": {
+    "home-assistant": {
+      "why": "Control Kodi by voice and in automations",
+      "link": [
+        {
+          "verb": "ha-integration",
+          "domain": "kodi",
+          "data": {
+            "host": "{provider.host}",
+            "port": "{provider.port}"
+          }
+        }
+      ],
+      "verify": {
+        "verb": "test",
+        "probe": "ha-entry",
+        "domain": "kodi"
+      }
+    }
+  }
 }

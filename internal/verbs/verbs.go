@@ -815,6 +815,10 @@ func (r *Runner) haExpose(ctx context.Context, s catalog.Step, haURL string) Out
 // blinked during an image pull, the registry was busy, DNS wasn't up yet after a power cut). Tests make it short.
 var ComposeRetry = []time.Duration{15 * time.Second, 45 * time.Second}
 
+// BusyRetry is the waits after those when the registry says it had too many requests: its limit is on everyone behind
+// the same address, counted by the minute, so it needs longer than a blink.
+var BusyRetry = []time.Duration{2 * time.Minute, 3 * time.Minute}
+
 // passing: the words Docker uses when a pull or a start failed for a reason that may be gone a minute later.
 var passing = []string{"TLS handshake timeout", "i/o timeout", "connection reset by peer", "connection refused",
 	"toomanyrequests", "net/http: request canceled", "unexpected EOF", "Temporary failure in name resolution",
@@ -825,10 +829,14 @@ var passing = []string{"TLS handshake timeout", "i/o timeout", "connection reset
 func (r *Runner) composeUp(ctx context.Context, args []string) (out []byte, tries int, err error) {
 	for tries = 1; ; tries++ {
 		out, err = r.Exec(ctx, "docker", args...)
-		if err == nil || tries > len(ComposeRetry) || !isPassing(string(out)) {
+		waits := ComposeRetry
+		if strings.Contains(string(out), "toomanyrequests") {
+			waits = append(waits[:len(waits):len(waits)], BusyRetry...)
+		}
+		if err == nil || tries > len(waits) || !isPassing(string(out)) {
 			return out, tries, err
 		}
-		wait := ComposeRetry[tries-1]
+		wait := waits[tries-1]
 		live.Say(ctx, "the download was cut off ("+lastLine(string(out))+"); trying again in "+live.Span(wait))
 		select {
 		case <-ctx.Done():

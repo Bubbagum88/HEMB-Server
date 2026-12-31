@@ -81,6 +81,19 @@ var homes = map[string]home{
 		links: inHA(map[string]string{"immich": "immich", "mealie": "mealie", "radicale": "caldav",
 			"music-assistant": "music_assistant", "mosquitto-docker": "mqtt", "glances": "glances"}),
 	},
+	"library": {
+		apps: append(install(hub, "bazarr", "calibre-web", "kavita", "komga", "navidrome", "gonic", "grocy", "syncthing", "duplicati",
+			"jellyseerr", "tautulli", "ombi", "gerbera"),
+			config.Instance{ID: "owncast", Install: true, Ports: map[string]int{"live-stream": 8089}}),
+		secrets: map[string]string{"duplicati.web_password": ""},
+		links:   inHA(map[string]string{"tautulli": "tautulli"}),
+	},
+	"servers": {
+		apps: install(hub, "nextcloud", "photoprism", "tandoor", "jellystat", "lyrion", "plex", "emby", "ersatztv", "tdarr",
+			"unmanic", "tvheadend"),
+		secrets: map[string]string{"nextcloud.admin_password": "", "photoprism.admin_password": ""},
+		links:   inHA(map[string]string{"nextcloud": "caldav", "lyrion": "squeezebox"}),
+	},
 	"voice": {
 		apps: install(hub, "wyoming-piper", "wyoming-whisper", "wyoming-openwakeword"),
 		links: inHA(map[string]string{"wyoming-piper": "wyoming", "wyoming-whisper": "wyoming",

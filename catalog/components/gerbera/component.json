@@ -64,5 +64,17 @@
     "mode": "host",
     "why": "TVs find it by DLNA, which announces itself by multicast (SSDP)"
   },
-  "notes": "Runs on the host network so TVs can find it (DLNA announces itself by multicast)."
+  "notes": "Runs on the host network so TVs can find it (DLNA announces itself by multicast).",
+  "data": [
+    {
+      "path": "{data_dir}/gerbera",
+      "is": "state",
+      "why": "settings (config.xml) and the list of shared files (gerbera.db, SQLite), so it's backed up with Gerbera stopped"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/gerbera/gerbera/releases"
+  }
 }

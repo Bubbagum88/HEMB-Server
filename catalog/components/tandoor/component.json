@@ -82,7 +82,8 @@
       "type": "secret",
       "env": "DB_PASSWORD",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "fixed"
     },
     {
       "name": "secret_key",
@@ -90,7 +91,38 @@
       "type": "secret",
       "env": "SECRET_KEY",
       "generate": true,
-      "help": "HEMB makes a random one; you never need to type it."
+      "help": "HEMB makes a random one; you never need to type it.",
+      "change": "recreate"
     }
-  ]
+  ],
+  "data": [
+    {
+      "path": "{data_dir}/tandoor/postgres",
+      "is": "database",
+      "service": "db",
+      "dump": [
+        "pg_dump",
+        "--clean",
+        "--if-exists",
+        "--username=tandoor",
+        "tandoor"
+      ],
+      "why": "recipes, meal plans, shopping lists and accounts"
+    },
+    {
+      "path": "{data_dir}/tandoor/mediafiles",
+      "is": "state",
+      "why": "recipe pictures"
+    },
+    {
+      "path": "{data_dir}/tandoor/staticfiles",
+      "is": "cache",
+      "why": "parts of its web page, written again at each start"
+    }
+  ],
+  "update": {
+    "policy": "ask",
+    "before": "backup",
+    "notes": "https://github.com/TandoorRecipes/recipes/releases"
+  }
 }

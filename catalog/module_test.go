@@ -8,15 +8,7 @@ import (
 // blueprintPending are the apps whose turn (docs/APP_MODULE.md, one app at a time) hasn't come yet: the blueprint
 // test lets them owe answers. Take an app off when its module is complete; the test fails if one here is complete.
 var blueprintPending = map[string]bool{
-	"anthropic": true, "audiobookshelf": true, "backrest": true, "bazarr": true, "calibre-web": true,
-	"diun": true, "duplicati": true, "echo-stt": true, "emby": true, "ersatztv": true,
-	"gerbera": true, "glances": true, "gonic": true, "grocy": true, "home-assistant": true, "immich": true,
-	"jellyseerr": true, "jellystat": true, "kavita": true, "kodi": true, "komga": true,
-	"lyrion": true, "mealie": true, "mosquitto-docker": true, "mpd": true,
-	"music-assistant": true, "navidrome": true, "nextcloud": true, "ombi": true,
-	"owncast": true, "owntone": true, "photoprism": true, "plex": true,
-	"radicale": true, "snapcast": true, "syncthing": true,
-	"tandoor": true, "tautulli": true, "tdarr": true, "tvheadend": true, "unmanic": true,
+	"anthropic": true, "echo-stt": true, "home-assistant": true, "music-assistant": true,
 	"wyoming-openwakeword": true, "wyoming-piper": true, "wyoming-whisper": true,
 }
 

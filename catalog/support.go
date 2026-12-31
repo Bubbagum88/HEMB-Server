@@ -293,9 +293,11 @@ func updateLevel(c Component) Level {
 	switch {
 	case u == nil:
 		return Level{0, true, "no policy"}
+	case c.Data != nil && len(c.Data) == 0:
+		return Level{3, true, u.Policy + ", keeps nothing"}
 	case u.Before == "" && !(u.Policy == "manual" && u.Notes != ""):
 		return Level{1, true, u.Policy}
-	case len(c.Data) == 0:
+	case c.Data == nil:
 		return Level{2, true, u.Policy}
 	}
 	return Level{3, true, u.Policy + ", data known"}
@@ -312,8 +314,11 @@ func reinstallLevel(c Component) Level {
 			return Level{1, true, "a first-run call runs twice"}
 		}
 	}
-	if len(c.Data) == 0 {
+	if c.Data == nil {
 		return Level{2, true, "data not described"}
+	}
+	if len(c.Data) == 0 {
+		return Level{3, true, "keeps nothing"}
 	}
 	return Level{3, true, "data known"}
 }
